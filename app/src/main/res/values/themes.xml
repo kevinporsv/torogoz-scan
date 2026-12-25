@@ -2,6 +2,9 @@
     <style name="Theme.TorogozScan" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">#FF00A862</item>
         <item name="android:colorAccent">#FF00A862</item>
-        <item name="android:windowBackground">@android:color/white</item>
+        <!-- verde de la marca: sin destello blanco antes de que cargue la página -->
+        <item name="android:windowBackground">@color/marca</item>
+        <item name="android:statusBarColor">@color/marca</item>
+        <item name="android:navigationBarColor">@color/marca</item>
     </style>
 </resources>

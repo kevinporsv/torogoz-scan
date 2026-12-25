@@ -94,6 +94,8 @@ class MainActivity : FragmentActivity() {
         deliver(if (uris.isNullOrEmpty()) null else uris.toTypedArray())
     }
     /** Escáner de documentos de Google (ML Kit): detecta y recorta la hoja con IA */
+    @Volatile private var centroDp = 0f
+
     private val escanerGoogle = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
         if (r.resultCode != RESULT_OK) { js("window.nativeGScan && window.nativeGScan(null)"); return@registerForActivityResult }
         val res = com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult.fromActivityResultIntent(r.data)
@@ -135,8 +137,9 @@ class MainActivity : FragmentActivity() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#0B6B47")) }
         raiz = root
         web = WebView(this)
+        web.setBackgroundColor(Color.parseColor("#0B6B47")) // sin destello blanco mientras carga
         root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        barraAbajo = android.view.View(this).apply { setBackgroundColor(Color.parseColor("#F2F5F3")) }
+        barraAbajo = android.view.View(this).apply { setBackgroundColor(Color.parseColor("#0B6B47")) }
         root.addView(barraAbajo, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, android.view.Gravity.BOTTOM))
         setContentView(root)
         WindowCompat.getInsetsController(window, root).isAppearanceLightStatusBars = false
@@ -145,6 +148,8 @@ class MainActivity : FragmentActivity() {
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             val abajo = maxOf(bars.bottom, ime.bottom)
             v.setPadding(bars.left, bars.top, bars.right, abajo)
+            // cuánto hay que bajar el logo de la pantalla de carga para que quede en el centro de la pantalla
+            centroDp = (bars.bottom - bars.top) / 2f / resources.displayMetrics.density
             // la franja de abajo ocupa el espacio de la barra de navegación (por fuera del padding)
             (barraAbajo.layoutParams as FrameLayout.LayoutParams).apply { height = abajo; bottomMargin = -abajo }
             barraAbajo.requestLayout()
@@ -503,6 +508,8 @@ class MainActivity : FragmentActivity() {
         }
 
         /** Recorta a la persona u objeto principal: responde window.nativeSeg(id, pngBase64 de la máscara). */
+        @JavascriptInterface fun bootShift(): Float = centroDp
+
         @JavascriptInterface fun googleScan() {
             runOnUiThread {
                 val op = com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.Builder()
