@@ -1,0 +1,903 @@
+/* Torogoz Scan: procesamiento de imagen y PDF (sin interfaz).
+   Funciona igual en el navegador (window.Scan) y en Node (module.exports). */
+(function (root) {
+  'use strict';
+  const S = {};
+  S.MAX_SIDE = 4096; // ~12 MP en 4:3: calidad alta sin agotar la memoria del teléfono
+
+  function del(...ms) { for (const m of ms) if (m && !m.isDeleted()) m.delete(); }
+
+  function toGray(cv, src) {
+    const g = new cv.Mat();
+    const ch = src.channels();
+    if (ch === 1) src.copyTo(g);
+    else cv.cvtColor(src, g, ch === 4 ? cv.COLOR_RGBA2GRAY : cv.COLOR_RGB2GRAY);
+    return g;
+  }
+
+  function toRGB(cv, src) {
+    const out = new cv.Mat();
+    if (src.channels() === 4) cv.cvtColor(src, out, cv.COLOR_RGBA2RGB);
+    else src.copyTo(out);
+    return out;
+  }
+
+  /* ---------- Detección de la hoja ----------
+     1) Bordes en color (Lab) tras suavizar la textura del fondo.
+     2) Líneas rectas (Hough): se prueban parejas de líneas horizontales × verticales.
+     3) Contornos de 4 lados como respaldo.
+     Cada candidato se califica por cuánto de sus 4 lados cae sobre bordes reales y por su tamaño. */
+
+  function polyArea(p) {
+    let s = 0;
+    for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a.x * b.y - b.x * a.y; }
+    return Math.abs(s) / 2;
+  }
+
+  function order(p) {
+    const by = f => p.reduce((a, b) => (f(b) < f(a) ? b : a));
+    return [by(q => q.x + q.y), by(q => q.y - q.x), by(q => -(q.x + q.y)), by(q => -(q.y - q.x))];
+  }
+
+  function convex(q) {
+    let sign = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4];
+      const s = Math.sign((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x));
+      if (!s) return false;
+      if (!sign) sign = s; else if (s !== sign) return false;
+    }
+    return true;
+  }
+
+  function intersect(l1, l2) {
+    const [x1, y1, x2, y2] = l1, [x3, y3, x4, y4] = l2;
+    const d = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+    if (Math.abs(d) < 1e-6) return null;
+    const a = x1 * y2 - y1 * x2, b = x3 * y4 - y3 * x4;
+    return { x: (a * (x3 - x4) - (x1 - x2) * b) / d, y: (a * (y3 - y4) - (y1 - y2) * b) / d };
+  }
+
+  /** Fracción de un lado que cae sobre bordes (ev: máscara de bordes engrosada). */
+  function sideCoverage(ev, W, H, p, q) {
+    const n = Math.floor(Math.max(Math.abs(q.x - p.x), Math.abs(q.y - p.y)) / 2) + 1;
+    let inside = 0, hit = 0;
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0 : i / (n - 1);
+      const x = Math.round(p.x + (q.x - p.x) * t), y = Math.round(p.y + (q.y - p.y) * t);
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      inside++;
+      if (ev[y * W + x]) hit++;
+    }
+    return inside < n * 0.8 ? 0 : hit / inside;
+  }
+
+  function scoreQuad(q, ev, W, H) {
+    let sum = 0;
+    for (let i = 0; i < 4; i++) {
+      const c = sideCoverage(ev, W, H, q[i], q[(i + 1) % 4]);
+      if (c < 0.3) return -1;
+      sum += c;
+    }
+    return (sum / 4) * Math.sqrt(polyArea(q) / (W * H));
+  }
+
+  function houghLines(cv, ed, W, H) {
+    const lines = new cv.Mat();
+    cv.HoughLinesP(ed, lines, 1, Math.PI / 180, 40, Math.min(W, H) * 0.12, 20);
+    const raw = [];
+    for (let i = 0; i < lines.rows; i++) {
+      const d = lines.data32S;
+      raw.push([d[i * 4], d[i * 4 + 1], d[i * 4 + 2], d[i * 4 + 3]]);
+    }
+    lines.delete();
+    raw.sort((a, b) => Math.hypot(b[2] - b[0], b[3] - b[1]) - Math.hypot(a[2] - a[0], a[3] - a[1]));
+    const keep = [];
+    const deg6 = 6 * Math.PI / 180;
+    for (const l of raw) {
+      const ang = ((Math.atan2(l[3] - l[1], l[2] - l[0]) % Math.PI) + Math.PI) % Math.PI;
+      const mx = (l[0] + l[2]) / 2, my = (l[1] + l[3]) / 2;
+      let dup = false;
+      for (const k of keep) {
+        const da = Math.abs(ang - k.ang);
+        if (Math.min(da, Math.PI - da) < deg6) {
+          const [x1, y1, x2, y2] = k.l;
+          const dist = Math.abs((y2 - y1) * mx - (x2 - x1) * my + x2 * y1 - y2 * x1) / Math.hypot(x2 - x1, y2 - y1);
+          if (dist < 12) { dup = true; break; }
+        }
+      }
+      if (!dup) keep.push({ l, ang });
+    }
+    const flat = a => Math.min(a, Math.PI - a) < Math.PI / 4;
+    return {
+      hz: keep.filter(k => flat(k.ang)).slice(0, 20).map(k => k.l),
+      vt: keep.filter(k => !flat(k.ang)).slice(0, 20).map(k => k.l)
+    };
+  }
+
+  /* ---- Lados curvos: cada lado es una curva cuadrática que pasa por sus 2 esquinas y su punto medio ---- */
+  function bez(p0, m, p2, t) {
+    const cx = 2 * m.x - (p0.x + p2.x) / 2, cy = 2 * m.y - (p0.y + p2.y) / 2, u = 1 - t;
+    return { x: u * u * p0.x + 2 * t * u * cx + t * t * p2.x, y: u * u * p0.y + 2 * t * u * cy + t * t * p2.y };
+  }
+  S.bez = bez;
+
+  function curveCoverage(ev, W, H, p0, m, p2) {
+    const len = Math.hypot(p2.x - p0.x, p2.y - p0.y) + 2 * Math.hypot(m.x - (p0.x + p2.x) / 2, m.y - (p0.y + p2.y) / 2);
+    const n = Math.max(8, Math.floor(len / 2));
+    let inside = 0, hit = 0;
+    for (let i = 0; i <= n; i++) {
+      const p = bez(p0, m, p2, i / n), x = Math.round(p.x), y = Math.round(p.y);
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      inside++;
+      if (ev[y * W + x]) hit++;
+    }
+    return inside < (n + 1) * 0.8 ? 0 : hit / inside;
+  }
+
+  /** Esquinas reales: cerca de cada esquina, los dos lados deben caer sobre un borde.
+      Un recuadro "estirado" hasta otro borde del fondo tiene esquinas en medio de la nada. */
+  function cornerSupport(q, mids, ev, W, H) {
+    let worst = 1;
+    for (let i = 0; i < 4; i++) {
+      const prev = (i + 3) % 4;
+      // tramo final del lado anterior y tramo inicial del lado siguiente (15 % de cada lado)
+      const a = curveCoverageT(ev, W, H, q[prev], mids[prev], q[i], 0.85, 1);
+      const b = curveCoverageT(ev, W, H, q[i], mids[i], q[(i + 1) % 4], 0, 0.15);
+      worst = Math.min(worst, (a + b) / 2);
+    }
+    return worst;
+  }
+  function curveCoverageT(ev, W, H, p0, m, p2, t0, t1) {
+    const len = Math.hypot(p2.x - p0.x, p2.y - p0.y) * (t1 - t0);
+    const n = Math.max(6, Math.floor(len / 2));
+    let inside = 0, hit = 0;
+    for (let i = 0; i <= n; i++) {
+      const p = bez(p0, m, p2, t0 + (t1 - t0) * i / n), x = Math.round(p.x), y = Math.round(p.y);
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      inside++;
+      if (ev[y * W + x]) hit++;
+    }
+    return inside ? hit / inside : 0;
+  }
+
+  /** Ajusta el punto medio de cada lado al borde real (para hojas curvas o dobladas). */
+  function snapMids(q, ev, W, H) {
+    const mids = [], covs = [];
+    for (let i = 0; i < 4; i++) {
+      const p0 = q[i], p2 = q[(i + 1) % 4];
+      const m0 = { x: (p0.x + p2.x) / 2, y: (p0.y + p2.y) / 2 };
+      const L = Math.hypot(p2.x - p0.x, p2.y - p0.y) || 1;
+      const nx = -(p2.y - p0.y) / L, ny = (p2.x - p0.x) / L;
+      let best = m0, bc = curveCoverage(ev, W, H, p0, m0, p2);
+      const R = Math.round(L * 0.12);
+      for (let d = -R; d <= R; d += 1) {
+        if (!d) continue;
+        const m = { x: m0.x + nx * d, y: m0.y + ny * d };
+        const c = curveCoverage(ev, W, H, p0, m, p2);
+        // exige una mejora clara para curvar: si no, el lado se queda recto
+        if (c > bc + 0.04 + Math.abs(d) / L * 0.15) { bc = c; best = m; }
+      }
+      mids.push(best); covs.push(bc);
+    }
+    return { mids, covs };
+  }
+
+  function hullQuads(cv, bin, A) {
+    const out = [];
+    const contours = new cv.MatVector(), hier = new cv.Mat();
+    cv.findContours(bin, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+    const list = [];
+    for (let i = 0; i < contours.size(); i++) { const c = contours.get(i); list.push([c, cv.contourArea(c)]); }
+    list.sort((x, y) => y[1] - x[1]);
+    for (const [c] of list.slice(0, 4)) {
+      const hull = new cv.Mat();
+      cv.convexHull(c, hull, false, true);
+      const ha = cv.contourArea(hull);
+      if (ha > 0.08 * A && ha < 0.97 * A) {
+        const peri = cv.arcLength(hull, true);
+        for (const f of [0.02, 0.03, 0.045, 0.06, 0.08]) {
+          const ap = new cv.Mat();
+          cv.approxPolyDP(hull, ap, f * peri, true);
+          const n = ap.rows;
+          if (n === 4) {
+            const p = [];
+            for (let j = 0; j < 4; j++) p.push({ x: ap.data32S[j * 2], y: ap.data32S[j * 2 + 1] });
+            out.push(order(p));
+          }
+          ap.delete();
+          if (n <= 4) break;
+        }
+      }
+      hull.delete();
+    }
+    list.forEach(([c]) => c.delete());
+    del(contours, hier);
+    return out;
+  }
+
+  /** ¿Lo que queda fuera del recuadro detectado es el mismo papel que lo de adentro?
+      Entonces el recuadro es algo DENTRO de la hoja (una tabla, un cuadro, un logo) y la foto
+      ya es la hoja completa: un escaneo, una captura o un PDF convertido. */
+  function sameAsOutside(cv, lab, best, W, H) {
+    const poly = [];
+    for (let i = 0; i < 4; i++) for (let t = 0; t < 1; t += 0.125) poly.push(bez(best.q[i], best.mids[i], best.q[(i + 1) % 4], t));
+    const mask = cv.Mat.zeros(H, W, cv.CV_8UC1);
+    const mv = new cv.MatVector();
+    const pm = cv.matFromArray(poly.length, 1, cv.CV_32SC2, poly.flatMap(p => [Math.round(p.x), Math.round(p.y)]));
+    mv.push_back(pm);
+    cv.fillPoly(mask, mv, new cv.Scalar(255));
+    const outside = new cv.Mat();
+    cv.bitwise_not(mask, outside);
+    // anillo interior: el papel justo adentro del borde detectado
+    const k = Math.max(3, Math.round(Math.min(W, H) * 0.05)) | 1;
+    const ker = cv.Mat.ones(k, k, cv.CV_8U);
+    const inner = new cv.Mat(), ring = new cv.Mat();
+    cv.erode(mask, inner, ker);
+    cv.subtract(mask, inner, ring);
+    const outA = cv.countNonZero(outside);
+    let res = false;
+    if (outA > 0.04 * W * H && cv.countNonZero(ring) > 50) {
+      const mo = new cv.Mat(), so = new cv.Mat(), mi = new cv.Mat(), si = new cv.Mat();
+      cv.meanStdDev(lab, mo, so, outside);
+      cv.meanStdDev(lab, mi, si, ring);
+      const o = mo.data64F, os = so.data64F, r = mi.data64F;
+      // diferencia de color (escala Lab de 8 bits ≈ ΔE)
+      const dE = Math.hypot((o[0] - r[0]) * 100 / 255, o[1] - r[1], o[2] - r[2]);
+      S._dbg = { dE: +dE.toFixed(1), Lout: +(o[0] * 100 / 255).toFixed(1), sdOut: +(os[0] * 100 / 255).toFixed(1), chroma: +Math.hypot(o[1] - 128, o[2] - 128).toFixed(1) };
+      // afuera: claro, parejo, sin color fuerte y casi igual al papel de adentro
+      res = o[0] * 100 / 255 > 70 && os[0] * 100 / 255 < 12 && Math.hypot(o[1] - 128, o[2] - 128) < 14 && dE < 10;
+      del(mo, so, mi, si);
+    } else S._dbg = { outA };
+    del(mask, mv, pm, outside, ker, inner, ring);
+    return res;
+  }
+
+  function detectAt(cv, src, size) {
+    const scale = size / Math.max(src.cols, src.rows);
+    const small = new cv.Mat();
+    if (scale < 1) cv.resize(src, small, new cv.Size(0, 0), scale, scale, cv.INTER_AREA);
+    else src.copyTo(small);
+    const rgb = toRGB(cv, small);
+    small.delete();
+    const W = rgb.cols, H = rgb.rows, A = W * H;
+
+    // Suavizado que borra textura y ruido pero respeta los bordes
+    const med = new cv.Mat(), blur = new cv.Mat();
+    cv.medianBlur(rgb, med, 5);
+    cv.bilateralFilter(med, blur, 9, 60, 9, cv.BORDER_DEFAULT);
+    del(rgb, med);
+
+    // Bordes en Lab; la luminosidad se iguala (CLAHE) para fotos oscuras o con sombra
+    const lab = new cv.Mat();
+    cv.cvtColor(blur, lab, cv.COLOR_RGB2Lab);
+    const lab2 = lab.clone(); // para comparar lo de adentro y lo de afuera del candidato
+    const chans = new cv.MatVector();
+    cv.split(lab, chans);
+    const ed = cv.Mat.zeros(H, W, cv.CV_8UC1);
+    const clahe = new cv.CLAHE(2.0, new cv.Size(8, 8));
+    for (let i = 0; i < 3; i++) {
+      const c = chans.get(i), e = new cv.Mat();
+      if (i === 0) clahe.apply(c, c);
+      cv.Canny(c, e, i === 0 ? 30 : 15, i === 0 ? 90 : 45);
+      cv.bitwise_or(ed, e, ed);
+      del(c, e);
+    }
+    clahe.delete();
+    del(lab, chans);
+    const ev = new cv.Mat();
+    const k5 = cv.Mat.ones(5, 5, cv.CV_8U);
+    cv.dilate(ed, ev, k5);
+    const evData = ev.data;
+
+    const cands = [];
+    const add = (q, s) => { if (s > 0) cands.push({ q, s }); };
+
+    // Combinaciones de líneas rectas
+    const { hz, vt } = houghLines(cv, ed, W, H);
+    const mx = 0.02 * W, my = 0.02 * H;
+    for (let a = 0; a < hz.length; a++) for (let b = a + 1; b < hz.length; b++) {
+      for (let c = 0; c < vt.length; c++) for (let d = c + 1; d < vt.length; d++) {
+        const p = [intersect(hz[a], vt[c]), intersect(hz[a], vt[d]), intersect(hz[b], vt[d]), intersect(hz[b], vt[c])];
+        if (p.some(v => !v || v.x < -mx || v.x > W + mx || v.y < -my || v.y > H + my)) continue;
+        const q = order(p);
+        if (polyArea(q) < 0.08 * A || !convex(q)) continue;
+        add(q, scoreQuad(q, evData, W, H));
+      }
+    }
+
+    // Contornos (4 lados) y envolventes (sirven para hojas con lados curvos)
+    const gray = new cv.Mat();
+    cv.cvtColor(blur, gray, cv.COLOR_RGB2GRAY);
+    const k3 = cv.Mat.ones(3, 3, cv.CV_8U);
+    const bins = [];
+    for (const [lo, hi] of [[30, 90], [50, 150]]) {
+      const e = new cv.Mat();
+      cv.Canny(gray, e, lo, hi);
+      cv.dilate(e, e, k3);
+      bins.push(e);
+    }
+    const th = new cv.Mat();
+    cv.threshold(gray, th, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
+    cv.morphologyEx(th, th, cv.MORPH_CLOSE, k3);
+    bins.push(th);
+    const hullOnly = [];
+    for (const ks of [7, 13]) {
+      const cl = new cv.Mat(), k = cv.Mat.ones(ks, ks, cv.CV_8U);
+      cv.morphologyEx(ed, cl, cv.MORPH_CLOSE, k);
+      k.delete();
+      hullOnly.push(cl);
+    }
+    for (const bin of bins) {
+      const contours = new cv.MatVector(), hier = new cv.Mat();
+      cv.findContours(bin, contours, hier, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+      const list = [];
+      for (let i = 0; i < contours.size(); i++) { const c = contours.get(i); list.push([c, cv.contourArea(c)]); }
+      list.sort((x, y) => y[1] - x[1]);
+      for (const [c, ar] of list.slice(0, 6)) {
+        if (ar < 0.08 * A || ar > 0.98 * A) continue;
+        const ap = new cv.Mat();
+        cv.approxPolyDP(c, ap, 0.02 * cv.arcLength(c, true), true);
+        if (ap.rows === 4 && cv.isContourConvex(ap)) {
+          const p = [];
+          for (let j = 0; j < 4; j++) p.push({ x: ap.data32S[j * 2], y: ap.data32S[j * 2 + 1] });
+          const q = order(p);
+          add(q, scoreQuad(q, evData, W, H));
+        }
+        ap.delete();
+      }
+      list.forEach(([c]) => c.delete());
+      del(contours, hier);
+    }
+    for (const bin of bins.concat(hullOnly)) {
+      for (const q of hullQuads(cv, bin, A)) if (convex(q)) cands.push({ q, s: 0.001 }); // se califican con lados curvos
+      bin.delete();
+    }
+    del(blur, gray, ed, k5, k3);
+
+    // Los mejores candidatos se recalifican permitiendo lados curvos
+    cands.sort((x, y) => y.s - x.s);
+    const pool = cands.filter(c => c.s > 0.001).slice(0, 10).concat(cands.filter(c => c.s === 0.001).slice(0, 12));
+    let best = null, bestS = -1;
+    for (const { q } of pool) {
+      const { mids, covs } = snapMids(q, evData, W, H);
+      if (Math.min(...covs) < 0.3) continue;
+      // área aproximada incluyendo la curvatura
+      const poly = [];
+      for (let i = 0; i < 4; i++) for (let t = 0; t < 1; t += 0.125) poly.push(bez(q[i], mids[i], q[(i + 1) % 4], t));
+      const corner = cornerSupport(q, mids, evData, W, H);
+      const s = (covs.reduce((x, y) => x + y, 0) / 4) * Math.sqrt(polyArea(poly) / A) * (0.5 + 0.5 * corner);
+      if (s > bestS) { bestS = s; best = { q, mids }; }
+    }
+    ev.delete();
+    if (!best) { del(lab2); return null; }
+    const cl = v => Math.min(1, Math.max(0, v));
+    const pts = best.q.concat(best.mids).flatMap(p => [cl(p.x / W), cl(p.y / H)]);
+    const flat = sameAsOutside(cv, lab2, best, W, H);
+    del(lab2);
+    return { pts, score: bestS, flat };
+  }
+
+  /** Devuelve 16 números 0..1: 4 esquinas (sup-izq, sup-der, inf-der, inf-izq) y los puntos medios
+      de los lados (arriba, derecha, abajo, izquierda), o null si no encuentra la hoja. */
+  S.detect = function (cv, src) {
+    S.lastFlat = false;
+    let r = detectAt(cv, src, 600);
+    if (S._trace) S._trace.push(['600', r && r.pts.slice(0, 8).map(v => +v.toFixed(2)), r && +r.score.toFixed(3), S._dbg]);
+    if (r && r.flat) { S.lastFlat = true; return null; } // la foto ya es la hoja completa (escaneo o captura)
+    if (!r || r.score < 0.45) {
+      // foto con ruido, borrosa o con poca luz: a menor resolución el ruido pesa menos
+      const r2 = detectAt(cv, src, 360);
+      if (S._trace) S._trace.push(['360', r2 && r2.pts.slice(0, 8).map(v => +v.toFixed(2)), r2 && +r2.score.toFixed(3), S._dbg]);
+      if (r2 && (!r || r2.score > r.score)) r = r2;
+    }
+    if (r && r.flat) { S.lastFlat = true; return null; }
+    return r ? r.pts : null;
+  };
+
+  S.midsFor = c => [0, 1, 2, 3].flatMap(i => [(c[2 * i] + c[2 * ((i + 1) % 4)]) / 2, (c[2 * i + 1] + c[2 * ((i + 1) % 4) + 1]) / 2]);
+  S.defaultPoints = () => { const c = [0.05, 0.05, 0.95, 0.05, 0.95, 0.95, 0.05, 0.95]; return c.concat(S.midsFor(c)); };
+
+  /* ---------- Enderezado ----------
+     Homografía de las 4 esquinas + parche de Coons sobre los lados curvos.
+     Con lados rectos equivale a la corrección de perspectiva clásica. */
+  function homography(cv, from, to) {
+    const a = cv.matFromArray(4, 1, cv.CV_32FC2, from.flatMap(p => [p.x, p.y]));
+    const b = cv.matFromArray(4, 1, cv.CV_32FC2, to.flatMap(p => [p.x, p.y]));
+    const M = cv.getPerspectiveTransform(a, b);
+    const h = Array.from(M.data64F);
+    del(a, b, M);
+    return h;
+  }
+  const applyH = (h, x, y) => { const w = h[6] * x + h[7] * y + h[8]; return { x: (h[0] * x + h[1] * y + h[2]) / w, y: (h[3] * x + h[4] * y + h[5]) / w }; };
+
+  function curveLen(p0, m, p2) {
+    let L = 0, prev = p0;
+    for (let i = 1; i <= 40; i++) { const p = bez(p0, m, p2, i / 40); L += Math.hypot(p.x - prev.x, p.y - prev.y); prev = p; }
+    return L;
+  }
+
+  /** Recorta un margen mínimo (0,4 %) para que no se cuele el fondo en las orillas. */
+  function trim(cv, m) {
+    const k = Math.round(0.004 * Math.min(m.cols, m.rows));
+    if (k < 1) return m;
+    const roi = m.roi(new cv.Rect(k, k, m.cols - 2 * k, m.rows - 2 * k));
+    const out = roi.clone();
+    del(roi, m);
+    return out;
+  }
+
+  S.warp = function (cv, src, n) {
+    const W = src.cols, H = src.rows;
+    if (n.length < 16) n = n.concat(S.midsFor(n));
+    const P = i => ({ x: n[2 * i] * W, y: n[2 * i + 1] * H });
+    const c = [P(0), P(1), P(2), P(3)], m = [P(4), P(5), P(6), P(7)];
+    let w = Math.max(curveLen(c[0], m[0], c[1]), curveLen(c[3], m[2], c[2]));
+    let h = Math.max(curveLen(c[0], m[3], c[3]), curveLen(c[1], m[1], c[2]));
+    const lim = S.MAX_SIDE / Math.max(w, h);
+    if (lim < 1) { w *= lim; h *= lim; }
+    w = Math.max(10, Math.round(w)); h = Math.max(10, Math.round(h));
+
+    // Lados en el espacio "rectificado" (cuadrado unitario) mediante la homografía inversa
+    const unit = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+    const Hf = homography(cv, unit, c);   // unitario → foto
+    const Hi = homography(cv, c, unit);   // foto → unitario
+    const um = m.map(p => applyH(Hi, p.x, p.y));
+    const straight = [{ x: 0.5, y: 0 }, { x: 1, y: 0.5 }, { x: 0.5, y: 1 }, { x: 0, y: 0.5 }];
+    const curved = um.some((p, i) => Math.hypot(p.x - straight[i].x, p.y - straight[i].y) > 0.004);
+
+    const out = new cv.Mat();
+    if (!curved) {
+      const s = cv.matFromArray(4, 1, cv.CV_32FC2, c.flatMap(q => [q.x, q.y]));
+      const t = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, w - 1, 0, w - 1, h - 1, 0, h - 1]);
+      const M = cv.getPerspectiveTransform(s, t);
+      cv.warpPerspective(src, out, M, new cv.Size(w, h), cv.INTER_CUBIC, cv.BORDER_REPLICATE, new cv.Scalar());
+      del(s, t, M);
+      return trim(cv, out);
+    }
+
+    // Lados curvos: mapa de remuestreo calculado en franjas para no agotar la memoria
+    const [T, R, B, L] = um, [p00, p10, p11, p01] = unit;
+    out.delete();
+    const dst = new cv.Mat(h, w, src.type());
+    const STRIP = 256;
+    for (let y0 = 0; y0 < h; y0 += STRIP) {
+      const sh = Math.min(STRIP, h - y0);
+      const mapX = new cv.Mat(sh, w, cv.CV_32FC1), mapY = new cv.Mat(sh, w, cv.CV_32FC1);
+      const fx = mapX.data32F, fy = mapY.data32F;
+      for (let yy = 0; yy < sh; yy++) {
+        const v = h > 1 ? (y0 + yy) / (h - 1) : 0;
+        const l = bez(p00, L, p01, v), r = bez(p10, R, p11, v);
+        for (let x = 0; x < w; x++) {
+          const u = w > 1 ? x / (w - 1) : 0;
+          const t = bez(p00, T, p10, u), b = bez(p01, B, p11, u);
+          const sx = (1 - v) * t.x + v * b.x + (1 - u) * l.x + u * r.x - ((1 - u) * (1 - v) * p00.x + u * (1 - v) * p10.x + (1 - u) * v * p01.x + u * v * p11.x);
+          const sy = (1 - v) * t.y + v * b.y + (1 - u) * l.y + u * r.y - ((1 - u) * (1 - v) * p00.y + u * (1 - v) * p10.y + (1 - u) * v * p01.y + u * v * p11.y);
+          const k = Hf[6] * sx + Hf[7] * sy + Hf[8];
+          const i = yy * w + x;
+          fx[i] = (Hf[0] * sx + Hf[1] * sy + Hf[2]) / k;
+          fy[i] = (Hf[3] * sx + Hf[4] * sy + Hf[5]) / k;
+        }
+      }
+      const strip = new cv.Mat();
+      cv.remap(src, strip, mapX, mapY, cv.INTER_CUBIC, cv.BORDER_REPLICATE, new cv.Scalar());
+      const roi = dst.roi(new cv.Rect(0, y0, w, sh));
+      strip.copyTo(roi);
+      del(roi, strip, mapX, mapY);
+    }
+    return trim(cv, dst);
+  };
+
+  S.fit = function (cv, m, maxSide) {
+    const s = maxSide / Math.max(m.cols, m.rows);
+    const out = new cv.Mat();
+    if (s >= 1) m.copyTo(out); else cv.resize(m, out, new cv.Size(0, 0), s, s, cv.INTER_AREA);
+    return out;
+  };
+
+  /** Gira 90° a la derecha y libera la original. */
+  S.rotate = function (cv, m) {
+    const out = new cv.Mat();
+    cv.transpose(m, out);
+    cv.flip(out, out, 1);
+    m.delete();
+    return out;
+  };
+
+  /* ---------- Filtros ---------- */
+
+  S.FILTERS = [
+    ['original', 'Original'],
+    ['mejorado', 'Mejorado'],
+    ['sombras', 'Sin sombras'],
+    ['grises', 'Grises'],
+    ['bn', 'Blanco y negro']
+  ];
+
+  /** Estima el papel (iluminación + sombras) en baja resolución. El cierre morfológico borra el texto
+      sin desplazar el borde de una sombra, así no queda una raya donde termina. */
+  function background(cv, ch) {
+    const s = Math.min(1, 1000 / Math.max(ch.cols, ch.rows));
+    const sm = new cv.Mat();
+    cv.resize(ch, sm, new cv.Size(0, 0), s, s, cv.INTER_AREA);
+    const k = cv.Mat.ones(7, 7, cv.CV_8U);
+    cv.morphologyEx(sm, sm, cv.MORPH_CLOSE, k);
+    const med = new cv.Mat();
+    cv.medianBlur(sm, med, 11);
+    const bg = new cv.Mat();
+    cv.resize(med, bg, new cv.Size(ch.cols, ch.rows), 0, 0, cv.INTER_LINEAR);
+    const one = new cv.Mat(bg.rows, bg.cols, bg.type(), new cv.Scalar(1));
+    cv.max(bg, one, bg);
+    del(sm, k, med, one);
+    return bg;
+  }
+
+  /** Divide entre el fondo: papel blanco parejo y sin sombras. */
+  function flatten(cv, ch) {
+    const bg = background(cv, ch);
+    const out = new cv.Mat();
+    cv.divide(ch, bg, out, 255, -1);
+    bg.delete();
+    return out;
+  }
+
+  function flattenColor(cv, rgb) {
+    const parts = new cv.MatVector();
+    cv.split(rgb, parts);
+    const flat = new cv.MatVector();
+    const tmp = [];
+    for (let i = 0; i < parts.size(); i++) {
+      const c = parts.get(i);
+      const f = flatten(cv, c);
+      flat.push_back(f);
+      tmp.push(c, f);
+    }
+    const out = new cv.Mat();
+    cv.merge(flat, out);
+    del(...tmp, parts, flat);
+    return out;
+  }
+
+  function histogram(data) {
+    const h = new Float64Array(256);
+    for (let i = 0; i < data.length; i++) h[data[i]]++;
+    return h;
+  }
+  function percentile(h, total, p) {
+    const target = total * p / 100;
+    let acc = 0;
+    for (let v = 0; v < 256; v++) { acc += h[v]; if (acc >= target) return v; }
+    return 255;
+  }
+
+  /** Nivel de ruido: cuánto varía el papel una vez quitada la iluminación. */
+  function noiseLevel(cv, gray) {
+    const s = Math.min(1, 800 / Math.max(gray.cols, gray.rows));
+    const sm = new cv.Mat();
+    cv.resize(gray, sm, new cv.Size(0, 0), s, s, cv.INTER_AREA);
+    const n = flatten(cv, sm);
+    sm.delete();
+    const d = n.data, h = histogram(d), p40 = percentile(h, d.length, 40);
+    let c = 0, sum = 0, sq = 0;
+    for (let v = p40; v < 256; v++) { c += h[v]; sum += h[v] * v; sq += h[v] * v * v; }
+    n.delete();
+    if (!c) return 0;
+    const mean = sum / c;
+    return Math.sqrt(Math.max(0, sq / c - mean * mean));
+  }
+
+  /** Quita ruido solo si la foto lo tiene (poca luz, mala cámara, compresión). */
+  function denoise(cv, m, sig) {
+    const out = new cv.Mat();
+    if (sig < 3) { m.copyTo(out); return out; }
+    cv.medianBlur(m, out, sig >= 4 ? 5 : 3);
+    cv.GaussianBlur(out, out, new cv.Size(0, 0), Math.min(2.5, 0.35 * sig), Math.min(2.5, 0.35 * sig), cv.BORDER_DEFAULT);
+    return out;
+  }
+
+  /** Niveles automáticos: el texto queda negro y el papel blanco, aunque la foto esté lavada u oscura. */
+  function levels(m, gray) {
+    const h = histogram(gray.data), t = gray.data.length;
+    const hi = Math.min(250, percentile(h, t, 60));
+    const lo = Math.min(percentile(h, t, 0.8), hi - 40);
+    const a = 255 / (hi - lo);
+    m.convertTo(m, -1, a, -lo * a);
+  }
+
+  function sharpen(cv, m, amount) {
+    const sigma = Math.max(1, Math.min(m.cols, m.rows) / 1500);
+    const blur = new cv.Mat();
+    cv.GaussianBlur(m, blur, new cv.Size(0, 0), sigma, sigma, cv.BORDER_DEFAULT);
+    cv.addWeighted(m, 1 + amount, blur, -amount, 0, m);
+    blur.delete();
+  }
+
+  /** Iluminación de la foto: solo lo grande y suave. El cierre con un círculo grande rellena el
+      contenido oscuro pequeño (texto, fotos, sellos), así que eso NO se aclara; las sombras sí. */
+  function illumination(cv, L) {
+    const s = Math.min(1, 400 / Math.max(L.cols, L.rows));
+    const sm = new cv.Mat();
+    cv.resize(L, sm, new cv.Size(0, 0), s, s, cv.INTER_AREA);
+    const k = Math.max(9, Math.floor(0.08 * Math.max(sm.cols, sm.rows)) | 1);
+    const ker = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(k, k));
+    cv.morphologyEx(sm, sm, cv.MORPH_CLOSE, ker);
+    const med = new cv.Mat();
+    cv.medianBlur(sm, med, Math.min(15, (k >> 1) | 1));
+    cv.GaussianBlur(med, med, new cv.Size(0, 0), 1, 1, cv.BORDER_DEFAULT);
+    const bg = new cv.Mat();
+    cv.resize(med, bg, new cv.Size(L.cols, L.rows), 0, 0, cv.INTER_LINEAR);
+    del(sm, ker, med);
+    return bg;
+  }
+
+  /** Mejora que respeta los colores: corrige sombras y luz solo en la luminosidad,
+      estira el contraste, equilibra el blanco y aviva un poco el color. */
+  function enhance(cv, rgb, o) {
+    const lab = new cv.Mat();
+    cv.cvtColor(rgb, lab, cv.COLOR_RGB2Lab);
+    const W = lab.cols, H = lab.rows, N = W * H, d = lab.data;
+    const L = new cv.Mat(H, W, cv.CV_8UC1), ld = L.data;
+    for (let i = 0; i < N; i++) ld[i] = d[3 * i];
+
+    // 1) sombras e iluminación desigual
+    const bg = illumination(cv, L), bd = bg.data;
+    const target = percentile(histogram(bd), N, 95);
+    for (let i = 0; i < N; i++) {
+      let g = target / (bd[i] || 1);
+      g = g < 1 ? 1 : g > 3 ? 3 : g;
+      const v = ld[i] * (1 + (g - 1) * o.shadow);
+      ld[i] = v > 255 ? 255 : v;
+    }
+    bg.delete();
+
+    // 2) niveles: papel a blanco, lo más oscuro a negro (con tope para no exagerar el ruido)
+    const h = histogram(ld);
+    const lo = percentile(h, N, 0.5), hi = Math.max(percentile(h, N, 97), lo + 50);
+    const gain = Math.min(o.maxGain, 248 / (hi - lo));
+
+    // 3) balance de blancos medido en las zonas claras
+    const p70 = percentile(h, N, 70);
+    let sa = 0, sb = 0, c = 0;
+    for (let i = 0; i < N; i += 3) if (ld[i] > p70) { sa += d[3 * i + 1]; sb += d[3 * i + 2]; c++; }
+    const da = c ? (sa / c - 128) * o.wb : 0, db = c ? (sb / c - 128) * o.wb : 0;
+
+    for (let i = 0; i < N; i++) {
+      let v = (ld[i] - lo) * gain;
+      d[3 * i] = v < 0 ? 0 : v > 255 ? 255 : v;
+      let a = (d[3 * i + 1] - da - 128) * o.sat + 128, b = (d[3 * i + 2] - db - 128) * o.sat + 128;
+      d[3 * i + 1] = a < 0 ? 0 : a > 255 ? 255 : a;
+      d[3 * i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+    }
+    L.delete();
+    const out = new cv.Mat();
+    cv.cvtColor(lab, out, cv.COLOR_Lab2RGB);
+    lab.delete();
+    if (o.sharpen) sharpen(cv, out, o.sharpen);
+    return out;
+  }
+
+  /** Devuelve una Mat nueva: RGB (3 canales) o gris (1 canal). */
+  S.applyFilter = function (cv, src, f) {
+    const rgb = toRGB(cv, src);
+    if (f === 'original') return rgb;
+
+    const g0 = toGray(cv, rgb);
+    const sig = noiseLevel(cv, g0);
+    const noisy = sig >= 3;
+
+    if (f !== 'bn') {
+      g0.delete();
+      const base = denoise(cv, rgb, sig);
+      rgb.delete();
+      const opts = {
+        mejorado: { shadow: 0.85, sat: 1.15, wb: 0.6, maxGain: 2.5, sharpen: noisy ? 0.2 : 0.4 },
+        sombras: { shadow: 1.0, sat: 1.0, wb: 0.4, maxGain: 2.0, sharpen: noisy ? 0 : 0.2 },
+        grises: { shadow: 1.0, sat: 0, wb: 0, maxGain: 2.5, sharpen: noisy ? 0.2 : 0.4 }
+      }[f] || { shadow: 0.85, sat: 1.15, wb: 0.6, maxGain: 2.5, sharpen: 0.4 };
+      const out = enhance(cv, base, opts);
+      base.delete();
+      if (f === 'grises') { const g = toGray(cv, out); out.delete(); return g; }
+      return out;
+    }
+
+    // Blanco y negro (pensado para texto)
+    rgb.delete();
+    const g = denoise(cv, g0, sig);
+    g0.delete();
+    const n = flatten(cv, g);
+    g.delete();
+    levels(n, n);
+    let block = Math.floor(Math.min(n.cols, n.rows) / 50) | 1;
+    if (block < 15) block = 15;
+    const a = new cv.Mat();
+    cv.adaptiveThreshold(n, a, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, block, noisy ? 12 + 2 * sig : 12);
+    const paper = new cv.Mat();
+    cv.threshold(n, paper, 229, 255, cv.THRESH_BINARY); // papel claro → blanco: sin puntitos
+    cv.bitwise_or(a, paper, a);
+    del(paper, n);
+    if (noisy) cv.medianBlur(a, a, 5);
+    return a;
+  };
+
+  /* ---------- PDF propio ---------- */
+
+  /** Ancho, alto y componentes del encabezado SOF de un JPG. */
+  S.jpegInfo = function (b) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1];
+      if (m === 0xff) { i++; continue; }
+      if (m === 0x01 || (m >= 0xd0 && m <= 0xd9)) { i += 2; continue; }
+      const len = (b[i + 2] << 8) | b[i + 3];
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+        return { h: (b[i + 5] << 8) | b[i + 6], w: (b[i + 7] << 8) | b[i + 8], c: b[i + 9] };
+      }
+      i += 2 + len;
+    }
+    throw new Error('JPG inválido');
+  };
+
+  /** Empaqueta a 1 bit (blanco = 1). px: valores de gris, o RGBA con stride 4. */
+  S.packBits = function (px, w, h, stride) {
+    const rb = (w + 7) >> 3;
+    const out = new Uint8Array(rb * h);
+    for (let y = 0; y < h; y++) {
+      const row = y * w, dst = y * rb;
+      for (let x = 0; x < w; x++) {
+        if (px[(row + x) * stride] > 127) out[dst + (x >> 3)] |= 0x80 >> (x & 7);
+      }
+    }
+    return out;
+  };
+
+  S.deflate = async function (u8) {
+    if (typeof CompressionStream === 'undefined') return null; // navegador viejo: se guarda sin comprimir
+    const stream = new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  };
+
+  S.PAPER = { carta: [612, 792], a4: [595.28, 841.89] };
+
+  const CARD_RATIO = 85.6 / 53.98;                    // tarjeta ISO ID-1 (DUI, licencia, tarjetas bancarias)
+  const CARD_PT = [85.6 / 25.4 * 72, 53.98 / 25.4 * 72]; // su tamaño real en puntos
+  /** ¿Tiene forma de tarjeta? (tolerancia para recortes imperfectos) */
+  function cardLike(w, h) { const a = Math.max(w, h) / Math.min(w, h); return a > CARD_RATIO * 0.86 && a < CARD_RATIO * 1.14; }
+  S.cardLike = cardLike;
+
+  /** Proporción con que se dibuja cada escaneo. Las tarjetas se corrigen a su forma exacta. */
+  function shapes(group) {
+    const r = group.map(im => cardLike(im.w, im.h) ? (im.w >= im.h ? CARD_RATIO : 1 / CARD_RATIO) : im.w / im.h);
+    // si todos tienen forma parecida, se dibujan exactamente del mismo tamaño
+    const mx = Math.max(...r), mn = Math.min(...r);
+    if (mx / mn <= 1.18) { const avg = r.reduce((x, y) => x + y, 0) / r.length; return r.map(() => avg); }
+    return r;
+  }
+
+  /** Reparte las imágenes de una hoja: prueba cada número de columnas y se queda con la que
+      deja las imágenes más grandes. Todas las de forma parecida comparten la misma escala.
+      scale: 'fill' (lo más grande posible), 'real' (tarjetas a tamaño real) o un número 0.1–1
+      (porcentaje del tamaño máximo, centrado). Rectángulos en puntos, origen abajo a la izquierda. */
+  function layoutSheet(group, pw, ph, margin, gap, scale) {
+    const n = group.length, aw = pw - 2 * margin, ah = ph - 2 * margin;
+    const r = shapes(group);
+    const allCards = group.every(im => cardLike(im.w, im.h));
+    if (scale === 'real' && allCards) {
+      // Como una fotocopia: tarjetas a tamaño real, juntas y centradas en la parte de arriba
+      const g = 24;
+      const dims = r.map(a => a >= 1 ? CARD_PT : [CARD_PT[1], CARD_PT[0]]);
+      const cw = Math.max(...dims.map(d => d[0])), ch = Math.max(...dims.map(d => d[1]));
+      const top = n === 1 ? (ph - ch) / 2 : 72; // una sola: centrada
+      // 2 tarjetas: una encima de otra (frente y reverso), como se fotocopia un DUI
+      const cols = n <= 2 ? 1 : Math.max(1, Math.min(n, Math.floor((aw + g) / (cw + g))));
+      const rows = Math.ceil(n / cols);
+      if (top + rows * ch + (rows - 1) * g <= ph - margin) {
+        const used = Math.min(n, cols);
+        const x0 = (pw - (used * cw + (used - 1) * g)) / 2;
+        return dims.map(([w, h], i) => {
+          const row = Math.floor(i / cols), c = i % cols;
+          const x = x0 + c * (cw + g) + (cw - w) / 2, yTop = top + row * (ch + g) + (ch - h) / 2;
+          return { x, y: ph - yTop - h, w, h };
+        });
+      }
+    }
+    const k = typeof scale === 'number' ? Math.min(1, Math.max(0.1, scale)) : 1;
+    let best = null;
+    for (let cols = 1; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols);
+      const cw = (aw - gap * (cols - 1)) / cols, ch = (ah - gap * (rows - 1)) / rows;
+      if (cw <= 0 || ch <= 0) continue;
+      const common = Math.min(...r.map(a => Math.min(cw / a, ch))); // misma altura para todas
+      let area = 0;
+      const rects = r.map((a, i) => {
+        const h = common * k, w = h * a;
+        area += w * h;
+        const row = Math.floor(i / cols), c = i % cols;
+        const x = margin + c * (cw + gap) + (cw - w) / 2;
+        const yTop = margin + row * (ch + gap) + (ch - h) / 2;
+        return { x, y: ph - yTop - h, w, h };
+      });
+      if (!best || area > best.area + 1e-6) best = { area, rects };
+    }
+    return best.rects;
+  }
+
+  /** Plan del PDF a partir de las medidas de cada escaneo ([{w, h}]):
+      [{pw, ph, rects: [{x, y, w, h, i}]}]. Sirve para el PDF y para la vista previa. */
+  S.plan = function (dims, opts) {
+    opts = opts || {};
+    const per = opts.perSheet === 0 ? dims.length : Math.max(1, opts.perSheet || 1);
+    const paper = per > 1 && opts.paper === 'ajustada' ? 'carta' : (opts.paper || 'ajustada');
+    const scale = opts.scale === undefined ? 'fill' : opts.scale;
+    const sheets = [];
+    for (let s = 0; s < dims.length; s += per) {
+      const group = dims.slice(s, s + per);
+      let pw, ph, rects;
+      if (paper === 'ajustada') {
+        // la página toma la forma del escaneo (las tarjetas, su proporción exacta)
+        const a = shapes(group)[0];
+        pw = a >= 1 ? 842 : 842 * a; ph = a >= 1 ? 842 / a : 842;
+        rects = [{ x: 0, y: 0, w: pw, h: ph }];
+      } else {
+        [pw, ph] = S.PAPER[paper] || S.PAPER.carta;
+        rects = layoutSheet(group, pw, ph, 28, 14, scale);
+      }
+      sheets.push({ pw, ph, rects: rects.map((r, k) => Object.assign(r, { i: s + k })) });
+    }
+    return sheets;
+  };
+
+  /**
+   * imgs: [{data, w, h, cs:'/DeviceRGB'|'/DeviceGray', bpc, filter:'/DCTDecode'|'/FlateDecode'|null}]
+   * opts.perSheet: 1, 2, 4 o 0 (= todas en una hoja)
+   * opts.paper: 'ajustada' (la hoja toma la forma de cada escaneo), 'carta' o 'a4'
+   * opts.scale: 'fill' (toda la hoja), 'real' (tarjetas a tamaño real) o 0.1–1 (centrado a ese tamaño)
+   * Las imágenes nunca se recomprimen: varias en una hoja solo se colocan con distinta escala.
+   */
+  S.buildPdf = function (imgs, opts) {
+    const sheets = S.plan(imgs.map(im => ({ w: im.w, h: im.h })), opts);
+    const enc = new TextEncoder();
+    const parts = [];
+    let pos = 0;
+    const off = [];
+    const put = x => { const u = typeof x === 'string' ? enc.encode(x) : x; parts.push(u); pos += u.length; };
+    const num = v => v.toFixed(2);
+
+    // Números de objeto: 1 catálogo, 2 páginas, luego por hoja: página + contenido + sus imágenes
+    let next = 3;
+    const objs = sheets.map(sh => ({ page: next++, content: next++, imgs: sh.rects.map(() => next++) }));
+    const total = next - 1;
+
+    put('%PDF-1.4\n');
+    put(new Uint8Array([37, 0xe2, 0xe3, 0xcf, 0xd3, 10]));
+    off[1] = pos; put('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+    sheets.forEach((sh, si) => {
+      const o = objs[si];
+      const xo = sh.rects.map((_, k) => `/Im${k} ${o.imgs[k]} 0 R`).join(' ');
+      off[o.page] = pos;
+      put(`${o.page} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(sh.pw)} ${num(sh.ph)}] /Resources << /XObject << ${xo} >> >> /Contents ${o.content} 0 R >>\nendobj\n`);
+      const content = enc.encode(sh.rects.map((r, k) => `q ${num(r.w)} 0 0 ${num(r.h)} ${num(r.x)} ${num(r.y)} cm /Im${k} Do Q`).join('\n'));
+      off[o.content] = pos;
+      put(`${o.content} 0 obj\n<< /Length ${content.length} >>\nstream\n`); put(content); put('\nendstream\nendobj\n');
+      sh.rects.forEach((r, k) => {
+        const im = imgs[r.i];
+        off[o.imgs[k]] = pos;
+        put(`${o.imgs[k]} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace ${im.cs} /BitsPerComponent ${im.bpc} ${im.filter ? '/Filter ' + im.filter + ' ' : ''}/Length ${im.data.length} >>\nstream\n`);
+        put(im.data); put('\nendstream\nendobj\n');
+      });
+    });
+
+    off[2] = pos;
+    put(`2 0 obj\n<< /Type /Pages /Kids [${objs.map(o => o.page + ' 0 R').join(' ')}] /Count ${objs.length} >>\nendobj\n`);
+    const xref = pos;
+    let x = `xref\n0 ${total + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i <= total; i++) x += String(off[i]).padStart(10, '0') + ' 00000 n \n';
+    put(x);
+    put(`trailer\n<< /Size ${total + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, { type: 'application/pdf' });
+  };
+
+  if (typeof module === 'object' && module.exports) module.exports = S;
+  else root.Scan = S;
+})(typeof self !== 'undefined' ? self : this);

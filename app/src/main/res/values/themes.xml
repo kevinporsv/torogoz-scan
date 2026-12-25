@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.TorogozScan" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#FF00A862</item>
+        <item name="android:colorAccent">#FF00A862</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>

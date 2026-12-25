@@ -1,0 +1,65 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.torogozstudio.scan"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.torogozstudio.scan"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+    // Llave de firma: firma/torogoz.p12 (protegida con contraseña). La contraseña viene de la variable KS_PASS
+    // (en GitHub es el secreto KEYSTORE_PASSWORD). Sin ella, el release se firma con la llave de depuración.
+    val llave = rootProject.file("firma/torogoz.p12")
+    val claveLlave: String? = System.getenv("KS_PASS")
+    signingConfigs {
+        create("torogoz") {
+            if (llave.exists() && !claveLlave.isNullOrEmpty()) {
+                storeFile = llave
+                storeType = "PKCS12"
+                storePassword = claveLlave
+                keyAlias = "torogoz"
+                keyPassword = claveLlave
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = if (llave.exists() && !claveLlave.isNullOrEmpty()) signingConfigs.getByName("torogoz")
+                            else signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+    androidResources {
+        // opencv.js ya es grande y comprimirlo no ayuda; así carga más rápido
+        noCompress += listOf("js")
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.webkit:webkit:1.12.1")
+}

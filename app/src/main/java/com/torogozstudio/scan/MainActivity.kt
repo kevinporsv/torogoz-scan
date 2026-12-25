@@ -1,0 +1,347 @@
+package com.torogozstudio.scan
+
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.app.PendingIntent
+import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.Settings
+import android.util.Base64
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Torogoz Scan: la interfaz y el procesamiento (OpenCV.js) viven en assets/www y corren
+ * dentro de un WebView, sin internet. Esta actividad pone lo nativo:
+ *  - la cámara del teléfono a resolución completa y la galería (selección múltiple)
+ *  - guardar el PDF en Descargas o compartirlo
+ *  - el botón Atrás entre pantallas
+ *  - actualizarse sola desde GitHub (version.json + APK del release), como Validador Etiquetas
+ */
+class MainActivity : ComponentActivity() {
+
+    private lateinit var web: WebView
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var cameraUri: Uri? = null
+    private var apkPendiente: File? = null
+
+    private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val uri = cameraUri
+        deliver(if (ok && uri != null) arrayOf(uri) else null)
+    }
+    private val pickMany = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        deliver(if (uris.isNullOrEmpty()) null else uris.toTypedArray())
+    }
+    private val pickOne = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        deliver(if (uri == null) null else arrayOf(uri))
+    }
+
+    private fun deliver(result: Array<Uri>?) {
+        fileCallback?.onReceiveValue(result)
+        fileCallback = null
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Pantalla completa de borde a borde; el contenido se separa de las barras del sistema
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#00A862")) }
+        web = WebView(this)
+        root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+        WindowCompat.getInsetsController(window, root).isAppearanceLightStatusBars = false
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+
+        // Los archivos de assets/www se sirven desde un origen https propio (IndexedDB, Workers, etc.)
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+            mediaPlaybackRequiresUserGesture = true
+        }
+        web.addJavascriptInterface(Bridge(), "AndroidBridge")
+
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                assetLoader.shouldInterceptRequest(request.url)
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url
+                if (url.host == "appassets.androidplatform.net") return false
+                // enlaces externos: al navegador
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                return true
+            }
+        }
+
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView,
+                filePathCallback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams
+            ): Boolean {
+                fileCallback?.onReceiveValue(null) // por si quedó una pendiente
+                fileCallback = filePathCallback
+                return try {
+                    if (params.isCaptureEnabled) {
+                        // Cámara del teléfono: la foto se guarda completa, sin reducir
+                        val dir = File(cacheDir, "camera").apply { mkdirs() }
+                        dir.listFiles()?.forEach { it.delete() }
+                        val file = File(dir, "foto_${System.currentTimeMillis()}.jpg")
+                        val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
+                        cameraUri = uri
+                        takePicture.launch(uri)
+                    } else if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        pickMany.launch("image/*")
+                    } else {
+                        pickOne.launch("image/*")
+                    }
+                    true
+                } catch (e: Exception) {
+                    deliver(null)
+                    Toast.makeText(this@MainActivity, "No se pudo abrir: ${e.message}", Toast.LENGTH_LONG).show()
+                    false
+                }
+            }
+        }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                web.evaluateJavascript("(window.__androidBack && window.__androidBack()) ? 'yes' : 'no'") { r ->
+                    if (r != "\"yes\"") {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            }
+        })
+
+        if (savedInstanceState != null) web.restoreState(savedInstanceState)
+        else web.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Volvió de dar permiso para instalar apps: sigue con la actualización
+        val f = apkPendiente
+        if (f != null && packageManager.canRequestPackageInstalls()) { apkPendiente = null; instalarApk(f) }
+    }
+
+    private fun js(codigo: String) = runOnUiThread { web.evaluateJavascript(codigo, null) }
+
+    /* ---------------- actualizaciones ---------------- */
+
+    private fun archivoActualizacion() = File(cacheDir, "actualizacion.apk")
+
+    /**
+     * Instala con PackageInstaller. En Android 12 o más nuevo, una vez que la app se actualizó a sí misma
+     * la primera vez, las siguientes actualizaciones se instalan sin preguntar.
+     */
+    private fun instalarApk(f: File) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            apkPendiente = f
+            Toast.makeText(this, "Permite instalar apps de esta fuente y vuelve atrás", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        try {
+            val pi = packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            params.setAppPackageName(packageName)
+            if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            val id = pi.createSession(params)
+            pi.openSession(id).use { sesion ->
+                f.inputStream().use { entrada ->
+                    sesion.openWrite("torogoz.apk", 0, f.length()).use { salida ->
+                        entrada.copyTo(salida)
+                        sesion.fsync(salida)
+                    }
+                }
+                val aviso = PendingIntent.getBroadcast(
+                    this, id, Intent(this, Instalacion::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                )
+                sesion.commit(aviso.intentSender)
+            }
+        } catch (e: Exception) {
+            // Si PackageInstaller falla, se usa el instalador de siempre
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+            startActivity(
+                Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
+    }
+
+    override fun onDestroy() {
+        web.destroy()
+        super.onDestroy()
+    }
+
+    /** Recibe el PDF desde la página en trozos base64 y ofrece guardarlo o compartirlo. */
+    inner class Bridge {
+        private var out: FileOutputStream? = null
+        private var file: File? = null
+
+        @JavascriptInterface
+        fun begin(name: String) {
+            out?.close()
+            val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "-").trim().ifEmpty { "documento.pdf" }
+            val dir = File(cacheDir, "exports").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            file = File(dir, safe)
+            out = FileOutputStream(file!!)
+        }
+
+        @JavascriptInterface
+        fun append(b64: String) {
+            out?.write(Base64.decode(b64, Base64.DEFAULT))
+        }
+
+        @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
+        @JavascriptInterface fun versionCode(): String = BuildConfig.VERSION_CODE.toString()
+
+        /** Lee un archivo de internet (el JSON de versión). Corre fuera del hilo principal. */
+        @JavascriptInterface fun httpGet(url: String): String = try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 8000; c.readTimeout = 8000
+            c.setRequestProperty("Cache-Control", "no-cache")
+            c.inputStream.bufferedReader().use { it.readText() }
+        } catch (e: Exception) {
+            "ERROR:" + (e.message ?: "sin conexión")
+        }
+
+        /** Descarga el APK nuevo en segundo plano y avisa con nativeUpdateReady() cuando está listo. */
+        @JavascriptInterface fun installUpdate(url: String) {
+            Thread {
+                try {
+                    val f = archivoActualizacion()
+                    val prefs = getSharedPreferences("actualizacion", MODE_PRIVATE)
+                    // Si ya se había descargado esta misma versión, no se baja otra vez
+                    if (!(f.exists() && prefs.getString("url", "") == url && prefs.getLong("bytes", -1) == f.length())) {
+                        val tmp = File(cacheDir, "actualizacion.tmp")
+                        val c = URL(url).openConnection() as HttpURLConnection
+                        c.instanceFollowRedirects = true
+                        c.connectTimeout = 15000; c.readTimeout = 60000
+                        c.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+                        if (!tmp.renameTo(f)) { tmp.copyTo(f, true); tmp.delete() }
+                        prefs.edit().putString("url", url).putLong("bytes", f.length()).apply()
+                    }
+                    js("window.nativeUpdateReady && window.nativeUpdateReady()")
+                } catch (e: Exception) {
+                    js("window.nativeUpdate && window.nativeUpdate(${JSONObject.quote("No se pudo descargar la actualización: " + (e.message ?: ""))})")
+                }
+            }.start()
+        }
+
+        /** Instala la actualización ya descargada (la app se cierra y queda la versión nueva). */
+        @JavascriptInterface fun applyUpdate() = runOnUiThread {
+            val f = archivoActualizacion()
+            if (f.exists()) instalarApk(f)
+            else js("window.nativeUpdate && window.nativeUpdate('No hay actualización descargada')")
+        }
+
+        @JavascriptInterface
+        fun finish(): Boolean {
+            val f = file ?: return false
+            return try {
+                out?.close()
+                out = null
+                runOnUiThread { offer(f) }
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
+    }
+
+    private fun offer(f: File) {
+        AlertDialog.Builder(this)
+            .setTitle(f.name)
+            .setItems(arrayOf("Guardar en Descargas", "Compartir")) { _, which ->
+                if (which == 0) saveToDownloads(f) else share(f)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun saveToDownloads(f: File) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, f.name)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Torogoz Scan")
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("sin acceso a Descargas")
+                contentResolver.openOutputStream(uri)!!.use { o -> f.inputStream().use { it.copyTo(o) } }
+                Toast.makeText(this, "Guardado en Descargas/Torogoz Scan", Toast.LENGTH_LONG).show()
+            } else {
+                // Android 8 y 9: carpeta de la app (no pide permisos)
+                val dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: filesDir
+                val dest = File(dir, f.name)
+                f.copyTo(dest, overwrite = true)
+                Toast.makeText(this, "Guardado en ${dest.absolutePath}", Toast.LENGTH_LONG).show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "No se pudo guardar: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun share(f: File) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("application/pdf")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(send, "Compartir PDF"))
+    }
+}

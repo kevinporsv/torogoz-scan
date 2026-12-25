@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Torogoz Scan</title>
+<meta name="claude:search" content="Escáner de documentos en el navegador, al estilo CamScanner. Tomas o eliges una o varias fotos; la app recorta cada hoja sola, deja revisarlas deslizando entre páginas, endereza la perspectiva, aplica filtros como mejorado, sin sombras, grises o blanco y negro, y arma un PDF en calidad máxima o liviano, con un escaneo por página o varios por hoja (por ejemplo, frente y reverso de una credencial). Interfaz verde y blanca pensada para el teléfono.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e9f5ef);--soft:light-dark(#596169,#9fb5aa);--g:#00a862;--g2:light-dark(#007f49,#3fd894);--mist:light-dark(#eafaf2,#0f2219);--line:light-dark(#dbe6e0,#1f3a2d);--card:light-dark(#fff,#0c1c14)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;line-height:1.05;margin:0}
+button,.btn{font:600 16px/1.2 Inter,system-ui,sans-serif;min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+button.pri,.btn.pri{background:var(--g);border-color:var(--g);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--g2);outline-offset:2px}
+.wrap{max-width:760px;margin:auto;padding:16px}
+.note{font-size:14px;color:var(--soft)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ============ INICIO ============ -->
+<section id="vHome">
+<style>
+#hero{background:var(--g);color:#fff;padding:28px 0 26px}
+#hero .wrap{padding-block:0}
+#hero h1{font-size:44px}
+#hero p{margin:10px 0 20px;font-size:17px;max-width:34em}
+.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.acts .btn{min-height:68px;font-size:17px;border:0;background:#fff;color:#0b0b10;flex-direction:column;gap:4px}
+.acts .btn.dark{background:#0b0b10;color:#fff}
+.acts svg{width:26px;height:26px}
+#st{margin-top:14px;font-size:14px;display:flex;gap:8px;align-items:center}
+#st i{width:9px;height:9px;border-radius:50%;background:#ffd23f;flex:none}
+#st.ok i{background:#fff}
+#docs{display:grid;gap:10px;margin-top:8px}
+.doc{width:100%;display:flex;gap:14px;align-items:center;padding:10px;border-radius:14px;justify-content:flex-start;font-weight:400}
+.doc img,.doc .ph{width:58px;height:76px;object-fit:cover;border-radius:6px;background:var(--mist);flex:none;border:1px solid var(--line)}
+.doc b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc span{font-size:14px;color:var(--soft)}
+.doc div{text-align:left;min-width:0}
+.empty{padding:32px 12px;text-align:center;color:var(--soft);border:2px dashed var(--line);border-radius:16px}
+.feat{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.feat span{background:var(--mist);color:var(--g2);font-size:14px;font-weight:500;padding:6px 10px;border-radius:999px}
+</style>
+<header id="hero">
+  <div class="wrap">
+    <h1>Torogoz Scan</h1>
+    <p>Escanea hojas en alta calidad: bordes automáticos, filtros limpios y PDF sin marcas de agua.</p>
+    <div class="acts">
+      <label class="btn" for="cam">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+        Tomar foto
+      </label>
+      <label class="btn dark" for="gal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></svg>
+        Galería
+      </label>
+    </div>
+    <div id="st"><i></i><span id="stTxt">Preparando el motor de imagen…</span></div>
+  </div>
+</header>
+<div class="wrap">
+  <h2 style="font-size:24px;margin-top:8px">Mis documentos</h2>
+  <p id="memNote" class="note" hidden>Este navegador no permite guardar datos: tus escaneos se perderán al cerrar la página. Exporta el PDF antes de salir.</p>
+  <div id="docs"></div>
+  <div class="feat">
+    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Nombre automático con Claude</span><span>Todo en tu teléfono</span>
+  </div>
+  <p id="verLine" class="note" hidden style="margin-top:22px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="verTxt"></span><button id="updCheck" style="min-height:40px;padding:6px 12px;font-size:14px">Buscar actualización</button></p>
+</div>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
+<input type="file" id="gal" accept="image/*" multiple hidden>
+</section>
+
+<!-- ============ AJUSTAR BORDES ============ -->
+<section id="vCrop" class="full" hidden>
+<style>
+.full{position:fixed;inset:0;display:flex;flex-direction:column;background:#0b0b10;color:#fff;z-index:5}
+.bar{display:flex;gap:10px;align-items:center;padding:10px 12px}
+.bar h2{font-size:20px;flex:1}
+.bar button{background:transparent;color:#fff;border-color:#ffffff40}
+.bar small{font-size:14px;color:#b8c7bf}
+.stage{flex:1;position:relative;touch-action:none;overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 12px 14px}
+#vCrop .tools{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.4fr);gap:6px}
+#vCrop .tools button{font-size:15px;padding:10px 2px}
+.bar h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tools button{background:#18261f;color:#fff;border-color:#2b4337;padding:10px 6px}
+.tools button.pri{background:var(--g);border-color:var(--g)}
+.hint{font-size:13px;color:#b8c7bf;text-align:center;padding:0 12px}
+</style>
+<div class="bar"><button id="cropBack">Cancelar</button><h2>Ajusta los bordes</h2></div>
+<div class="stage" id="cropStage"><canvas id="cropCv"></canvas></div>
+<p class="hint">Arrastra las esquinas hasta la hoja. Los puntos del medio doblan cada lado para hojas curvas o arrugadas.</p>
+<div class="tools">
+  <button id="bAuto">Auto</button>
+  <button id="bAll">Toda</button>
+  <button id="bStraight">Recto</button>
+  <button id="bCropOk" class="pri">Listo</button>
+</div>
+</section>
+
+<!-- ============ REVISAR (deslizar entre páginas) ============ -->
+<section id="vReview" class="full" hidden>
+<style>
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.chips button{flex:none;border-radius:999px;background:#18261f;color:#fff;border-color:#2b4337;font-weight:500}
+.chips button[aria-pressed=true]{background:#fff;color:#0b0b10;border-color:#fff}
+#slides{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+#slides::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;min-width:0;scroll-snap-align:center;position:relative}
+.slide canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:14px 18px}
+.slide .warn{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#ffd23f;color:#0b0b10;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.slide .spin{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#b8c7bf;font-size:14px}
+.nav{position:absolute;top:50%;transform:translateY(-50%);width:40px;height:56px;border-radius:10px;background:#0b0b10a0;color:#fff;border:0;font-size:22px;padding:0;min-height:0;z-index:2}
+#rvPrev{left:6px}#rvNext{right:6px}
+.dots{display:flex;gap:6px;justify-content:center;padding:6px 0 2px;flex-wrap:wrap}
+.dots i{width:7px;height:7px;border-radius:50%;background:#ffffff40}
+.dots i.on{background:#fff}
+.chrow{display:flex;gap:8px;align-items:center;padding:8px 12px 0}
+.chrow .chips{flex:1;padding:0}
+#rvAll{flex:none;background:transparent;color:#fff;border-color:#ffffff55;font-size:14px;padding:8px 10px}
+#vReview .tools{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.6fr)}
+</style>
+<div class="bar"><button id="rvCancel">Cancelar</button><h2 id="rvTitle">Revisar</h2><small id="rvCount"></small></div>
+<div class="stage">
+  <div id="slides" style="position:absolute;inset:0"></div>
+  <button class="nav" id="rvPrev" aria-label="Página anterior">‹</button>
+  <button class="nav" id="rvNext" aria-label="Página siguiente">›</button>
+</div>
+<div class="dots" id="rvDots"></div>
+<div class="chrow"><div class="chips" id="chips"></div><button id="rvAll">Aplicar a todas</button></div>
+<div class="tools">
+  <button id="rvCrop">Recortar</button>
+  <button id="rvRot">Girar</button>
+  <button id="rvDel">Quitar</button>
+  <button id="rvSave" class="pri">Guardar</button>
+</div>
+</section>
+
+<!-- ============ DOCUMENTO ============ -->
+<section id="vDoc" hidden>
+<style>
+#dHead{background:var(--g);color:#fff}
+#dHead .wrap{padding-block:14px 20px}
+#dHead button{background:transparent;color:#fff;border-color:#ffffff66;min-height:40px;padding:6px 12px}
+#docName{width:100%;margin-top:14px;font:600 22px/1.2 "Space Grotesk",Inter,sans-serif;color:#fff;background:transparent;border:0;border-bottom:2px solid #ffffff66;padding:4px 0}
+#docName:focus{outline:none;border-bottom-color:#fff}
+#dCount{font-size:15px;margin-top:6px}
+#recog{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+#recog button{background:#fff;color:#0b0b10;border:0;font-weight:600}
+#recog .auto{display:flex;gap:8px;align-items:center;font-size:15px;min-height:44px;cursor:pointer}
+#recog .auto input{width:20px;height:20px;accent-color:#0b0b10;margin:0}
+#recogMsg{margin:10px 0 0;font-size:15px;background:#ffffff26;border-radius:10px;padding:8px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+#recogMsg button{min-height:36px;padding:4px 12px}
+#pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.pg{border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+.pg .im{position:relative;background:var(--mist);aspect-ratio:3/4;display:flex}
+.pg img{width:100%;height:100%;object-fit:contain}
+.pg .n{position:absolute;left:8px;top:8px;background:#0b0b10cc;color:#fff;font-size:13px;font-weight:600;padding:2px 8px;border-radius:999px}
+.pg .im{cursor:pointer}
+.pg .ed{position:absolute;right:6px;top:6px;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;background:var(--g);border:0;color:#fff}
+.pg .ed svg{width:20px;height:20px}
+.pg .ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.pg .ctl button{border:0;border-top:1px solid var(--line);border-radius:0;min-height:44px;padding:0;font-size:18px;background:transparent}
+.pg .ctl button+button{border-left:1px solid var(--line)}
+.addrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+.exp{background:var(--mist);border-radius:16px;padding:16px;margin-top:8px}
+.exp h2{font-size:22px}
+.exp .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.exp .two button{flex-direction:column;gap:2px;min-height:64px}
+.exp .two small{font-weight:400;font-size:13px;opacity:.85}
+.danger{color:#d93a3a;margin-top:18px;width:100%}
+.opt{margin-top:12px}
+.opt b{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:6px}
+.seg button{font-weight:500;font-size:15px;padding:8px 6px;min-height:44px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#layHint{margin:8px 0 0}
+#optPct{display:flex;gap:12px;align-items:center;margin-top:10px}
+#optPct input{flex:1;accent-color:var(--g2);height:44px}
+#optPct output{font-weight:600;min-width:3.5em;text-align:right}
+#prev{display:flex;gap:10px;overflow-x:auto;padding:14px 2px 4px;align-items:flex-end}
+#prev canvas{flex:none;height:130px;background:#fff;box-shadow:0 1px 4px #0003;border-radius:2px}
+#prev span{flex:none;font-size:14px;color:var(--soft);align-self:center}
+</style>
+<header id="dHead"><div class="wrap">
+  <button id="dBack">← Inicio</button>
+  <input id="docName" aria-label="Nombre del documento" autocomplete="off">
+  <div id="dCount"></div>
+  <div id="recog" hidden>
+    <button id="bRecog">Reconocer y nombrar</button>
+    <label class="auto"><input type="checkbox" id="autoName"> Al escanear</label>
+  </div>
+  <p id="recogMsg" hidden><span id="recogTxt"></span> <button id="bUndoName" hidden>Deshacer</button></p>
+</div></header>
+<div class="wrap">
+  <div id="pages"></div>
+  <div class="addrow">
+    <label class="btn" for="cam2">+ Tomar foto</label>
+    <label class="btn" for="gal2">+ Desde galería</label>
+  </div>
+  <div class="exp">
+    <h2>Exportar PDF</h2>
+    <div class="opt" id="optPer"><b>Escaneos por hoja</b><div class="seg" id="segPer"></div></div>
+    <div class="opt"><b>Tamaño de hoja</b><div class="seg" id="segPaper"></div></div>
+    <div class="opt" id="optScale"><b>Tamaño de la imagen en la hoja</b><div class="seg" id="segScale"></div>
+      <div id="optPct"><input type="range" id="pct" min="20" max="100" step="5" aria-label="Tamaño en porcentaje"><output id="pctOut"></output></div>
+    </div>
+    <div id="prev" aria-label="Vista previa de las hojas"></div>
+    <p id="layHint" class="note"></p>
+    <div class="two">
+      <button id="pdfMax" class="pri">Calidad máxima<small>Sin recomprimir</small></button>
+      <button id="pdfLight">Liviano<small>WhatsApp o correo</small></button>
+    </div>
+    <p id="dlNote" class="note" style="margin:10px 0 0"></p>
+  </div>
+  <button id="dDel" class="danger">Eliminar documento</button>
+</div>
+<input type="file" id="cam2" accept="image/*" capture="environment" hidden>
+<input type="file" id="gal2" accept="image/*" multiple hidden>
+</section>
+
+<!-- ============ CAPAS ============ -->
+<style>
+#busy{position:fixed;inset:0;background:#0b0b10b3;z-index:20;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#fff;font-weight:500;text-align:center;padding:24px}
+#busy i{width:42px;height:42px;border-radius:50%;border:4px solid #ffffff40;border-top-color:var(--g);animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0b0b10;color:#fff;padding:12px 16px;border-radius:12px;z-index:30;max-width:min(92vw,520px);font-size:15px;box-shadow:0 6px 24px #0004}
+#modal{position:fixed;inset:0;background:#0b0b10a6;z-index:25;display:flex;align-items:center;justify-content:center;padding:20px}
+#modal div{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;max-width:420px;width:100%}
+#modal p{margin:0 0 16px;font-size:17px}
+#modal nav{display:flex;gap:10px;justify-content:flex-end}
+</style>
+<div id="updBar" hidden role="status" style="position:fixed;left:10px;right:10px;bottom:12px;z-index:40;background:#0b0b10;color:#fff;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 24px #0006">
+  <span id="updTxt" style="flex:1 1 200px;font-size:15px"></span>
+  <button id="updLater" style="background:transparent;color:#fff;border-color:#ffffff55">Después</button>
+  <button id="updNow" class="pri">Actualizar</button>
+</div>
+<div id="busy" hidden><i></i><span id="busyTxt">Procesando…</span></div>
+<div id="toast" role="status" hidden></div>
+<div id="modal" hidden><div><p id="mTxt"></p><nav><button id="mNo">Cancelar</button><button id="mYes" class="pri">Aceptar</button></nav></div></div>
+
+<script>
+/* Puente con la app de Android: guardar/compartir PDF y botón Atrás */
+if (window.AndroidBridge) {
+  window.claude = {
+    use: async n => n !== 'downloads' ? null : {
+      save: async ({ filename, data }) => {
+        const buf = new Uint8Array(data instanceof Blob ? await data.arrayBuffer() : data);
+        AndroidBridge.begin(filename);
+        const CH = 786432; // múltiplo de 3: cada trozo se codifica completo en base64
+        for (let i = 0; i < buf.length; i += CH) {
+          const sub = buf.subarray(i, i + CH);
+          let s = '';
+          for (let j = 0; j < sub.length; j += 32768) s += String.fromCharCode.apply(null, sub.subarray(j, j + 32768));
+          AndroidBridge.append(btoa(s));
+        }
+        if (!AndroidBridge.finish()) throw { code: 'unavailable' };
+        return { status: 'saved' };
+      }
+    }
+  };
+  window.__androidBack = () => {
+    const vis = id => { const e = document.getElementById(id); return e && !e.hidden; };
+    const click = id => { document.getElementById(id).click(); return true; };
+    if (vis('modal')) return click('mNo');
+    if (vis('vCrop')) return click('cropBack');
+    if (vis('vReview')) return click('rvCancel');
+    if (vis('vDoc')) return click('dBack');
+    return false;
+  };
+}
+</script>
+<script src="core.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const S = window.Scan;
+let cv = null;
+
+/* ---------- Motor de imagen (OpenCV.js) ---------- */
+// Ojo: el módulo de OpenCV tiene .then; se envuelve en un objeto para no colgar la promesa.
+const cvP = new Promise(res => {
+  let fin = false;
+  const done = () => {
+    if (fin) return true;
+    if (window.cv && window.cv.Mat) {
+      fin = true; cv = window.cv;
+      $('st').classList.add('ok');
+      $('stTxt').textContent = 'Listo para escanear';
+      res({ ok: true });
+      return true;
+    }
+    return false;
+  };
+  window.__cvLoaded = () => { if (!done() && window.cv) window.cv.onRuntimeInitialized = done; };
+  window.__cvError = () => {
+    if (fin) return; fin = true;
+    $('stTxt').textContent = 'No se pudo cargar el motor de imagen. Revisa tu conexión y recarga.';
+    res({ ok: false });
+  };
+  const iv = setInterval(() => { if (done() || fin) clearInterval(iv); }, 400);
+});
+
+async function needCV() {
+  if (cv) return true;
+  busy('Cargando el motor de imagen…');
+  const r = await cvP;
+  unbusy();
+  if (!r.ok) toast('El motor de imagen no cargó. Revisa tu conexión y recarga la página.');
+  return r.ok;
+}
+
+/* ---------- Almacenamiento local (IndexedDB) ---------- */
+const mem = { docs: new Map(), pages: new Map() };
+let idb = null;
+async function openDB() {
+  try {
+    idb = await new Promise((res, rej) => {
+      const r = indexedDB.open('torogoz-scan', 1);
+      r.onupgradeneeded = () => {
+        r.result.createObjectStore('docs', { keyPath: 'id' });
+        r.result.createObjectStore('pages', { keyPath: 'id' });
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+  } catch (e) {
+    idb = null;
+    $('memNote').hidden = false;
+  }
+}
+function tx(store, mode, fn) {
+  return new Promise((res, rej) => {
+    const t = idb.transaction(store, mode);
+    const r = fn(t.objectStore(store));
+    t.oncomplete = () => res(r ? r.result : undefined);
+    t.onerror = () => rej(t.error);
+    t.onabort = () => rej(t.error || new Error('Sin espacio de almacenamiento'));
+  });
+}
+const db = {
+  get: (st, id) => idb ? tx(st, 'readonly', s => s.get(id)) : Promise.resolve(mem[st].get(id)),
+  all: st => idb ? tx(st, 'readonly', s => s.getAll()) : Promise.resolve([...mem[st].values()]),
+  put: (st, v) => idb ? tx(st, 'readwrite', s => { s.put(v); }) : Promise.resolve(void mem[st].set(v.id, v)),
+  del: (st, id) => idb ? tx(st, 'readwrite', s => { s.delete(id); }) : Promise.resolve(void mem[st].delete(id))
+};
+
+/* ---------- Utilidades de interfaz ---------- */
+const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+function busy(t) { $('busyTxt').textContent = t; $('busy').hidden = false; }
+function unbusy() { $('busy').hidden = true; }
+let tt;
+function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, 3200); }
+function ask(text, yes = 'Eliminar') {
+  return new Promise(res => {
+    $('mTxt').textContent = text; $('mYes').textContent = yes; $('modal').hidden = false;
+    const end = v => { $('modal').hidden = true; $('mYes').onclick = $('mNo').onclick = null; res(v); };
+    $('mYes').onclick = () => end(true); $('mNo').onclick = () => end(false);
+  });
+}
+function show(id) {
+  for (const v of ['vHome', 'vCrop', 'vReview', 'vDoc']) $(v).hidden = v !== id;
+  window.scrollTo(0, 0);
+}
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const fmtDate = t => new Date(t).toLocaleString('es-SV', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const defaultName = () => 'Escaneo ' + fmtDate(Date.now());
+function toBlob(c, type, q) {
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('No se pudo codificar la imagen')), type, q));
+}
+function scaledCanvas(srcEl, sw, sh, maxSide) {
+  const s = Math.min(1, maxSide / Math.max(sw, sh));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * s)); c.height = Math.max(1, Math.round(sh * s));
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(srcEl, 0, 0, c.width, c.height);
+  return c;
+}
+async function openBitmap(blob) {
+  try { return await createImageBitmap(blob, { imageOrientation: 'from-image' }); }
+  catch (e) { return await createImageBitmap(blob); }
+}
+
+/* ---------- Estado ---------- */
+let curDoc = null;       // documento abierto (null = nuevo, se crea al guardar)
+const srcCanvas = document.createElement('canvas'); // foto original reducida para la lupa
+let disp = null;         // copia más chica para dibujar rápido
+let pts = S.defaultPoints(), detected = null;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('ts.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('ts.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+let layout = { per: store.get('per', 1), paper: store.get('paper', 'ajustada'), scale: store.get('scale', 'fill'), pct: store.get('pct', 60) };
+let pageDims = []; // [{id, w, h, thumb}] del documento abierto
+const urls = [];
+// Lote en revisión: cada elemento guarda la foto original, su recorte, filtro y giro
+// {pageId|null, src: Blob, pts, auto, filter, rot, dirty, prev: canvas|null, ver, shown}
+let batch = null, cur = 0;
+const FULL = () => { const c = [0, 0, 1, 0, 1, 1, 0, 1]; return c.concat(S.midsFor(c)); };
+
+/* ---------- Inicio ---------- */
+async function renderHome() {
+  const box = $('docs');
+  const docs = (await db.all('docs')).sort((a, b) => b.created - a.created);
+  urls.splice(0).forEach(u => URL.revokeObjectURL(u));
+  box.textContent = '';
+  if (!docs.length) {
+    const e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = 'Aún no tienes escaneos. Toca «Tomar foto» o «Galería» para empezar.';
+    box.append(e);
+    return;
+  }
+  for (const d of docs) {
+    const b = document.createElement('button');
+    b.className = 'doc';
+    const first = d.pages[0] ? await db.get('pages', d.pages[0]) : null;
+    if (first) { const im = document.createElement('img'); im.alt = ''; const u = URL.createObjectURL(first.thumb); urls.push(u); im.src = u; b.append(im); }
+    else { const ph = document.createElement('span'); ph.className = 'ph'; b.append(ph); }
+    const t = document.createElement('div');
+    const nm = document.createElement('b'); nm.textContent = d.name;
+    const inf = document.createElement('span'); const n = d.pages.length;
+    inf.textContent = `${n} ${n === 1 ? 'página' : 'páginas'} · ${fmtDate(d.created)}`;
+    t.append(nm, inf); b.append(t);
+    b.onclick = () => openDoc(d.id);
+    box.append(b);
+  }
+}
+async function goHome() { curDoc = null; show('vHome'); await renderHome(); }
+
+/* ---------- Entrada de fotos: se recortan solas y van a la revisión ---------- */
+function bindInput(id, keepDoc) {
+  $(id).addEventListener('change', e => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (!files.length) return;
+    if (!keepDoc) curDoc = null;
+    processFiles(files);
+  });
+}
+bindInput('cam', false); bindInput('gal', false); bindInput('cam2', true); bindInput('gal2', true);
+
+async function processFiles(files) {
+  if (!(await needCV())) return;
+  const items = [];
+  for (let i = 0; i < files.length; i++) {
+    busy(files.length > 1 ? `Recortando ${i + 1} de ${files.length}…` : 'Recortando…');
+    await frame();
+    try {
+      let bmp;
+      try { bmp = await openBitmap(files[i]); }
+      catch (e) { throw new Error('formato no soportado'); }
+      const c = scaledCanvas(bmp, bmp.width, bmp.height, S.MAX_SIDE);
+      bmp.close && bmp.close();
+      const src = await toBlob(c, 'image/jpeg', 0.95);          // foto original, para poder editar después
+      const small = scaledCanvas(c, c.width, c.height, 1000);
+      c.width = c.height = 0;
+      const m = cv.imread(small);
+      const auto = S.detect(cv, m);
+      const flat = S.lastFlat; // la foto ya es la hoja completa: se usa entera
+      m.delete();
+      items.push({ pageId: null, src, auto, flat, pts: (auto || FULL()).slice(), filter: 'original', rot: 0, dirty: true, prev: null, ver: 1, shown: 0 });
+    } catch (e) {
+      toast(`No se pudo abrir la foto ${i + 1}: ${e.message || e}`);
+    }
+  }
+  unbusy();
+  if (!items.length) return;
+  openReview(items, 0, false);
+}
+
+/* ---------- Revisión: deslizar entre páginas ---------- */
+function openReview(items, start, editing) {
+  batch = { items, editing };
+  $('rvTitle').textContent = editing ? 'Editar' : 'Revisar';
+  $('rvDel').hidden = editing;
+  $('vReview').querySelector('.tools').style.gridTemplateColumns = editing ? 'repeat(2,minmax(0,1fr)) minmax(0,1.6fr)' : '';
+  const box = $('slides'); box.textContent = '';
+  items.forEach((it, i) => {
+    const s = document.createElement('div'); s.className = 'slide';
+    const c = document.createElement('canvas');
+    const sp = document.createElement('div'); sp.className = 'spin'; sp.textContent = 'Preparando…';
+    s.append(sp, c);
+    if (!it.auto && !it.flat && !editing) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = 'Sin bordes detectados: revisa el recorte'; s.append(w); }
+    box.append(s);
+  });
+  show('vReview');
+  requestAnimationFrame(() => { box.scrollLeft = start * box.clientWidth; setCur(start, true); });
+}
+function updateHeader() {
+  const n = batch.items.length;
+  $('rvCount').textContent = n > 1 ? `${cur + 1} de ${n}` : '';
+  $('rvPrev').hidden = cur === 0; $('rvNext').hidden = cur >= n - 1;
+  $('rvAll').hidden = n < 2;
+  const dirty = batch.items.filter(i => i.dirty).length;
+  $('rvSave').textContent = batch.editing ? 'Guardar cambios' : (n > 1 ? `Guardar ${n}` : 'Guardar');
+  $('rvSave').disabled = batch.editing && !dirty;
+  const dots = $('rvDots'); dots.textContent = '';
+  if (n > 1 && n <= 30) for (let i = 0; i < n; i++) { const d = document.createElement('i'); if (i === cur) d.className = 'on'; dots.append(d); }
+  renderChips();
+}
+function setCur(i, force) {
+  if (!batch) return;
+  i = Math.max(0, Math.min(batch.items.length - 1, i));
+  if (i === cur && !force) return;
+  cur = i;
+  updateHeader();
+  renderAround();
+}
+let scrollT;
+$('slides').addEventListener('scroll', () => {
+  clearTimeout(scrollT);
+  scrollT = setTimeout(() => { const b = $('slides'); setCur(Math.round(b.scrollLeft / b.clientWidth)); }, 60);
+});
+const goTo = i => { const b = $('slides'); b.scrollTo({ left: i * b.clientWidth, behavior: 'smooth' }); };
+$('rvPrev').onclick = () => goTo(cur - 1);
+$('rvNext').onclick = () => goTo(cur + 1);
+addEventListener('keydown', e => {
+  if ($('vReview').hidden) return;
+  if (e.key === 'ArrowLeft') goTo(cur - 1);
+  if (e.key === 'ArrowRight') goTo(cur + 1);
+});
+
+async function srcMat(it, maxSide) {
+  const bmp = await openBitmap(it.src);
+  const c = scaledCanvas(bmp, bmp.width, bmp.height, maxSide);
+  bmp.close && bmp.close();
+  const m = cv.imread(c);
+  c.width = c.height = 0;
+  return m;
+}
+async function warpedRot(it, maxSide) {
+  const m = await srcMat(it, maxSide);
+  let w = S.warp(cv, m, it.pts);
+  m.delete();
+  for (let r = 0; r < (it.rot || 0); r++) w = S.rotate(cv, w);
+  return w;
+}
+// Dibuja la página actual y sus vecinas (las demás se preparan al llegar a ellas)
+let rendering = false;
+async function renderAround() {
+  if (rendering) return;
+  rendering = true;
+  try {
+    for (const i of [cur, cur + 1, cur - 1]) {
+      const it = batch && batch.items[i];
+      if (!it || it.shown === it.ver) continue;
+      await renderItem(i);
+    }
+  } finally { rendering = false; }
+  if (batch && [cur, cur + 1, cur - 1].some(i => batch.items[i] && batch.items[i].shown !== batch.items[i].ver)) renderAround();
+}
+async function renderItem(i) {
+  const it = batch.items[i], ver = it.ver;
+  if (!it.prev) {
+    const w = await warpedRot(it, 1400);
+    const pc = document.createElement('canvas');
+    cv.imshow(pc, w); w.delete();
+    it.prev = pc;
+  }
+  const m = cv.imread(it.prev);
+  const out = S.applyFilter(cv, m, it.filter);
+  m.delete();
+  const slide = $('slides').children[i];
+  if (slide) {
+    cv.imshow(slide.querySelector('canvas'), out);
+    slide.querySelector('.spin').hidden = true;
+  }
+  out.delete();
+  it.shown = ver;
+  // libera vistas lejanas para no gastar memoria
+  batch.items.forEach((o, k) => { if (Math.abs(k - cur) > 3 && o.prev) { o.prev.width = o.prev.height = 0; o.prev = null; o.shown = 0; } });
+}
+function touch(it, geometry) {
+  it.dirty = true; it.ver++;
+  if (geometry && it.prev) { it.prev.width = it.prev.height = 0; it.prev = null; }
+}
+
+function renderChips() {
+  const box = $('chips'); box.textContent = '';
+  const it = batch && batch.items[cur];
+  if (!it) return;
+  for (const [k, label] of S.FILTERS) {
+    const b = document.createElement('button');
+    b.textContent = label; b.setAttribute('aria-pressed', String(k === it.filter));
+    b.onclick = () => { if (it.filter === k) return; it.filter = k; touch(it, false); updateHeader(); renderAround(); };
+    box.append(b);
+    if (k === it.filter) requestAnimationFrame(() => b.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  }
+}
+$('rvAll').onclick = () => {
+  const f = batch.items[cur].filter;
+  for (const it of batch.items) if (it.filter !== f) { it.filter = f; touch(it, false); }
+  const name = S.FILTERS.find(x => x[0] === f)[1];
+  toast(`Filtro «${name}» aplicado a las ${batch.items.length} páginas`);
+  updateHeader(); renderAround();
+};
+$('rvRot').onclick = () => { const it = batch.items[cur]; it.rot = ((it.rot || 0) + 1) % 4; touch(it, true); updateHeader(); renderAround(); };
+$('rvDel').onclick = async () => {
+  if (batch.items.length === 1) { if (await ask('¿Descartar este escaneo?', 'Descartar')) closeReview(); return; }
+  const it = batch.items.splice(cur, 1)[0];
+  if (it.prev) it.prev.width = 0;
+  $('slides').children[cur].remove();
+  setCur(Math.min(cur, batch.items.length - 1), true);
+};
+$('rvCancel').onclick = async () => {
+  if (!batch) return;
+  const changed = batch.items.some(i => i.dirty);
+  if (changed && !(await ask(batch.editing ? '¿Salir sin guardar los cambios?' : `¿Descartar ${batch.items.length === 1 ? 'este escaneo' : 'los ' + batch.items.length + ' escaneos'}?`, 'Descartar'))) return;
+  closeReview();
+};
+function closeReview() {
+  if (batch) for (const it of batch.items) if (it.prev) it.prev.width = it.prev.height = 0;
+  batch = null;
+  $('slides').textContent = '';
+  curDoc ? openDoc(curDoc.id) : goHome();
+}
+
+$('rvSave').onclick = async () => {
+  const todo = batch.items.filter(i => i.dirty);
+  const isNew = !curDoc;
+  try {
+    if (!curDoc) curDoc = { id: uid(), name: defaultName(), created: Date.now(), pages: [] };
+    let k = 0;
+    for (const it of batch.items) {
+      if (!it.dirty) continue;
+      busy(todo.length > 1 ? `Guardando ${++k} de ${todo.length} en alta calidad…` : 'Guardando en alta calidad…');
+      await frame();
+      const w = await warpedRot(it, S.MAX_SIDE);
+      const out = S.applyFilter(cv, w, it.filter);
+      w.delete();
+      const c = document.createElement('canvas');
+      cv.imshow(c, out);
+      const ow = out.cols, oh = out.rows; out.delete();
+      const bn = it.filter === 'bn';
+      const blob = await toBlob(c, bn ? 'image/png' : 'image/jpeg', bn ? undefined : 0.95);
+      const thumb = await toBlob(scaledCanvas(c, ow, oh, 360), 'image/jpeg', 0.8);
+      c.width = c.height = 0;
+      const id = it.pageId || uid();
+      await db.put('pages', { id, docId: curDoc.id, blob, thumb, w: ow, h: oh, kind: bn ? 'bn' : 'jpg', src: it.src, pts: it.pts, auto: it.auto, filter: it.filter, rot: it.rot || 0 });
+      if (!it.pageId) { curDoc.pages.push(id); it.pageId = id; }
+      it.dirty = false;
+    }
+    await db.put('docs', curDoc);
+  } catch (e) {
+    unbusy(); toast('No se pudo guardar: ' + (e.message || e)); return;
+  }
+  unbusy();
+  toast(todo.length === 1 ? 'Página guardada' : `${todo.length} páginas guardadas`);
+  for (const it of batch.items) if (it.prev) it.prev.width = it.prev.height = 0;
+  batch = null; $('slides').textContent = '';
+  await openDoc(curDoc.id);
+  if (isNew && store.get('autoName', true) && !curDoc.named) recognize(true);
+};
+
+/* Editar páginas ya guardadas: se abre la revisión con todas las que guardan su foto original */
+async function editPages(startId) {
+  if (!(await needCV())) return;
+  const list = (await Promise.all(curDoc.pages.map(id => db.get('pages', id)))).filter(Boolean);
+  const editable = list.filter(p => p.src);
+  const start = editable.findIndex(p => p.id === startId);
+  if (start < 0) { toast('Esta página se escaneó con una versión anterior y no guarda la foto original. Escanéala de nuevo para poder editarla.'); return; }
+  openReview(editable.map(p => ({ pageId: p.id, src: p.src, auto: p.auto || null, pts: (p.pts || FULL()).slice(), filter: p.filter || 'original', rot: p.rot || 0, dirty: false, prev: null, ver: 1, shown: 0 })), start, true);
+}
+
+/* ---------- Ajustar bordes ---------- */
+const cc = $('cropCv');
+let rect = { x: 0, y: 0, w: 1, h: 1 }, active = -1, grab = { x: 0, y: 0 }, dpr = 1;
+function layoutCrop() {
+  const st = $('cropStage');
+  dpr = window.devicePixelRatio || 1;
+  const W = st.clientWidth, H = st.clientHeight;
+  cc.width = Math.round(W * dpr); cc.height = Math.round(H * dpr);
+  const pad = 30;
+  const s = Math.min((W - 2 * pad) / srcCanvas.width, (H - 2 * pad) / srcCanvas.height);
+  const w = srcCanvas.width * s, h = srcCanvas.height * s;
+  rect = { x: (W - w) / 2, y: (H - h) / 2, w, h };
+}
+const P = i => ({ x: rect.x + pts[2 * i] * rect.w, y: rect.y + pts[2 * i + 1] * rect.h });
+function validQuad() {
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = P(i), b = P((i + 1) % 4), c = P((i + 2) % 4);
+    const s = Math.sign((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x));
+    if (!s) return false;
+    if (!sign) sign = s; else if (s !== sign) return false;
+  }
+  return true;
+}
+// Cada lado es una curva que pasa por sus dos esquinas y por su punto medio
+function quadPath(g, fresh = true) {
+  if (fresh) g.beginPath();
+  const a = P(0); g.moveTo(a.x, a.y);
+  for (let i = 0; i < 4; i++) {
+    const p0 = P(i), m = P(4 + i), p2 = P((i + 1) % 4);
+    g.quadraticCurveTo(2 * m.x - (p0.x + p2.x) / 2, 2 * m.y - (p0.y + p2.y) / 2, p2.x, p2.y);
+  }
+  g.closePath();
+}
+function drawCrop() {
+  if (!disp) return;
+  const g = cc.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, cc.width, cc.height);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(disp, rect.x, rect.y, rect.w, rect.h);
+  const ok = validQuad();
+  // oscurece lo que queda fuera de la hoja
+  g.save(); g.beginPath(); g.rect(rect.x, rect.y, rect.w, rect.h); quadPath(g, false); g.fillStyle = '#0b0b1080'; g.fill('evenodd'); g.restore();
+  quadPath(g); g.lineWidth = 2.5; g.strokeStyle = ok ? '#00d27a' : '#ff4d4f'; g.stroke();
+  for (let i = 0; i < 8; i++) {
+    const p = P(i), corner = i < 4;
+    g.beginPath(); g.arc(p.x, p.y, corner ? 12 : 8, 0, 7);
+    g.fillStyle = corner ? '#fff' : (ok ? '#00a862' : '#ff4d4f'); g.fill();
+    g.lineWidth = corner ? 3.5 : 2.5; g.strokeStyle = corner ? (ok ? '#00a862' : '#ff4d4f') : '#fff'; g.stroke();
+  }
+  if (active >= 0) loupe(g);
+}
+function loupe(g) {
+  const W = cc.width / dpr, r = 66, m = 14, zoom = 3;
+  const p = P(active);
+  const cx = (p.x < W / 2 && p.y < 220) ? W - r - m : r + m, cy = r + m;
+  const k = srcCanvas.width / rect.w;              // px de la foto por px de pantalla
+  const sz = (2 * r / zoom) * k;                   // lado del recorte en la foto
+  const sx = pts[2 * active] * srcCanvas.width - sz / 2, sy = pts[2 * active + 1] * srcCanvas.height - sz / 2;
+  g.save();
+  g.beginPath(); g.arc(cx, cy, r, 0, 7); g.clip();
+  g.fillStyle = '#000'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+  g.drawImage(srcCanvas, sx, sy, sz, sz, cx - r, cy - r, 2 * r, 2 * r);
+  // bordes vecinos dentro de la lupa
+  g.translate(cx, cy); g.scale(zoom, zoom); g.translate(-p.x, -p.y);
+  quadPath(g); g.lineWidth = 2.5 / zoom; g.strokeStyle = '#00d27a'; g.stroke();
+  g.restore();
+  g.beginPath(); g.arc(cx, cy, r, 0, 7); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke();
+  g.beginPath(); g.moveTo(cx - 10, cy); g.lineTo(cx + 10, cy); g.moveTo(cx, cy - 10); g.lineTo(cx, cy + 10);
+  g.lineWidth = 1.5; g.strokeStyle = '#ff4d4f'; g.stroke();
+}
+let raf = 0;
+const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawCrop(); }); };
+cc.addEventListener('pointerdown', e => {
+  const b = cc.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+  let best = -1, bd = 46 * 46;
+  for (let i = 0; i < 8; i++) { const p = P(i), d = (p.x - x) ** 2 + (p.y - y) ** 2 + (i < 4 ? 0 : 60); if (d < bd) { bd = d; best = i; } }
+  if (best < 0) return;
+  active = best; const p = P(best); grab = { x: p.x - x, y: p.y - y };
+  cc.setPointerCapture(e.pointerId); e.preventDefault(); redraw();
+});
+cc.addEventListener('pointermove', e => {
+  if (active < 0) return;
+  const b = cc.getBoundingClientRect();
+  const nx = Math.min(1, Math.max(0, (e.clientX - b.left + grab.x - rect.x) / rect.w));
+  const ny = Math.min(1, Math.max(0, (e.clientY - b.top + grab.y - rect.y) / rect.h));
+  if (active < 4) {
+    // al mover una esquina, los puntos medios de sus dos lados la acompañan (conservan la curva)
+    const dx = nx - pts[2 * active], dy = ny - pts[2 * active + 1];
+    for (const m of [4 + active, 4 + (active + 3) % 4]) {
+      pts[2 * m] = Math.min(1, Math.max(0, pts[2 * m] + dx / 2));
+      pts[2 * m + 1] = Math.min(1, Math.max(0, pts[2 * m + 1] + dy / 2));
+    }
+  }
+  pts[2 * active] = nx; pts[2 * active + 1] = ny;
+  redraw();
+});
+const endDrag = () => { if (active >= 0) { active = -1; redraw(); } };
+cc.addEventListener('pointerup', endDrag);
+cc.addEventListener('pointercancel', endDrag);
+addEventListener('resize', () => { if (!$('vCrop').hidden) { layoutCrop(); drawCrop(); } });
+
+$('bAuto').onclick = () => { if (detected) { pts = detected.slice(); drawCrop(); } else toast('No se detectaron bordes en esta foto.'); };
+$('bAll').onclick = () => { pts = FULL(); drawCrop(); };
+$('bStraight').onclick = () => { const c = pts.slice(0, 8); pts = c.concat(S.midsFor(c)); drawCrop(); };
+
+/* Abrir el recorte de la página actual de la revisión */
+$('rvCrop').onclick = async () => {
+  const it = batch.items[cur];
+  busy('Abriendo…'); await frame();
+  const bmp = await openBitmap(it.src);
+  const s = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+  srcCanvas.width = Math.round(bmp.width * s); srcCanvas.height = Math.round(bmp.height * s);
+  const g = srcCanvas.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(bmp, 0, 0, srcCanvas.width, srcCanvas.height);
+  bmp.close && bmp.close();
+  disp = scaledCanvas(srcCanvas, srcCanvas.width, srcCanvas.height, 1600);
+  pts = it.pts.slice(); detected = it.auto;
+  unbusy();
+  show('vCrop');
+  requestAnimationFrame(() => { layoutCrop(); drawCrop(); });
+};
+const backToReview = () => { show('vReview'); requestAnimationFrame(() => { const b = $('slides'); b.scrollLeft = cur * b.clientWidth; renderAround(); }); };
+$('cropBack').onclick = backToReview;
+$('bCropOk').onclick = () => {
+  if (!validQuad()) { toast('Las esquinas no forman un cuadrilátero válido.'); return; }
+  const it = batch.items[cur];
+  if (pts.some((v, i) => Math.abs(v - it.pts[i]) > 1e-4)) { it.pts = pts.slice(); touch(it, true); }
+  const w = $('slides').children[cur].querySelector('.warn'); if (w) w.remove();
+  updateHeader();
+  backToReview();
+};
+
+/* ---------- Documento ---------- */
+async function openDoc(id) {
+  const d = await db.get('docs', id);
+  if (!d) return goHome();
+  curDoc = d;
+  show('vDoc');
+  $('docName').value = d.name;
+  $('recogMsg').hidden = true;
+  await renderPages();
+}
+async function renderPages() {
+  urls.splice(0).forEach(u => URL.revokeObjectURL(u));
+  const box = $('pages'); box.textContent = '';
+  const list = (await Promise.all(curDoc.pages.map(id => db.get('pages', id)))).filter(Boolean);
+  const n = list.length;
+  $('dCount').textContent = `${n} ${n === 1 ? 'escaneo' : 'escaneos'} · creado ${fmtDate(curDoc.created)}`;
+  pageDims = list.map(p => ({ id: p.id, w: p.w, h: p.h, thumb: p.thumb }));
+  renderLayout();
+  list.forEach((p, i) => {
+    const f = document.createElement('figure'); f.className = 'pg'; f.style.margin = '0';
+    const im = document.createElement('div'); im.className = 'im';
+    const img = document.createElement('img'); img.alt = `Página ${i + 1}`;
+    const u = URL.createObjectURL(p.thumb); urls.push(u); img.src = u;
+    const num = document.createElement('span'); num.className = 'n'; num.textContent = i + 1;
+    im.append(img, num);
+    im.onclick = () => editPages(p.id);
+    if (p.src) {
+      const ed = document.createElement('button'); ed.className = 'ed';
+      ed.setAttribute('aria-label', 'Editar recorte, filtro y giro'); ed.title = 'Editar';
+      ed.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>';
+      ed.onclick = e => { e.stopPropagation(); editPages(p.id); };
+      im.append(ed);
+    }
+    const ctl = document.createElement('div'); ctl.className = 'ctl';
+    const mk = (txt, label, fn, dis) => { const b = document.createElement('button'); b.textContent = txt; b.setAttribute('aria-label', label); b.title = label; b.disabled = !!dis; b.onclick = fn; ctl.append(b); };
+    mk('←', 'Mover a la izquierda', () => movePage(i, -1), i === 0);
+    mk('→', 'Mover a la derecha', () => movePage(i, 1), i === n - 1);
+    mk('↻', 'Girar', () => rotatePage(p));
+    mk('×', 'Eliminar página', () => deletePage(p));
+    f.append(im, ctl); box.append(f);
+  });
+}
+async function movePage(i, dir) {
+  const a = curDoc.pages; const j = i + dir;
+  [a[i], a[j]] = [a[j], a[i]];
+  await db.put('docs', curDoc); renderPages();
+}
+async function rotatePage(p) {
+  if (!(await needCV())) return;
+  busy('Girando la página…'); await frame();
+  try {
+    const bmp = await openBitmap(p.blob);
+    const c = document.createElement('canvas'); c.width = bmp.height; c.height = bmp.width;
+    const g = c.getContext('2d');
+    g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(bmp, 0, 0); bmp.close && bmp.close();
+    const bn = p.kind === 'bn';
+    p.blob = await toBlob(c, bn ? 'image/png' : 'image/jpeg', bn ? undefined : 0.95);
+    p.thumb = await toBlob(scaledCanvas(c, c.width, c.height, 360), 'image/jpeg', 0.8);
+    [p.w, p.h] = [c.width, c.height];
+    p.rot = ((p.rot || 0) + 1) % 4; // así la edición posterior conserva el giro
+    await db.put('pages', p);
+  } catch (e) { toast('No se pudo girar la página'); }
+  unbusy(); renderPages();
+}
+async function deletePage(p) {
+  if (!(await ask('¿Eliminar esta página? No se puede deshacer.'))) return;
+  await db.del('pages', p.id);
+  curDoc.pages = curDoc.pages.filter(id => id !== p.id);
+  if (!curDoc.pages.length) { await db.del('docs', curDoc.id); toast('Documento vacío eliminado'); return goHome(); }
+  await db.put('docs', curDoc); renderPages();
+}
+$('docName').addEventListener('change', async e => {
+  curDoc.name = e.target.value.trim() || defaultName();
+  curDoc.named = true;
+  e.target.value = curDoc.name;
+  await db.put('docs', curDoc);
+});
+$('dBack').onclick = goHome;
+$('dDel').onclick = async () => {
+  if (!(await ask(`¿Eliminar «${curDoc.name}» y todas sus páginas? No se puede deshacer.`))) return;
+  for (const id of curDoc.pages) await db.del('pages', id);
+  await db.del('docs', curDoc.id);
+  goHome();
+};
+
+/* ---------- Reconocer el documento con Claude ---------- */
+let sampleFn = null;
+const sampleP = (async () => {
+  try {
+    const c = window.claude;
+    const fn = c && c.use ? await c.use('sample') : null;
+    const lim = fn ? await fn.limits().catch(() => null) : null;
+    sampleFn = lim && lim.images ? fn : null;
+  } catch (e) { sampleFn = null; }
+  $('recog').hidden = !sampleFn;
+  return sampleFn;
+})();
+$('autoName').checked = store.get('autoName', true);
+$('autoName').onchange = e => store.set('autoName', e.target.checked);
+
+const PROMPT = n => `Te paso ${n === 1 ? 'la imagen escaneada' : n + ' imágenes escaneadas'} de UN documento (si son varias, pueden ser el frente y el reverso, o páginas seguidas). El usuario vive en El Salvador.
+Quiero un nombre corto de archivo para guardarlo. Identifica:
+- "tipo": cómo llama una persona salvadoreña a este documento, corto. Ejemplos: "DUI", "Pasaporte", "Licencia de conducir", "Carné de minoridad", "Tarjeta de circulación", "Partida de nacimiento", "Constancia de trabajo", "Constancia de sueldo", "Factura", "Crédito fiscal", "Recibo", "Contrato", "Carta", "Solicitud", "Formulario", "Diploma", "Título", "Certificado", "Receta médica", "Hoja de conteo". Si no es ninguno, una descripción breve de 1 a 3 palabras.
+- "titular": a quién pertenece o a quién va dirigido: nombre completo de la persona, con mayúsculas iniciales y tildes correctas en español (ej. "José Ramón Pérez Martínez"); en una factura o recibo, el comercio que la emite. Cadena vacía si no hay.
+- "detalle": opcional, un dato corto que ayude a distinguirlo, como una fecha (AAAA-MM-DD), un mes o un número de factura. Nunca números de identidad, de cuenta ni de tarjeta. Cadena vacía si no hace falta.
+- "confianza": "alta", "media" o "baja".
+Responde solo con JSON, así: {"tipo":"DUI","titular":"Nombre Apellido","detalle":"","confianza":"alta"}`;
+
+const cleanPart = v => String(v || '').replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+async function recognize(auto) {
+  const fn = await sampleP;
+  if (!fn || !curDoc || !curDoc.pages.length) return;
+  const doc = curDoc;
+  $('bRecog').disabled = true;
+  showRecog('Claude está leyendo el documento…', false);
+  try {
+    const images = [];
+    for (const id of doc.pages.slice(0, 2)) {
+      const p = await db.get('pages', id);
+      if (!p) continue;
+      const bmp = await openBitmap(p.blob);
+      images.push(await toBlob(scaledCanvas(bmp, bmp.width, bmp.height, 1600), 'image/jpeg', 0.9));
+      bmp.close && bmp.close();
+    }
+    const r = await fn.json(PROMPT(images.length), { images, modelTier: 'default' });
+    const name = [r && r.tipo, r && r.titular, r && r.detalle].map(cleanPart).filter(Boolean).join(' - ');
+    if (!name) throw { code: 'empty_completion' };
+    const prevName = doc.name;
+    doc.name = name; doc.named = true;
+    await db.put('docs', doc);
+    if (curDoc === doc) {
+      $('docName').value = name;
+      const low = r.confianza === 'baja' ? ' No estaba muy seguro: revísalo.' : '';
+      showRecog(`Nombre sugerido por Claude.${low} Puedes editarlo.`, true, async () => {
+        doc.name = prevName; doc.named = false; await db.put('docs', doc);
+        $('docName').value = prevName; $('recogMsg').hidden = true;
+      });
+    }
+  } catch (e) {
+    const code = e && e.code;
+    if (['not_granted', 'sampling_disabled', 'images_unavailable', 'not_declared', 'capability_disabled', 'capability_removed'].includes(code)) {
+      $('recog').hidden = true;
+      showRecog(code === 'not_granted' ? 'Sin permiso para usar Claude: el documento conserva su nombre.' : 'El reconocimiento no está disponible aquí.', false);
+    } else if (code === 'cancelled') {
+      $('recogMsg').hidden = true;
+    } else {
+      const msg = {
+        rate_limited: 'Llegaste al límite de uso de Claude por ahora. Inténtalo más tarde.',
+        refused: 'Claude no pudo leer este documento.',
+        session_expired: 'Vuelve a iniciar sesión en Claude para reconocer documentos.',
+        image_rejected: 'La imagen no se pudo enviar. Prueba con otro escaneo.'
+      }[code] || 'No se pudo reconocer el documento. Toca «Reconocer y nombrar» para intentarlo de nuevo.';
+      showRecog(msg, false);
+    }
+  } finally {
+    $('bRecog').disabled = false;
+  }
+}
+function showRecog(text, undo, onUndo) {
+  $('recogTxt').textContent = text;
+  $('bUndoName').hidden = !undo;
+  $('bUndoName').onclick = onUndo || null;
+  $('recogMsg').hidden = false;
+}
+$('bRecog').onclick = () => recognize(false);
+
+/* ---------- PDF ---------- */
+let dl = null;
+const dlP = (async () => {
+  try { const c = window.claude; dl = c && c.use ? await c.use('downloads') : null; } catch (e) { dl = null; }
+  $('dlNote').textContent = dl
+    ? 'Podrás guardarlo en Descargas o compartirlo.'
+    : 'Las descargas no están disponibles en esta vista. Abre el escáner en claude.ai desde el navegador para guardar el PDF.';
+  return dl;
+})();
+
+async function pdfImage(p, light) {
+  if (p.kind === 'bn') {
+    const bmp = await openBitmap(p.blob);
+    const c = scaledCanvas(bmp, bmp.width, bmp.height, light ? 2480 : 1e9);
+    bmp.close && bmp.close();
+    const data = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
+    const bits = S.packBits(data, c.width, c.height, 4);
+    const z = await S.deflate(bits);
+    return { data: z || bits, w: c.width, h: c.height, cs: '/DeviceGray', bpc: 1, filter: z ? '/FlateDecode' : null };
+  }
+  let bytes;
+  if (light) {
+    const bmp = await openBitmap(p.blob);
+    const c = scaledCanvas(bmp, bmp.width, bmp.height, 2000);
+    bmp.close && bmp.close();
+    bytes = new Uint8Array(await (await toBlob(c, 'image/jpeg', 0.8)).arrayBuffer());
+  } else {
+    bytes = new Uint8Array(await p.blob.arrayBuffer()); // el JPG original, sin recomprimir
+  }
+  const info = S.jpegInfo(bytes);
+  return { data: bytes, w: info.w, h: info.h, cs: info.c === 1 ? '/DeviceGray' : '/DeviceRGB', bpc: 8, filter: '/DCTDecode' };
+}
+
+async function exportPdf(light) {
+  const d = await dlP;
+  if (!d) { toast('Las descargas no están disponibles en esta vista.'); return; }
+  const ids = curDoc.pages.slice();
+  busy('Creando el PDF…');
+  let blob;
+  try {
+    const imgs = [];
+    for (let i = 0; i < ids.length; i++) {
+      const p = await db.get('pages', ids[i]);
+      if (!p) continue;
+      $('busyTxt').textContent = `Preparando página ${i + 1} de ${ids.length}…`;
+      await frame();
+      imgs.push(await pdfImage(p, light));
+    }
+    blob = S.buildPdf(imgs, pdfOpts());
+  } catch (e) {
+    unbusy(); toast('No se pudo crear el PDF: ' + (e.message || e)); return;
+  }
+  unbusy();
+  const safe = curDoc.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'documento';
+  const mb = (blob.size / 1048576).toFixed(1);
+  try {
+    await d.save({ filename: `${safe}${light ? ' liviano' : ''}.pdf`, data: blob });
+    toast(window.AndroidBridge ? `PDF listo (${mb} MB)` : `PDF guardado (${mb} MB)`);
+  } catch (e) {
+    const msg = {
+      declined: 'Descarga cancelada.',
+      rate_limited: 'Ya hay una descarga pendiente. Espera un momento y vuelve a intentar.',
+      too_large: 'El PDF es muy grande. Prueba la versión liviana.',
+      host_unavailable: 'Esta app no puede guardar archivos. Abre el escáner en claude.ai desde el navegador para descargar.'
+    }[e && e.code];
+    toast(msg || 'No se pudo guardar el PDF.');
+  }
+}
+/* Distribución del PDF */
+const PERS = [[1, '1'], [2, '2'], [4, '4'], [0, 'Todas']];
+const PAPERS = [['ajustada', 'Ajustada'], ['carta', 'Carta'], ['a4', 'A4']];
+function pdfOpts() {
+  const n = pageDims.length;
+  const per = n < 2 ? 1 : layout.per;
+  const allCards = n > 0 && pageDims.every(d => S.cardLike(d.w, d.h));
+  let scale = layout.scale;
+  if (scale === 'real' && !allCards) scale = 'fill';
+  return { perSheet: per, paper: layout.paper, scale: scale === 'custom' ? layout.pct / 100 : scale };
+}
+function renderLayout() {
+  const n = pageDims.length;
+  if (layout.per !== 1 && layout.paper === 'ajustada' && n > 1) layout.paper = 'carta';
+  const allCards = n > 0 && pageDims.every(d => S.cardLike(d.w, d.h));
+  if (layout.scale === 'real' && !allCards) layout.scale = 'fill';
+  const seg = (box, items, cur, onPick, disabled) => {
+    const el = $(box); el.textContent = '';
+    for (const [v, label] of items) {
+      const b = document.createElement('button');
+      b.textContent = label; b.setAttribute('aria-pressed', String(v === cur));
+      b.disabled = !!(disabled && disabled(v));
+      b.onclick = () => onPick(v);
+      el.append(b);
+    }
+  };
+  const multi = n > 1;
+  const per = multi ? layout.per : 1;
+  $('optPer').hidden = !multi;   // con un solo escaneo no tiene sentido juntar varios
+  seg('segPer', PERS, layout.per, v => { layout.per = v; store.set('per', v); renderLayout(); });
+  seg('segPaper', PAPERS, layout.paper, v => { layout.paper = v; store.set('paper', v); renderLayout(); }, v => v === 'ajustada' && per !== 1);
+  const scales = [['fill', 'Toda la hoja'], ['custom', 'Centrado']];
+  if (allCards) scales.push(['real', 'Tamaño real']);
+  $('optScale').hidden = layout.paper === 'ajustada';
+  seg('segScale', scales, layout.scale, v => { layout.scale = v; store.set('scale', v); renderLayout(); });
+  $('optPct').hidden = layout.scale !== 'custom';
+  $('pct').value = layout.pct;
+  $('pctOut').textContent = layout.pct + ' %';
+
+  const sheets = S.plan(pageDims, pdfOpts());
+  let hint;
+  if (layout.paper === 'ajustada') hint = 'Cada escaneo en su propia página, con la forma del escaneo.';
+  else if (layout.scale === 'real') hint = 'Tarjetas a tamaño real (8,6 × 5,4 cm), como una fotocopia.';
+  else if (layout.scale === 'custom') hint = `Centrado, al ${layout.pct} % del tamaño máximo.`;
+  else hint = 'La imagen ocupa toda la hoja, con un margen pequeño para imprimir.';
+  if (multi && per !== 1) hint += ' Los escaneos de la misma hoja salen del mismo tamaño.';
+  $('layHint').textContent = `${hint} Resultado: ${sheets.length} ${sheets.length === 1 ? 'hoja' : 'hojas'}. La calidad no cambia.`;
+  drawPreview(sheets);
+}
+const thumbBmp = new WeakMap(); // por blob de miniatura: al girar una página cambia
+let prevToken = 0;
+async function drawPreview(sheets) {
+  const token = ++prevToken;
+  for (const d of pageDims) if (d.thumb && !thumbBmp.has(d.thumb)) { try { thumbBmp.set(d.thumb, await createImageBitmap(d.thumb)); } catch (e) {} }
+  if (token !== prevToken) return;
+  const box = $('prev'); box.textContent = '';
+  const H = 130, dpr = window.devicePixelRatio || 1;
+  for (const sh of sheets.slice(0, 4)) {
+    const W = Math.round(H * sh.pw / sh.ph), s = H / sh.ph;
+    const c = document.createElement('canvas');
+    c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px';
+    const g = c.getContext('2d'); g.scale(dpr, dpr);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    for (const r of sh.rects) {
+      const bmp = thumbBmp.get(pageDims[r.i].thumb);
+      const x = r.x * s, y = (sh.ph - r.y - r.h) * s, w = r.w * s, h = r.h * s;
+      if (bmp) g.drawImage(bmp, x, y, w, h); else { g.fillStyle = '#ccc'; g.fillRect(x, y, w, h); }
+    }
+    box.append(c);
+  }
+  if (sheets.length > 4) { const m = document.createElement('span'); m.textContent = `+${sheets.length - 4} hojas`; box.append(m); }
+}
+$('pct').addEventListener('input', e => { layout.pct = +e.target.value; store.set('pct', layout.pct); renderLayout(); });
+
+$('pdfMax').onclick = () => exportPdf(false);
+$('pdfLight').onclick = () => exportPdf(true);
+
+/* ---------- Arranque ---------- */
+openDB().then(renderHome);
+}
+</script>
+<script>
+/* ---------- Actualizaciones (solo en la app de Android) ---------- */
+{
+const B = window.AndroidBridge;
+if (B && typeof B.versionCode === 'function') {
+  const $ = id => document.getElementById(id);
+  const URL_VER = 'https://raw.githubusercontent.com/kevinporsv/torogoz-scan/main/version.json';
+  const mine = () => { try { return +B.versionCode(); } catch (e) { return 0; } };
+  let info = null, downloading = false;
+  $('verLine').hidden = false;
+  $('verTxt').textContent = `Torogoz Scan ${B.version()}`;
+  const bar = (txt, showNow) => { $('updTxt').textContent = txt; $('updNow').hidden = !showNow; $('updBar').hidden = false; };
+  const say = t => { const el = document.getElementById('toast'); el.textContent = t; el.hidden = false; setTimeout(() => el.hidden = true, 3500); };
+  function check(silent) {
+    let j;
+    try {
+      const t = B.httpGet(URL_VER + '?t=' + Date.now());
+      if (String(t).startsWith('ERROR')) throw new Error(String(t).slice(6));
+      j = JSON.parse(t);
+    } catch (e) { if (!silent) say('No se pudo revisar: ' + (e.message || 'sin conexión')); return; }
+    try { localStorage.setItem('ts.updLast', Date.now()); } catch (e) {}
+    if (!(+j.versionCode > mine())) { if (!silent) say(`Ya tienes la última versión (${B.version()}).`); return; }
+    info = j;
+    bar(`Hay una versión nueva: ${j.versionName || j.versionCode}.${j.notas ? ' ' + j.notas : ''}`, true);
+    $('updNow').textContent = 'Actualizar';
+    $('updNow').onclick = () => {
+      if (downloading) return;
+      downloading = true;
+      bar(`Descargando la versión ${j.versionName || ''}…`, false);
+      B.installUpdate(String(j.url));
+    };
+  }
+  window.nativeUpdateReady = () => {
+    downloading = false;
+    bar(`Versión ${(info && info.versionName) || ''} lista. Tus escaneos se conservan.`, true);
+    $('updNow').textContent = 'Instalar';
+    $('updNow').onclick = () => { $('updBar').hidden = true; say('Instalando: la app se cierra un momento; vuelve a abrirla.'); setTimeout(() => B.applyUpdate(), 600); };
+  };
+  window.nativeUpdate = msg => { downloading = false; $('updBar').hidden = true; say(msg); };
+  $('updLater').onclick = () => { $('updBar').hidden = true; };
+  $('updCheck').onclick = () => check(false);
+  // Al abrir, y al volver a la app (máximo cada 20 min); httpGet bloquea, por eso va después de pintar
+  setTimeout(() => check(true), 2500);
+  document.addEventListener('visibilitychange', () => {
+    let last = 0; try { last = +localStorage.getItem('ts.updLast') || 0; } catch (e) {}
+    if (document.visibilityState === 'visible' && Date.now() - last > 20 * 60000) setTimeout(() => check(true), 800);
+  });
+}
+}
+</script>
+<script async src="opencv.js" onload="__cvLoaded()" onerror="__cvError()"></script>
+</body>
+</html>
