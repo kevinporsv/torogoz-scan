@@ -1,6 +1,6 @@
 {
-  "versionCode": 16,
-  "versionName": "1.12.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.12.0/torogoz.apk",
-  "notas": "Pantalla de carga: bloquea los toques desde el primer instante"
+  "versionCode": 17,
+  "versionName": "1.13.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.13.0/torogoz.apk",
+  "notas": "Corrige nombre de la clase de ML Kit"
 }
