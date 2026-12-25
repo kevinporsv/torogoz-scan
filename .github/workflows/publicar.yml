@@ -88,7 +88,7 @@ jobs:
         run: |
           NAME="${{ steps.v.outputs.name }}"
           CODE="${{ steps.v.outputs.code }}"
-          NOTAS=$(git log -1 --pretty=%s)
+          NOTAS=$(git log -1 --pretty=%s ${{ github.sha }})
           gh release create "v$NAME" torogoz.apk --title "$NAME" --notes "$NOTAS"
           python3 - "$CODE" "$NAME" "$NOTAS" <<'PY'
           import json, sys
