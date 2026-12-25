@@ -592,6 +592,14 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        /** Abre la pantalla de medir con realidad aumentada (ARCore). */
+        @JavascriptInterface fun arMeasure() = runOnUiThread {
+            val disp = try { com.google.ar.core.ArCoreApk.getInstance().checkAvailability(this@MainActivity) } catch (e: Throwable) { null }
+            if (disp == null || disp == com.google.ar.core.ArCoreApk.Availability.UNSUPPORTED_DEVICE_NOT_CAPABLE) {
+                js("window.nativeArResult && window.nativeArResult('Tu teléfono no es compatible con realidad aumentada. Usa «Medir en una foto».')")
+            } else startActivity(Intent(this@MainActivity, ArMedirActivity::class.java))
+        }
+
         /** Caras en la foto: JSON [[x, y, w, h], …] de 0 a 1. */
         @JavascriptInterface fun faces(id: String, b64: String) {
             hilo.execute {
