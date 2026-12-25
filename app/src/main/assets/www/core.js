@@ -183,6 +183,7 @@
     return { mids, covs };
   }
 
+
   function hullQuads(cv, bin, A) {
     const out = [];
     const contours = new cv.MatVector(), hier = new cv.Mat();
@@ -400,6 +401,84 @@
     return { pts, score: bestS, flat, more };
   }
 
+
+  /** Afina los lados en la foto a buena resolución. En el tramo central de cada lado (15-85 %),
+      lejos de esquinas redondeadas, se busca el salto de color más fuerte a lo largo de la
+      perpendicular y se ajusta una recta. Las esquinas quedan en el cruce de los lados rectos,
+      y un lado solo queda curvo si el borde se aparta de la recta de forma clara y pareja. */
+  function refineFull(cv, src, pts) {
+    const scale = Math.min(1, 1600 / Math.max(src.cols, src.rows));
+    const sm = new cv.Mat();
+    if (scale < 1) cv.resize(src, sm, new cv.Size(0, 0), scale, scale, cv.INTER_AREA); else src.copyTo(sm);
+    const rgb = toRGB(cv, sm); sm.delete();
+    const W = rgb.cols, H = rgb.rows, D = rgb.data, ch = rgb.channels();
+    const px = (x, y, c) => { // bilineal
+      x = Math.min(W - 1.001, Math.max(0, x)); y = Math.min(H - 1.001, Math.max(0, y));
+      const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = (y0 * W + x0) * ch;
+      return (D[i + c] * (1 - fx) + D[i + ch + c] * fx) * (1 - fy) + (D[i + W * ch + c] * (1 - fx) + D[i + W * ch + ch + c] * fx) * fy;
+    };
+    const P = [0, 1, 2, 3].map(i => ({ x: pts[2 * i] * W, y: pts[2 * i + 1] * H }));
+    const M = [0, 1, 2, 3].map(i => ({ x: pts[8 + 2 * i] * W, y: pts[9 + 2 * i] * H }));
+    const R = Math.max(6, Math.round(Math.max(W, H) * 0.012));
+    const lines = [], straight = [];
+    for (let i = 0; i < 4; i++) {
+      const p0 = P[i], p2 = P[(i + 1) % 4], m = M[i];
+      const L = Math.hypot(p2.x - p0.x, p2.y - p0.y) || 1;
+      const nx = -(p2.y - p0.y) / L, ny = (p2.x - p0.x) / L;
+      const found = [];
+      for (let k = 0; k <= 48; k++) {
+        const t = 0.15 + 0.7 * k / 48;
+        const b = bez(p0, m, p2, t); // se parte de la curva detectada
+        const prof = [];
+        for (let d = -R - 1; d <= R + 1; d++) { const x = b.x + nx * d, y = b.y + ny * d; prof.push([px(x, y, 0), px(x, y, 1), px(x, y, 2)]); }
+        let best = -1, bd = 0, bv = 0;
+        for (let j = 1; j < prof.length - 1; j++) {
+          const g = Math.abs(prof[j + 1][0] - prof[j - 1][0]) + Math.abs(prof[j + 1][1] - prof[j - 1][1]) + Math.abs(prof[j + 1][2] - prof[j - 1][2]);
+          const d = j - R - 1, sc = g * (1 - 0.5 * Math.abs(d) / R);
+          if (sc > best) { best = sc; bd = d; bv = g; }
+        }
+        if (bv < 24) continue; // sin borde claro aquí
+        found.push({ x: b.x + nx * bd, y: b.y + ny * bd, t });
+      }
+      if (found.length < 20) { lines.push(null); straight.push(false); continue; }
+      const fit = Q => {
+        let mx = 0, my = 0; for (const p of Q) { mx += p.x; my += p.y; } mx /= Q.length; my /= Q.length;
+        let sxx = 0, syy = 0, sxy = 0; for (const p of Q) { const dx = p.x - mx, dy = p.y - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+        const a = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+        return { mx, my, ux: Math.cos(a), uy: Math.sin(a) };
+      };
+      const sd = (l, p) => (p.x - l.mx) * -l.uy + (p.y - l.my) * l.ux;
+      let l = fit(found);
+      for (let it = 0; it < 2; it++) { const k = found.filter(p => Math.abs(sd(l, p)) <= 2); if (k.length >= found.length * 0.6) l = fit(k); }
+      const res = found.map(p => Math.abs(sd(l, p))).sort((a, b) => a - b), med = res[res.length >> 1];
+      const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+      const bow = Math.abs(avg(found.filter(p => p.t > 0.4 && p.t < 0.6).map(p => sd(l, p))) - avg(found.filter(p => p.t < 0.25 || p.t > 0.75).map(p => sd(l, p))));
+      const ok = med <= 1.5 && bow <= Math.max(2, L * 0.006);
+      if (S._trace) S._trace.push(['lado', i, found.length, +med.toFixed(2), +bow.toFixed(2), ok]);
+      lines.push(l); straight.push(ok);
+    }
+    rgb.delete();
+    const cross = (a, b) => {
+      const det = a.ux * b.uy - a.uy * b.ux; if (Math.abs(det) < 1e-6) return null;
+      const t = ((b.mx - a.mx) * b.uy - (b.my - a.my) * b.ux) / det;
+      return { x: a.mx + a.ux * t, y: a.my + a.uy * t };
+    };
+    const diag = Math.hypot(W, H), Q = P.map(p => ({ ...p }));
+    for (let i = 0; i < 4; i++) {
+      const prev = (i + 3) % 4;
+      if (!straight[prev] || !straight[i]) continue;
+      const c = cross(lines[prev], lines[i]);
+      if (c && Math.hypot(c.x - P[i].x, c.y - P[i].y) < diag * 0.04) Q[i] = { x: Math.min(W, Math.max(0, c.x)), y: Math.min(H, Math.max(0, c.y)) };
+    }
+    const out = pts.slice();
+    for (let i = 0; i < 4; i++) { out[2 * i] = Q[i].x / W; out[2 * i + 1] = Q[i].y / H; }
+    for (let i = 0; i < 4; i++) {
+      const a = Q[i], b = Q[(i + 1) % 4];
+      // lado recto: punto medio en la recta; lado curvo: se conserva la curva detectada
+      if (straight[i]) { out[8 + 2 * i] = (a.x + b.x) / 2 / W; out[9 + 2 * i] = (a.y + b.y) / 2 / H; }
+    }
+    return out;
+  }
   /** Devuelve 16 números 0..1: 4 esquinas (sup-izq, sup-der, inf-der, inf-izq) y los puntos medios
       de los lados (arriba, derecha, abajo, izquierda), o null si no encuentra la hoja. */
   S.detect = function (cv, src) {
@@ -416,7 +495,8 @@
     }
     if (r && r.flat) { S.lastFlat = true; return null; }
     S.lastMore = r && r.more ? r.more : [];
-    return r ? r.pts : null;
+    if (!r) return null;
+    try { return refineFull(cv, src, r.pts); } catch (e) { return r.pts; }
   };
 
   S.midsFor = c => [0, 1, 2, 3].flatMap(i => [(c[2 * i] + c[2 * ((i + 1) % 4)]) / 2, (c[2 * i + 1] + c[2 * ((i + 1) % 4) + 1]) / 2]);

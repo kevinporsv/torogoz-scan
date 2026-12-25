@@ -93,6 +93,14 @@ class MainActivity : FragmentActivity() {
     private val pickMany = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         deliver(if (uris.isNullOrEmpty()) null else uris.toTypedArray())
     }
+    /** Escáner de documentos de Google (ML Kit): detecta y recorta la hoja con IA */
+    private val escanerGoogle = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        if (r.resultCode != RESULT_OK) { js("window.nativeGScan && window.nativeGScan(null)"); return@registerForActivityResult }
+        val res = com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult.fromActivityResultIntent(r.data)
+        val uris = res?.pages?.map { it.imageUri } ?: emptyList()
+        if (uris.isEmpty()) js("window.nativeGScan && window.nativeGScan(null)") else copiarYAvisar(uris, "gscan", "image/jpeg")
+    }
+
     private val pickOne = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         deliver(if (uri == null) null else arrayOf(uri))
     }
@@ -147,6 +155,7 @@ class MainActivity : FragmentActivity() {
         // Los archivos de assets/www se sirven desde un origen https propio (IndexedDB, Workers, etc.)
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/shared/", WebViewAssetLoader.InternalStoragePathHandler(this, File(cacheDir, "shared").apply { mkdirs() }))
             .build()
 
         web.settings.apply {
@@ -189,10 +198,12 @@ class MainActivity : FragmentActivity() {
                 fileCallback?.onReceiveValue(null) // por si quedó una pendiente
                 fileCallback = filePathCallback
                 val tipos = params.acceptTypes.filter { it.isNotBlank() }
+                // Solo se filtra cuando todos los tipos son PDF o todos son imágenes;
+                // .zip, Office y certificados (.p12) llegan con tipos distintos según la app
                 val mime = when {
-                    tipos.any { it.contains("pdf") } -> "application/pdf"
-                    tipos.any { it.contains("zip") } -> "*/*"   // los .zip llegan con tipos distintos según la app
-                    else -> "image/*"
+                    tipos.isNotEmpty() && tipos.all { it.contains("pdf") } -> "application/pdf"
+                    tipos.isEmpty() || tipos.all { it.startsWith("image") } -> "image/*"
+                    else -> "*/*"
                 }
                 return try {
                     if (params.isCaptureEnabled && mime == "image/*") {
@@ -239,6 +250,7 @@ class MainActivity : FragmentActivity() {
         })
 
         accionPendiente = accionDe(intent)
+        if (savedInstanceState == null) recibirArchivos(intent)
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
     }
@@ -250,8 +262,52 @@ class MainActivity : FragmentActivity() {
         else -> null
     }
 
+    /** Copia lo que otra app abrió o compartió con Documenta y avisa a la página */
+    private fun recibirArchivos(i: Intent?) {
+        if (i == null) return
+        val uris = ArrayList<Uri>()
+        when (i.action) {
+            Intent.ACTION_VIEW -> i.data?.let { uris.add(it) }
+            Intent.ACTION_SEND -> (if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM))?.let { uris.add(it) }
+            Intent.ACTION_SEND_MULTIPLE -> (if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") i.getParcelableArrayListExtra(Intent.EXTRA_STREAM))?.let { uris.addAll(it) }
+            else -> return
+        }
+        if (uris.isEmpty()) return
+        copiarYAvisar(uris, "open", i.type)
+    }
+
+    /** Copia los archivos a la carpeta compartida con la página y le avisa con la acción dada */
+    private fun copiarYAvisar(uris: List<Uri>, accion: String, tipoIntent: String?) {
+        Thread {
+            val dir = File(cacheDir, "shared").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val nombres = ArrayList<String>()
+            uris.forEachIndexed { n, uri ->
+                try {
+                    var nombre = "archivo_${n + 1}"
+                    runCatching {
+                        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) nombre = c.getString(0) }
+                    }
+                    if (uri.scheme == "file") uri.lastPathSegment?.let { nombre = it }
+                    nombre = nombre.replace(Regex("[\\\\/:*?\"<>|#%]+"), "-").trim().ifEmpty { "archivo_${n + 1}" }
+                    val tipo = contentResolver.getType(uri) ?: tipoIntent ?: ""
+                    if (!nombre.contains('.')) nombre += when { tipo.contains("pdf") -> ".pdf"; tipo.contains("png") -> ".png"; tipo.startsWith("image") -> ".jpg"; else -> "" }
+                    val f = File(dir, "${n + 1}_$nombre")
+                    contentResolver.openInputStream(uri)?.use { inp -> f.outputStream().use { inp.copyTo(it) } } ?: return@forEachIndexed
+                    nombres.add(f.name)
+                } catch (e: Exception) { }
+            }
+            runOnUiThread {
+                if (nombres.isEmpty()) { Toast.makeText(this, "No se pudo abrir el archivo", Toast.LENGTH_LONG).show(); return@runOnUiThread }
+                accionPendiente = "$accion:" + JSONArray(nombres).toString()
+                js("window.__appAction && window.__appAction()")
+            }
+        }.start()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        recibirArchivos(intent)
         val a = accionDe(intent) ?: return
         accionPendiente = a
         js("window.__appAction && window.__appAction()")
@@ -445,6 +501,19 @@ class MainActivity : FragmentActivity() {
         }
 
         /** Recorta a la persona u objeto principal: responde window.nativeSeg(id, pngBase64 de la máscara). */
+        @JavascriptInterface fun googleScan() {
+            runOnUiThread {
+                val op = com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.Builder()
+                    .setGalleryImportAllowed(true).setPageLimit(40)
+                    .setResultFormats(com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                    .setScannerMode(com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.SCANNER_MODE_BASE)
+                    .build()
+                com.google.mlkit.vision.documentscanner.GmsDocumentScanning.getClient(op).getStartScanIntent(this@MainActivity)
+                    .addOnSuccessListener { s -> escanerGoogle.launch(androidx.activity.result.IntentSenderRequest.Builder(s).build()) }
+                    .addOnFailureListener { e -> js("window.nativeGScan && window.nativeGScan(${JSONObject.quote(e.message ?: "error")})") }
+            }
+        }
+
         @JavascriptInterface fun segment(id: String, b64: String) {
             hilo.execute {
                 try {

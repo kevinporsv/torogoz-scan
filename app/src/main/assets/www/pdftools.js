@@ -805,6 +805,399 @@
     return out;
   };
 
+  /* ---------- formularios ---------- */
+  function fieldKind(f) {
+    const P = L();
+    if (f instanceof P.PDFTextField) return 'text';
+    if (f instanceof P.PDFCheckBox) return 'check';
+    if (f instanceof P.PDFRadioGroup) return 'radio';
+    if (f instanceof P.PDFDropdown || f instanceof P.PDFOptionList) return 'select';
+    if (f instanceof P.PDFSignature) return 'sig';
+    return '';
+  }
+  T.formFields = async function (bytes) {
+    const doc = await load(bytes);
+    let form; try { form = doc.getForm(); } catch (e) { return []; }
+    const out = [];
+    for (const f of form.getFields()) {
+      const k = fieldKind(f), name = f.getName();
+      try {
+        if (k === 'text') out.push({ name, type: 'text', value: f.getText() || '', multi: f.isMultiline(), max: f.getMaxLength() });
+        else if (k === 'check') out.push({ name, type: 'check', value: f.isChecked() });
+        else if (k === 'radio') out.push({ name, type: 'radio', value: f.getSelected() || '', options: f.getOptions() });
+        else if (k === 'select') out.push({ name, type: 'select', value: (f.getSelected() || [])[0] || '', options: f.getOptions() });
+        else if (k === 'sig') out.push({ name, type: 'sig' });
+      } catch (e) {}
+    }
+    return out;
+  };
+  function flattenForm(doc) {
+    const { PDFName, PDFRef, PDFDict, PDFStream, pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject } = L();
+    const ctx = doc.context, pages = doc.getPages();
+    const pageOf = new Map(pages.map(p => [p.ref.toString(), p]));
+    let form; try { form = doc.getForm(); } catch (e) { return; }
+    const widgetRefs = new Set();
+    for (const f of form.getFields()) for (const w of f.acroField.getWidgets()) {
+      try {
+        const flags = w.dict.get(PDFName.of('F'));
+        if (flags && (flags.asNumber() & 2)) continue; // oculto
+        let ap = w.getNormalAppearance(), apRef = ap instanceof PDFRef ? ap : null;
+        if (apRef) ap = ctx.lookup(apRef);
+        if (ap instanceof PDFDict && !(ap instanceof PDFStream)) {
+          const st = w.getAppearanceState(); const s = st && ap.get(st);
+          if (!s) continue;
+          apRef = s instanceof PDFRef ? s : ctx.register(s); ap = ctx.lookup(apRef);
+        }
+        if (!(ap instanceof PDFStream)) continue;
+        if (!apRef) apRef = ctx.register(ap);
+        let page = w.P() && pageOf.get(w.P().toString());
+        if (!page) page = pages.find(p => { const a = p.node.Annots(); if (!a) return false; for (let i = 0; i < a.size(); i++) { const x = a.get(i); if (ctx.lookup(x) === w.dict) return true; } return false; });
+        if (!page) continue;
+        const r = w.getRectangle(), bb = ap.dict.lookup(PDFName.of('BBox'));
+        const b = bb ? bb.asArray().map(n => n.asNumber()) : [0, 0, r.width, r.height];
+        const bw = (b[2] - b[0]) || 1, bh = (b[3] - b[1]) || 1;
+        const name = page.node.newXObject('Plano', apRef);
+        page.pushOperators(pushGraphicsState(), concatTransformationMatrix(r.width / bw, 0, 0, r.height / bh, r.x - b[0] * r.width / bw, r.y - b[1] * r.height / bh), drawObject(name), popGraphicsState());
+      } catch (e) {}
+    }
+    for (const p of pages) {
+      const a = p.node.Annots(); if (!a) continue;
+      const keep = [];
+      for (let i = 0; i < a.size(); i++) { const d = ctx.lookup(a.get(i)); const st = d && d.get && d.get(PDFName.of('Subtype')); if (!(st && st.asString() === '/Widget')) keep.push(a.get(i)); }
+      p.node.set(PDFName.of('Annots'), ctx.obj(keep));
+    }
+    doc.catalog.delete(PDFName.of('AcroForm'));
+  }
+  T.fillForm = async function (bytes, values, flatten) {
+    const { StandardFonts } = L();
+    const doc = await load(bytes);
+    const form = doc.getForm();
+    for (const [name, v] of Object.entries(values)) {
+      let f; try { f = form.getField(name); } catch (e) { continue; }
+      const k = fieldKind(f);
+      try {
+        if (k === 'text') f.setText(winAnsi(String(v ?? '')));
+        else if (k === 'check') v ? f.check() : f.uncheck();
+        else if ((k === 'radio' || k === 'select') && v) f.select(v);
+      } catch (e) {}
+    }
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    try { form.updateFieldAppearances(font); } catch (e) {}
+    if (flatten) flattenForm(doc);
+    return save(doc, { updateFieldAppearances: false });
+  };
+
+  /* ---------- anotaciones de PDF (resaltado, nota, texto) ---------- */
+  function pdfStrLit(s) { return '(' + winAnsi(s).replace(/[\\()]/g, m => '\\' + m) + ')'; }
+  /** notes: [{page, t:'hl'|'note'|'free', x, y, w, h (pt visibles, arriba-izq), text, color}] */
+  T.annotate = async function (bytes, notes, opts) {
+    const { PDFName, PDFString, PDFArray, PDFNumber } = L();
+    const doc = await load(bytes);
+    const ctx = doc.context, pages = doc.getPages();
+    if (opts && opts.removeAll) for (const p of pages) {
+      const a = p.node.Annots(); if (!a) continue;
+      const keep = [];
+      for (let i = 0; i < a.size(); i++) { const d = ctx.lookup(a.get(i)); const st = d && d.get(PDFName.of('Subtype')); if (st && st.asString() === '/Widget') keep.push(a.get(i)); }
+      p.node.set(PDFName.of('Annots'), ctx.obj(keep));
+    }
+    if (notes.some(n => n.t === 'free')) {
+      // los lectores buscan la fuente del texto (/Helv) en los recursos del formulario
+      let af = doc.catalog.lookup(PDFName.of('AcroForm'));
+      if (!af) { af = ctx.obj({ Fields: [] }); doc.catalog.set(PDFName.of('AcroForm'), ctx.register(af)); }
+      let dr = af.lookup(PDFName.of('DR'));
+      if (!dr) { dr = ctx.obj({}); af.set(PDFName.of('DR'), dr); }
+      let fo = dr.lookup(PDFName.of('Font'));
+      if (!fo) { fo = ctx.obj({}); dr.set(PDFName.of('Font'), fo); }
+      if (!fo.get(PDFName.of('Helv'))) fo.set(PDFName.of('Helv'), ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding' })));
+    }
+    const col = c => { const n = parseInt(String(c || '#ffd400').replace('#', ''), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
+    const now = PDFString.fromDate(new Date());
+    for (const n of notes) {
+      const p = pages[n.page]; if (!p) continue;
+      const v = view(p);
+      if (n.t === 'ink') {
+        const P = n.pts.map(([x, y]) => v.at(x, v.VH - y));
+        const lw = n.lw || 1.5, [r, g, b] = col(n.color || '#1a3fb0');
+        let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+        for (const [x, y] of P) { x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); }
+        x1 -= lw; y1 -= lw; x2 += lw; y2 += lw;
+        const path = P.map(([x, y], k) => `${(x - x1).toFixed(2)} ${(y - y1).toFixed(2)} ${k ? 'l' : 'm'}`).join(' ');
+        const ap = ctx.stream(`${r} ${g} ${b} RG ${lw.toFixed(2)} w 1 J 1 j ${path} S`, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, x2 - x1, y2 - y1], Matrix: [1, 0, 0, 1, 0, 0] });
+        const dict = ctx.obj({ Type: 'Annot', Subtype: 'Ink', Rect: [x1, y1, x2, y2], InkList: [P.flat()], C: [r, g, b], BS: { W: lw }, F: 4, AP: { N: ctx.register(ap) } });
+        // el AP se dibuja con su BBox en el Rect: se mueve al origen
+        dict.set(PDFName.of('T'), PDFString.of('Documenta')); dict.set(PDFName.of('M'), now); dict.set(PDFName.of('P'), p.ref);
+        p.node.addAnnot(ctx.register(dict));
+        continue;
+      }
+      const a1 = v.at(n.x, v.VH - n.y), a2 = v.at(n.x + n.w, v.VH - n.y - n.h);
+      const x1 = Math.min(a1[0], a2[0]), x2 = Math.max(a1[0], a2[0]), y1 = Math.min(a1[1], a2[1]), y2 = Math.max(a1[1], a2[1]);
+      const w = x2 - x1, hgt = y2 - y1, [r, g, b] = col(n.color);
+      let dict;
+      if (n.t === 'hl') {
+        const ap = ctx.stream(`/G0 gs ${r} ${g} ${b} rg 0 0 ${w.toFixed(2)} ${hgt.toFixed(2)} re f`, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, w, hgt], Matrix: [1, 0, 0, 1, 0, 0], Resources: { ExtGState: { G0: { BM: 'Multiply', ca: 0.45, CA: 0.45 } } } });
+        dict = ctx.obj({ Type: 'Annot', Subtype: 'Highlight', Rect: [x1, y1, x2, y2], QuadPoints: [x1, y2, x2, y2, x1, y1, x2, y1], C: [r, g, b], CA: 0.45, F: 4, AP: { N: ctx.register(ap) } });
+      } else if (n.t === 'note') {
+        const s = 22;
+        const ap = ctx.stream(`${r} ${g} ${b} rg 0.3 w 0 0 0 RG 1 1 ${s - 2} ${s - 6} re B 0 0 0 rg 4 ${s - 10} m ${s - 4} ${s - 10} l S 4 ${s - 14} m ${s - 4} ${s - 14} l S 5 5 m 9 1 l 9 5 l f`, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, s, s] });
+        dict = ctx.obj({ Type: 'Annot', Subtype: 'Text', Rect: [x1, y2 - s, x1 + s, y2], Name: 'Comment', C: [r, g, b], F: 28, Open: false, AP: { N: ctx.register(ap) } });
+      } else {
+        const size = n.size || 12, lines = winAnsi(n.text || '').split('\n');
+        const ops = [n.fg ? '' : `${r} ${g} ${b} rg 0 0 ${w.toFixed(2)} ${hgt.toFixed(2)} re f`, 'BT', `/F1 ${size} Tf ${n.fg ? `${r} ${g} ${b} rg` : '0 g'}`, `4 ${(hgt - size - 3).toFixed(2)} Td`, `${(size * 1.2).toFixed(2)} TL`];
+        lines.forEach((l, k) => ops.push(`${k ? 'T* ' : ''}${pdfStrLit(l)} Tj`));
+        ops.push('ET');
+        const ap = ctx.stream(ops.join('\n'), { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, w, hgt], Resources: { Font: { F1: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica', Encoding: 'WinAnsiEncoding' } } } });
+        dict = ctx.obj({ Type: 'Annot', Subtype: 'FreeText', Rect: [x1, y1, x2, y2], F: 4, AP: { N: ctx.register(ap) } });
+        dict.set(PDFName.of('DA'), PDFString.of(n.fg ? `/Helv ${size} Tf ${r} ${g} ${b} rg` : `/Helv ${size} Tf 0 g`));
+        if (!n.fg) dict.set(PDFName.of('C'), ctx.obj([r, g, b]));
+        dict.set(PDFName.of('BS'), ctx.obj({ W: 0 }));
+      }
+      dict.set(PDFName.of('Contents'), PDFString.of(winAnsi(n.text || '')));
+      dict.set(PDFName.of('T'), PDFString.of(winAnsi(n.author || 'Documenta')));
+      dict.set(PDFName.of('M'), now);
+      dict.set(PDFName.of('P'), p.ref);
+      p.node.addAnnot(ctx.register(dict));
+    }
+    return save(doc);
+  };
+
+  /* ---------- encabezado y pie de página ---------- */
+  /** o: {hl, hc, hr, fl, fc, fr, size, color, name, logo:{data, png}, skipFirst} · marcadores {pagina} {total} {fecha} {nombre} */
+  T.headerFooter = async function (bytes, o) {
+    const { StandardFonts, degrees, rgb } = L();
+    const doc = await load(bytes);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const pages = doc.getPages(), n = pages.length, size = o.size || 9, M = 24;
+    const date = new Date().toLocaleDateString('es-SV', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const logo = o.logo ? (o.logo.png ? await doc.embedPng(o.logo.data) : await doc.embedJpg(o.logo.data)) : null;
+    pages.forEach((p, i) => {
+      if (o.skipFirst && i === 0) return;
+      const v = view(p);
+      const fill = s => winAnsi(String(s || '').replace(/\{pagina\}/gi, i + 1).replace(/\{total\}/gi, n).replace(/\{fecha\}/gi, date).replace(/\{nombre\}/gi, o.name || ''));
+      const put = (txt, align, top) => {
+        if (!txt) return;
+        const w = font.widthOfTextAtSize(txt, size);
+        const vx = align === 'l' ? M + (top && logo ? 46 : 0) : align === 'r' ? v.VW - M - w : (v.VW - w) / 2;
+        const vy = top ? v.VH - M - size * 0.8 : M - size * 0.2;
+        const [x, y] = v.at(vx, vy);
+        p.drawText(txt, { x, y, size, font, color: rgbOf(o.color || '#444444'), rotate: degrees(v.r) });
+      };
+      put(fill(o.hl), 'l', true); put(fill(o.hc), 'c', true); put(fill(o.hr), 'r', true);
+      put(fill(o.fl), 'l', false); put(fill(o.fc), 'c', false); put(fill(o.fr), 'r', false);
+      if (o.line) {
+        const lt = (a, b, vy) => { const [x1, y1] = v.at(a, vy), [x2, y2] = v.at(b, vy); p.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 0.5, color: rgbOf('#9aa5a0') }); };
+        if (o.hl || o.hc || o.hr || logo) lt(M, v.VW - M, v.VH - M - size * 1.4);
+        if (o.fl || o.fc || o.fr) lt(M, v.VW - M, M + size * 1.2);
+      }
+      if (logo) {
+        const lh = Math.min(36, size * 3.2), lw = lh * logo.width / logo.height;
+        const [x, y] = v.at(M, v.VH - M - lh + size * 0.6);
+        p.drawImage(logo, { x, y, width: Math.min(lw, 120), height: lh * Math.min(1, 120 / lw), rotate: degrees(v.r) });
+      }
+    });
+    return save(doc);
+  };
+
+  /* ---------- varias páginas por hoja ---------- */
+  T.nUp = async function (bytes, o) {
+    const { PDFDocument, degrees, rgb } = L();
+    const src = await load(bytes);
+    const out = await PDFDocument.create();
+    const n = o.n || 2, cols = n === 2 ? 2 : n === 4 ? 2 : n === 6 ? 2 : 3, rows = Math.ceil(n / cols);
+    const pages = src.getPages();
+    const first = view(pages[0]);
+    let [PW, PH] = o.paper === 'a4' ? [595.28, 841.89] : o.paper === 'carta' ? [612, 792] : [first.VW, first.VH];
+    // 2 por hoja: la hoja va acostada si las páginas son verticales
+    if (n === 2 && PW < PH) [PW, PH] = [PH, PW];
+    if (n === 6 && PW > PH) [PW, PH] = [PH, PW];
+    const emb = await out.embedPages(pages);
+    const gap = 10, M = 18, cw = (PW - 2 * M - (cols - 1) * gap) / cols, ch = (PH - 2 * M - (rows - 1) * gap) / rows;
+    for (let s = 0; s < pages.length; s += n) {
+      const sheet = out.addPage([PW, PH]);
+      for (let k = 0; k < n && s + k < pages.length; k++) {
+        const pg = pages[s + k], e = emb[s + k], v = view(pg);
+        const c = k % cols, r = Math.floor(k / cols);
+        const sc = Math.min(cw / v.VW, ch / v.VH), w = v.VW * sc, h = v.VH * sc;
+        const x0 = M + c * (cw + gap) + (cw - w) / 2, y0 = PH - M - r * (ch + gap) - (ch - h) / 2 - h;
+        // la página guardada va sin girar: se dibuja girada para que se vea derecha
+        const W = v.W * sc, H = v.H * sc;
+        const pos = v.r === 0 ? [x0, y0] : v.r === 90 ? [x0, y0 + h] : v.r === 180 ? [x0 + w, y0 + h] : [x0 + w, y0];
+        sheet.drawPage(e, { x: pos[0], y: pos[1], width: W, height: H, rotate: degrees(-v.r) });
+        if (o.border !== false) sheet.drawRectangle({ x: x0, y: y0, width: w, height: h, borderColor: rgb(0.7, 0.74, 0.72), borderWidth: 0.6 });
+      }
+    }
+    return save(out);
+  };
+
+  /* ---------- agregar páginas escaneadas a un PDF ---------- */
+  /** imgs: [{data, png, w, h}]; at: índice donde insertar (0 = al inicio) */
+  T.insertImages = async function (bytes, imgs, at) {
+    const doc = await load(bytes);
+    const n = doc.getPageCount(), ref = doc.getPages()[Math.min(Math.max(0, at - 1), n - 1)];
+    const v = ref ? view(ref) : { VW: 612, VH: 792 };
+    let pos = Math.max(0, Math.min(n, at));
+    for (const im of imgs) {
+      const img = im.png ? await doc.embedPng(im.data) : await doc.embedJpg(im.data);
+      // la página nueva toma la forma de la foto con el ancho de las demás páginas
+      const PW = v.VW, PH = Math.round(PW * im.h / im.w);
+      const p = doc.insertPage(pos++, [PW, PH]);
+      p.drawImage(img, { x: 0, y: 0, width: PW, height: PH });
+    }
+    return save(doc);
+  };
+
+
+  /* guardado incremental: agrega al final solo lo nuevo o cambiado, sin tocar los bytes originales */
+  function objBytes(o) { const n = o.sizeInBytes(), b = new Uint8Array(n); o.copyBytesInto(b, 0); return b; }
+  function snapshot(doc) {
+    const m = new Map();
+    for (const [ref, o] of doc.context.enumerateIndirectObjects()) m.set(ref.objectNumber + ' ' + ref.generationNumber, objBytes(o));
+    return m;
+  }
+  function sameBytes(a, b) { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
+  function incrementalSave(doc, orig, snap) {
+    const { PDFName } = L();
+    const s0 = latin1(orig.subarray(Math.max(0, orig.length - 2048)));
+    const mm = [...s0.matchAll(/startxref\s+(\d+)/g)].pop();
+    if (!mm) return null;
+    const prev = +mm[1];
+    const enc = new TextEncoder();
+    const parts = [orig, enc.encode('\n')];
+    let off = orig.length + 1;
+    const entries = [];
+    let maxN = doc.context.largestObjectNumber;
+    for (const [ref, o] of doc.context.enumerateIndirectObjects()) {
+      const k = ref.objectNumber + ' ' + ref.generationNumber, b = objBytes(o);
+      const before = snap.get(k);
+      if (before && sameBytes(before, b)) continue;
+      const head = enc.encode(`${ref.objectNumber} ${ref.generationNumber} obj\n`), tail = enc.encode('\nendobj\n');
+      entries.push([ref.objectNumber, ref.generationNumber, off]);
+      parts.push(head, b, tail); off += head.length + b.length + tail.length;
+      maxN = Math.max(maxN, ref.objectNumber);
+    }
+    const ti = doc.context.trailerInfo;
+    const useStream = /^\s*\d+\s+\d+\s+obj/.test(latin1(orig.subarray(prev, prev + 40)));
+    if (useStream) {
+      const n = maxN + 1; entries.push([n, 0, off]); entries.sort((a, b) => a[0] - b[0]);
+      const idx = [], data = [];
+      for (let i = 0; i < entries.length;) {
+        let j = i; while (j + 1 < entries.length && entries[j + 1][0] === entries[j][0] + 1) j++;
+        idx.push(entries[i][0], j - i + 1);
+        for (let k = i; k <= j; k++) { const o = entries[k][2]; data.push(1, (o >>> 24) & 255, (o >>> 16) & 255, (o >>> 8) & 255, o & 255, (entries[k][1] >> 8) & 255, entries[k][1] & 255); }
+        i = j + 1;
+      }
+      let d = `<< /Type /XRef /Size ${n + 1} /W [1 4 2] /Index [${idx.join(' ')}] /Root ${ti.Root} /Prev ${prev} /Length ${data.length}`;
+      if (ti.Info) d += ` /Info ${ti.Info}`;
+      if (ti.ID) d += ` /ID ${latin1(objBytes(ti.ID))}`;
+      const head = enc.encode(`${n} 0 obj\n${d} >>\nstream\n`), tail2 = enc.encode(`\nendstream\nendobj\nstartxref\n${off}\n%%EOF\n`);
+      const out = new Uint8Array(off + head.length + data.length + tail2.length); let p = 0;
+      for (const x of parts) { out.set(x, p); p += x.length; }
+      out.set(head, p); p += head.length; out.set(data, p); p += data.length; out.set(tail2, p);
+      return out;
+    }
+    entries.sort((a, b) => a[0] - b[0]);
+    let xr = 'xref\n';
+    for (let i = 0; i < entries.length;) {
+      let j = i; while (j + 1 < entries.length && entries[j + 1][0] === entries[j][0] + 1) j++;
+      xr += `${entries[i][0]} ${j - i + 1}\n`;
+      for (let k = i; k <= j; k++) xr += `${String(entries[k][2]).padStart(10, '0')} ${String(entries[k][1]).padStart(5, '0')} n \n`;
+      i = j + 1;
+    }
+    const tr = doc.context.obj({});
+    tr.set(PDFName.of('Size'), doc.context.obj(maxN + 1));
+    tr.set(PDFName.of('Root'), ti.Root);
+    if (ti.Info) tr.set(PDFName.of('Info'), ti.Info);
+    if (ti.ID) tr.set(PDFName.of('ID'), ti.ID);
+    tr.set(PDFName.of('Prev'), doc.context.obj(prev));
+    const tail = enc.encode(xr + 'trailer\n' + latin1(objBytes(tr)) + `\nstartxref\n${off}\n%%EOF\n`);
+    parts.push(tail);
+    const out = new Uint8Array(off + tail.length); let p = 0;
+    for (const x of parts) { out.set(x, p); p += x.length; }
+    return out;
+  }
+
+  /* ---------- firma digital con certificado (.p12 / .pfx) ---------- */
+  const forge = () => root.forge || (typeof require === 'function' ? require('node-forge') : null);
+  T.readCert = function (p12bytes, password) {
+    const F = forge();
+    const asn = F.asn1.fromDer(F.util.binary.raw.encode(p12bytes));
+    let p12;
+    try { p12 = F.pkcs12.pkcs12FromAsn1(asn, false, password); }
+    catch (e) { const er = new Error('Contraseña del certificado incorrecta'); er.code = 'pw'; throw er; }
+    const certs = (p12.getBags({ bagType: F.pki.oids.certBag })[F.pki.oids.certBag] || []).map(b => b.cert).filter(Boolean);
+    const keyBag = (p12.getBags({ bagType: F.pki.oids.pkcs8ShroudedKeyBag })[F.pki.oids.pkcs8ShroudedKeyBag] || [])[0] || (p12.getBags({ bagType: F.pki.oids.keyBag })[F.pki.oids.keyBag] || [])[0];
+    if (!keyBag || !certs.length) throw new Error('El archivo no trae certificado y llave privada');
+    const key = keyBag.key;
+    // el certificado de la persona es el que corresponde a la llave
+    const pub = F.pki.setRsaPublicKey(key.n, key.e);
+    const cert = certs.find(c => c.publicKey && c.publicKey.n && c.publicKey.n.equals(pub.n)) || certs[0];
+    const cn = (cert.subject.getField('CN') || {}).value || 'Firmante';
+    return { key, cert, chain: certs, name: cn, until: cert.validity.notAfter, issuer: (cert.issuer.getField('CN') || cert.issuer.getField('O') || {}).value || '' };
+  };
+  /** o: {page, x, y, w, h (pt visibles), reason, location, visible} */
+  T.signDigital = async function (bytes, certInfo, o) {
+    const { PDFName, PDFString, PDFHexString, PDFArray, PDFNumber, StandardFonts, degrees } = L();
+    const F = forge();
+    const doc = await load(bytes);
+    const snap = snapshot(doc);
+    { let mx = 0; for (const m of latin1(bytes).matchAll(/\/Size\s+(\d+)/g)) mx = Math.max(mx, +m[1]); if (mx - 1 > doc.context.largestObjectNumber) doc.context.largestObjectNumber = mx - 1; }
+    const ctx = doc.context, pages = doc.getPages(), page = pages[Math.min(o.page || 0, pages.length - 1)];
+    const SIG = 16384;
+    const when = new Date();
+    if (o.visible !== false) {
+      const v = view(page), font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
+      const box = { x: o.x ?? v.VW - 250, y: o.y ?? v.VH - 90, w: o.w ?? 220, h: o.h ?? 56 };
+      const [bx, by] = v.at(box.x, v.VH - box.y - box.h);
+      page.drawRectangle({ x: bx, y: by, width: box.w, height: box.h, borderColor: rgbOf('#0b6b47'), borderWidth: 1, color: rgbOf('#f2f8f5'), rotate: degrees(v.r) });
+      const lines = [[bold, 'Firmado digitalmente por:'], [bold, winAnsi(certInfo.name)], [font, when.toLocaleString('es-SV')], [font, winAnsi(o.reason || '')]].filter(l => l[1]);
+      const fs = Math.min(9, box.h / (lines.length * 1.3));
+      lines.forEach(([f, t], k) => { const [x, y] = v.at(box.x + 6, v.VH - box.y - 4 - fs * (1 + k * 1.25)); page.drawText(t, { x, y, size: fs, font: f, color: rgbOf('#14201a'), rotate: degrees(v.r) }); });
+    }
+    const sig = ctx.obj({ Type: 'Sig', Filter: 'Adobe.PPKLite', SubFilter: 'adbe.pkcs7.detached' });
+    sig.set(PDFName.of('ByteRange'), ctx.obj([0, 9999999999, 9999999998, 9999999997]));
+    sig.set(PDFName.of('Contents'), PDFHexString.of('0'.repeat(SIG * 2)));
+    sig.set(PDFName.of('M'), PDFString.fromDate(when));
+    sig.set(PDFName.of('Name'), PDFString.of(winAnsi(certInfo.name)));
+    if (o.reason) sig.set(PDFName.of('Reason'), PDFString.of(winAnsi(o.reason)));
+    if (o.location) sig.set(PDFName.of('Location'), PDFString.of(winAnsi(o.location)));
+    const sigRef = ctx.register(sig);
+    const widget = ctx.obj({ Type: 'Annot', Subtype: 'Widget', FT: 'Sig', Rect: [0, 0, 0, 0], F: 132, P: page.ref, V: sigRef });
+    widget.set(PDFName.of('T'), PDFString.of('Firma' + Date.now()));
+    const wref = ctx.register(widget);
+    page.node.addAnnot(wref);
+    const form = doc.getForm(); // crea /AcroForm si no existe
+    const af = doc.catalog.lookup(PDFName.of('AcroForm'));
+    let fields = af.lookup(PDFName.of('Fields'));
+    if (!fields) { fields = ctx.obj([]); af.set(PDFName.of('Fields'), fields); }
+    fields.push(wref);
+    af.set(PDFName.of('SigFlags'), PDFNumber.of(3));
+    await doc.flush();
+    let pdf = incrementalSave(doc, bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), snap) || await doc.save({ useObjectStreams: false, updateFieldAppearances: false });
+    // poner los números del ByteRange y la firma PKCS#7 dentro del hueco reservado
+    const s = latin1(pdf);
+    const placeholder = '[ 0 9999999999 9999999998 9999999997 ]';
+    const brm = s.indexOf(placeholder);
+    if (brm < 0) throw new Error('No se pudo preparar la firma');
+    const cm = s.indexOf('/Contents <' + '0'.repeat(32), brm);
+    if (cm < 0 || cm - brm > 200) throw new Error('No se pudo preparar la firma');
+    const start = cm + '/Contents '.length, end = start + SIG * 2 + 2;
+    const br = [0, start, end, pdf.length - end];
+    const brTxt = `[${br.join(' ')}]`;
+    if (brTxt.length > placeholder.length) throw new Error('El PDF es demasiado grande para firmar');
+    const fixed = s.slice(0, brm) + brTxt + ' '.repeat(placeholder.length - brTxt.length) + s.slice(brm + placeholder.length);
+    const signed = fixed.slice(0, start) + fixed.slice(end);
+    const p7 = F.pkcs7.createSignedData();
+    p7.content = F.util.createBuffer(signed);
+    for (const c of certInfo.chain) p7.addCertificate(c);
+    p7.addSigner({ key: certInfo.key, certificate: certInfo.cert, digestAlgorithm: F.pki.oids.sha256,
+      authenticatedAttributes: [{ type: F.pki.oids.contentType, value: F.pki.oids.data }, { type: F.pki.oids.messageDigest }, { type: F.pki.oids.signingTime, value: when }] });
+    p7.sign({ detached: true });
+    const der = F.asn1.toDer(p7.toAsn1()).getBytes();
+    let hexSig = ''; for (let i = 0; i < der.length; i++) hexSig += der.charCodeAt(i).toString(16).padStart(2, '0');
+    if (hexSig.length > SIG * 2) throw new Error('La firma no cabe en el espacio reservado');
+    const out = fixed.slice(0, start + 1) + hexSig + '0'.repeat(SIG * 2 - hexSig.length) + fixed.slice(end - 1);
+    return fromLatin1(out);
+  };
+
   if (typeof module === 'object' && module.exports) module.exports = T;
   else root.PdfTools = T;
 })(typeof window !== 'undefined' ? window : globalThis);
