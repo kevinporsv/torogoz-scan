@@ -1,6 +1,6 @@
 {
-  "versionCode": 19,
-  "versionName": "1.13.2",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.13.2/torogoz.apk",
-  "notas": "1.13.2: quitar fondo sin cerrar la app (mitad de memoria, error de memoria atrapado, respaldo sin separar objetos, recuperación si la pantalla se cae)"
+  "versionCode": 20,
+  "versionName": "1.13.3",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.13.3/torogoz.apk",
+  "notas": "1.13.3: quitar fondo con una sola máscara de ML Kit (separar objetos cerraba la app) y aviso del motivo si la app se cerró"
 }
