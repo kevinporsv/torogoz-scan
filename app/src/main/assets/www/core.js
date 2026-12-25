@@ -872,21 +872,25 @@
       return out;
     }
 
-    // Blanco y negro (pensado para texto)
-    rgb.delete();
-    const g = denoise(cv, g0, sig);
-    g0.delete();
-    const n = flatten(cv, g);
-    g.delete();
-    levels(n, n);
+    // Blanco y negro (pensado para texto). Primero se quitan las sombras midiendo solo el papel (las
+    // zonas de color grandes no se aclaran); después: texto por umbral local + zonas oscuras grandes
+    // (encabezados, recuadros) sólidas, con su texto claro legible adentro.
+    const base = denoise(cv, rgb, sig); rgb.delete(); g0.delete();
+    const en = enhance(cv, base, { shadow: 1.0, sat: 0, wb: 0, maxGain: 2.5, sharpen: 0 }); base.delete();
+    const n = toGray(cv, en); en.delete();
     let block = Math.floor(Math.min(n.cols, n.rows) / 50) | 1;
     if (block < 15) block = 15;
     const a = new cv.Mat();
     cv.adaptiveThreshold(n, a, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, block, noisy ? 12 + 2 * sig : 12);
+    const otsu = new cv.Mat();
+    const T = cv.threshold(n, otsu, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
+    // solo lo bastante oscuro cuenta como zona sólida
+    const solid = new cv.Mat(); cv.threshold(n, solid, Math.min(T, 150) * 0.8, 255, cv.THRESH_BINARY);
     const paper = new cv.Mat();
-    cv.threshold(n, paper, 229, 255, cv.THRESH_BINARY); // papel claro → blanco: sin puntitos
+    cv.threshold(n, paper, Math.min(229, T + 0.5 * (255 - T)), 255, cv.THRESH_BINARY); // papel claro → blanco: sin puntitos
     cv.bitwise_or(a, paper, a);
-    del(paper, n);
+    cv.bitwise_and(a, solid, a);
+    del(paper, n, otsu, solid);
     if (noisy) cv.medianBlur(a, a, 5);
     return a;
   };
