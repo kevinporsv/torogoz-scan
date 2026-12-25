@@ -361,6 +361,13 @@
       for (const q of hullQuads(cv, bin, A)) if (convex(q)) cands.push({ q, s: 0.001 }); // se califican con lados curvos
       bin.delete();
     }
+    // tinta sobre fondo claro de papel: un borde de hoja nunca deja afuera texto impreso así
+    const inkP = new cv.Mat(), bgM = new cv.Mat();
+    cv.adaptiveThreshold(gray, inkP, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY_INV, 25, 18);
+    const kb = cv.Mat.ones(15, 15, cv.CV_8U);
+    cv.morphologyEx(gray, bgM, cv.MORPH_CLOSE, kb); kb.delete();
+    cv.threshold(bgM, bgM, 175, 255, cv.THRESH_BINARY);
+    cv.bitwise_and(inkP, bgM, inkP); bgM.delete();
     del(blur, gray, ed, k5, k3);
 
     // Los mejores candidatos se recalifican permitiendo lados curvos
@@ -392,6 +399,24 @@
       }
     }
     ev.delete();
+    let inkOut = 0;
+    if (best) {
+      const poly = [];
+      for (let i = 0; i < 4; i++) for (let t = 0; t < 1; t += 0.0625) { const p = bez(best.q[i], best.mids[i], best.q[(i + 1) % 4], t); poly.push(Math.round(p.x), Math.round(p.y)); }
+      const pm = cv.Mat.zeros(H, W, cv.CV_8UC1), pv = new cv.MatVector(), pp = cv.matFromArray(poly.length / 2, 1, cv.CV_32SC2, poly);
+      pv.push_back(pp); cv.fillPoly(pm, pv, new cv.Scalar(255));
+      // se cuenta un margen de 2 % hacia afuera como parte del candidato (orillas y sombras)
+      const kd = cv.Mat.ones(Math.max(3, Math.round(Math.max(W, H) * 0.02)), Math.max(3, Math.round(Math.max(W, H) * 0.02)), cv.CV_8U);
+      cv.dilate(pm, pm, kd); kd.delete();
+      const all = cv.countNonZero(inkP), inn = new cv.Mat(); cv.bitwise_and(inkP, pm, inn);
+      const ins = cv.countNonZero(inn);
+      inkOut = all ? (all - ins) / all : 0;
+      if (S._trace) S._trace.push(['tintaFuera', +inkOut.toFixed(3), all - ins]);
+      // tinta afuera = el contorno elegido es un recuadro DENTRO de la hoja: la foto ya es la hoja
+      if (inkOut > 0.1 && all - ins > 0.002 * A) { del(pm, pv, pp, inn, inkP, lab2); return { pts: null, score: 1, flat: true, more: [] }; }
+      del(pm, pv, pp, inn);
+    }
+    inkP.delete();
     if (!best) { del(lab2); return null; }
     const cl = v => Math.min(1, Math.max(0, v));
     const pts = best.q.concat(best.mids).flatMap(p => [cl(p.x / W), cl(p.y / H)]);
@@ -485,12 +510,12 @@
     S.lastFlat = false;
     S.lastMore = [];
     let r = detectAt(cv, src, 600);
-    if (S._trace) S._trace.push(['600', r && r.pts.slice(0, 8).map(v => +v.toFixed(2)), r && +r.score.toFixed(3), S._dbg]);
+    if (S._trace) S._trace.push(['600', r && r.pts && r.pts.slice(0, 8).map(v => +v.toFixed(2)), r && +r.score.toFixed(3), S._dbg]);
     if (r && r.flat) { S.lastFlat = true; return null; } // la foto ya es la hoja completa (escaneo o captura)
     if (!r || r.score < 0.45) {
       // foto con ruido, borrosa o con poca luz: a menor resolución el ruido pesa menos
       const r2 = detectAt(cv, src, 360);
-      if (S._trace) S._trace.push(['360', r2 && r2.pts.slice(0, 8).map(v => +v.toFixed(2)), r2 && +r2.score.toFixed(3), S._dbg]);
+      if (S._trace) S._trace.push(['360', r2 && r2.pts && r2.pts.slice(0, 8).map(v => +v.toFixed(2)), r2 && +r2.score.toFixed(3), S._dbg]);
       if (r2 && (!r || r2.score > r.score)) r = r2;
     }
     if (r && r.flat) { S.lastFlat = true; return null; }
