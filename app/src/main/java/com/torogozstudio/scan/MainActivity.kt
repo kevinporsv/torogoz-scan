@@ -301,14 +301,24 @@ class MainActivity : ComponentActivity() {
     inner class Bridge {
         private var out: FileOutputStream? = null
         private var file: File? = null
+        private val files = mutableListOf<File>()
 
         @JavascriptInterface
         fun begin(name: String) {
             out?.close()
+            File(cacheDir, "exports").apply { mkdirs() }.listFiles()?.forEach { it.delete() }
+            files.clear()
+            add(name)
+        }
+
+        /** Empieza otro archivo de la misma exportación (por ejemplo, varias imágenes JPG). */
+        @JavascriptInterface
+        fun add(name: String) {
+            out?.close()
             val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "-").trim().ifEmpty { "documento.pdf" }
             val dir = File(cacheDir, "exports").apply { mkdirs() }
-            dir.listFiles()?.forEach { it.delete() }
             file = File(dir, safe)
+            files.add(file!!)
             out = FileOutputStream(file!!)
         }
 
@@ -395,11 +405,12 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun finish(): Boolean {
-            val f = file ?: return false
+            if (file == null) return false
+            val lista = files.toList()
             return try {
                 out?.close()
                 out = null
-                runOnUiThread { offer(f) }
+                runOnUiThread { offer(lista) }
                 true
             } catch (e: Exception) {
                 false
@@ -407,46 +418,92 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun offer(f: File) {
+    private fun mimeOf(f: File) = when (f.extension.lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        else -> "application/pdf"
+    }
+
+    private fun offer(lista: List<File>) {
+        val esPdf = lista.size == 1 && mimeOf(lista[0]) == "application/pdf"
+        val opciones = mutableListOf("Guardar en Descargas", "Compartir", "Enviar por correo")
+        if (esPdf) opciones.add("Imprimir")
+        val titulo = if (lista.size == 1) lista[0].name else "${lista.size} imágenes"
         AlertDialog.Builder(this)
-            .setTitle(f.name)
-            .setItems(arrayOf("Guardar en Descargas", "Compartir")) { _, which ->
-                if (which == 0) saveToDownloads(f) else share(f)
+            .setTitle(titulo)
+            .setItems(opciones.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> { var ok = 0; lista.forEach { if (saveToDownloads(it, lista.size == 1)) ok++ }
+                           if (lista.size > 1) Toast.makeText(this, "$ok imágenes guardadas en Descargas/Documenta", Toast.LENGTH_LONG).show() }
+                    1 -> share(lista, false)
+                    2 -> share(lista, true)
+                    3 -> printPdf(lista[0])
+                }
             }
             .setNegativeButton("Cancelar", null)
             .show()
     }
 
-    private fun saveToDownloads(f: File) {
+    private fun printPdf(f: File) {
+        val pm = getSystemService(PRINT_SERVICE) as android.print.PrintManager
+        val adapter = object : android.print.PrintDocumentAdapter() {
+            override fun onLayout(old: android.print.PrintAttributes?, nuevo: android.print.PrintAttributes, cancel: android.os.CancellationSignal?,
+                                  cb: LayoutResultCallback, extras: Bundle?) {
+                if (cancel?.isCanceled == true) { cb.onLayoutCancelled(); return }
+                cb.onLayoutFinished(android.print.PrintDocumentInfo.Builder(f.name)
+                    .setContentType(android.print.PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(), true)
+            }
+            override fun onWrite(pages: Array<out android.print.PageRange>, dest: android.os.ParcelFileDescriptor,
+                                 cancel: android.os.CancellationSignal?, cb: WriteResultCallback) {
+                try {
+                    f.inputStream().use { i -> FileOutputStream(dest.fileDescriptor).use { o -> i.copyTo(o) } }
+                    cb.onWriteFinished(arrayOf(android.print.PageRange.ALL_PAGES))
+                } catch (e: Exception) { cb.onWriteFailed(e.message) }
+            }
+        }
+        pm.print(f.nameWithoutExtension, adapter, null)
+    }
+
+    private fun saveToDownloads(f: File, avisar: Boolean = true): Boolean {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, f.name)
-                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                    put(MediaStore.Downloads.MIME_TYPE, mimeOf(f))
                     put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Documenta")
                 }
                 val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     ?: throw IllegalStateException("sin acceso a Descargas")
                 contentResolver.openOutputStream(uri)!!.use { o -> f.inputStream().use { it.copyTo(o) } }
-                Toast.makeText(this, "Guardado en Descargas/Documenta", Toast.LENGTH_LONG).show()
+                if (avisar) Toast.makeText(this, "Guardado en Descargas/Documenta", Toast.LENGTH_LONG).show()
             } else {
                 // Android 8 y 9: carpeta de la app (no pide permisos)
                 val dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: filesDir
                 val dest = File(dir, f.name)
                 f.copyTo(dest, overwrite = true)
-                Toast.makeText(this, "Guardado en ${dest.absolutePath}", Toast.LENGTH_LONG).show()
+                if (avisar) Toast.makeText(this, "Guardado en ${dest.absolutePath}", Toast.LENGTH_LONG).show()
             }
+            return true
         } catch (e: Exception) {
             Toast.makeText(this, "No se pudo guardar: ${e.message}", Toast.LENGTH_LONG).show()
+            return false
         }
     }
 
-    private fun share(f: File) {
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
-        val send = Intent(Intent.ACTION_SEND)
-            .setType("application/pdf")
-            .putExtra(Intent.EXTRA_STREAM, uri)
+    private fun share(lista: List<File>, correo: Boolean) {
+        val uris = ArrayList(lista.map { FileProvider.getUriForFile(this, "$packageName.fileprovider", it) })
+        val tipo = if (lista.all { mimeOf(it) == mimeOf(lista[0]) }) mimeOf(lista[0]) else "*/*"
+        val send = (if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+                    else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris))
+            .setType(tipo)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        startActivity(Intent.createChooser(send, "Compartir PDF"))
+        send.clipData = ClipData.newUri(contentResolver, lista[0].name, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+        if (correo) {
+            send.putExtra(Intent.EXTRA_SUBJECT, lista[0].nameWithoutExtension)
+            send.selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+            try { startActivity(send) } catch (e: Exception) {
+                Toast.makeText(this, "No hay una app de correo instalada", Toast.LENGTH_LONG).show()
+            }
+        } else startActivity(Intent.createChooser(send, if (tipo == "application/pdf") "Compartir PDF" else "Compartir"))
     }
 }

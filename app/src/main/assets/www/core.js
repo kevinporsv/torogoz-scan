@@ -997,6 +997,118 @@
     return out.join('\n');
   }
 
+  /* ---------- Cifrado del PDF (contraseña de apertura, AES-128, estándar PDF 1.6) ---------- */
+  function md5(bytes) {
+    const K = new Int32Array(64), R = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) | 0;
+    const n = bytes.length, total = ((n + 8) >> 6) + 1, w = new Int32Array(total * 16);
+    for (let i = 0; i < n; i++) w[i >> 2] |= bytes[i] << ((i % 4) * 8);
+    w[n >> 2] |= 0x80 << ((n % 4) * 8);
+    w[total * 16 - 2] = n * 8; w[total * 16 - 1] = Math.floor(n / 536870912);
+    let a0 = 0x67452301, b0 = 0xefcdab89 | 0, c0 = 0x98badcfe | 0, d0 = 0x10325476;
+    for (let o = 0; o < w.length; o += 16) {
+      let a = a0, b = b0, c = c0, d = d0;
+      for (let i = 0; i < 64; i++) {
+        let f, g;
+        if (i < 16) { f = (b & c) | (~b & d); g = i; }
+        else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; }
+        else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) % 16; }
+        else { f = c ^ (b | ~d); g = (7 * i) % 16; }
+        const t = d; d = c; c = b;
+        const x = (a + f + K[i] + w[o + g]) | 0, s = R[(i >> 4) * 4 + (i % 4)];
+        b = (b + ((x << s) | (x >>> (32 - s)))) | 0; a = t;
+      }
+      a0 = (a0 + a) | 0; b0 = (b0 + b) | 0; c0 = (c0 + c) | 0; d0 = (d0 + d) | 0;
+    }
+    const out = new Uint8Array(16);
+    [a0, b0, c0, d0].forEach((v, i) => { for (let k = 0; k < 4; k++) out[i * 4 + k] = (v >>> (8 * k)) & 255; });
+    return out;
+  }
+  function rc4(key, data) {
+    const s = new Uint8Array(256); for (let i = 0; i < 256; i++) s[i] = i;
+    for (let i = 0, j = 0; i < 256; i++) { j = (j + s[i] + key[i % key.length]) & 255; [s[i], s[j]] = [s[j], s[i]]; }
+    const out = new Uint8Array(data.length);
+    for (let k = 0, i = 0, j = 0; k < data.length; k++) { i = (i + 1) & 255; j = (j + s[i]) & 255; [s[i], s[j]] = [s[j], s[i]]; out[k] = data[k] ^ s[(s[i] + s[j]) & 255]; }
+    return out;
+  }
+  // AES-128 (solo cifrado, modo CBC)
+  const SBOX = (() => {
+    const s = new Uint8Array(256), p = new Uint8Array(256), l = new Uint8Array(256);
+    for (let i = 0, x = 1; i < 255; i++) { p[i] = x; l[x] = i; x ^= (x << 1) ^ (x & 0x80 ? 0x1b : 0); x &= 255; }
+    for (let i = 0; i < 256; i++) {
+      let x = i ? p[(255 - l[i]) % 255] : 0, y = x;
+      for (let k = 0; k < 4; k++) { y = ((y << 1) | (y >> 7)) & 255; x ^= y; }
+      s[i] = x ^ 0x63;
+    }
+    return s;
+  })();
+  const xt = b => ((b << 1) ^ (b & 0x80 ? 0x1b : 0)) & 255;
+  function aesKeys(key) {
+    const w = new Uint8Array(176); w.set(key);
+    for (let i = 16, rc = 1; i < 176; i += 4) {
+      let t = w.slice(i - 4, i);
+      if (i % 16 === 0) { t = new Uint8Array([SBOX[t[1]] ^ rc, SBOX[t[2]], SBOX[t[3]], SBOX[t[0]]]); rc = xt(rc); }
+      for (let k = 0; k < 4; k++) w[i + k] = w[i - 16 + k] ^ t[k];
+    }
+    return w;
+  }
+  function aesBlock(w, b) {
+    let s = b.slice();
+    for (let k = 0; k < 16; k++) s[k] ^= w[k];
+    for (let r = 1; r <= 10; r++) {
+      const t = new Uint8Array(16);
+      for (let c = 0; c < 4; c++) for (let row = 0; row < 4; row++) t[c * 4 + row] = SBOX[s[((c + row) % 4) * 4 + row]];
+      if (r < 10) for (let c = 0; c < 4; c++) {
+        const a0 = t[c * 4], a1 = t[c * 4 + 1], a2 = t[c * 4 + 2], a3 = t[c * 4 + 3], x = a0 ^ a1 ^ a2 ^ a3;
+        t[c * 4] ^= x ^ xt(a0 ^ a1); t[c * 4 + 1] ^= x ^ xt(a1 ^ a2); t[c * 4 + 2] ^= x ^ xt(a2 ^ a3); t[c * 4 + 3] ^= x ^ xt(a3 ^ a0);
+      }
+      for (let k = 0; k < 16; k++) t[k] ^= w[r * 16 + k];
+      s = t;
+    }
+    return s;
+  }
+  function rand(n) { const b = new Uint8Array(n); (globalThis.crypto || root.crypto).getRandomValues(b); return b; }
+  function aesCbc(key, data) {
+    const w = aesKeys(key), iv = rand(16), pad = 16 - (data.length % 16);
+    const out = new Uint8Array(16 + data.length + pad); out.set(iv);
+    let prev = iv;
+    for (let o = 0; o < data.length + pad; o += 16) {
+      const b = new Uint8Array(16);
+      for (let k = 0; k < 16; k++) { const i = o + k; b[k] = (i < data.length ? data[i] : pad) ^ prev[k]; }
+      prev = aesBlock(w, b); out.set(prev, 16 + o);
+    }
+    return out;
+  }
+  S._aes = (key, block) => aesBlock(aesKeys(key), block); S._md5 = md5;
+  const PADPW = new Uint8Array([0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08, 0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A]);
+  function padPw(pw) {
+    const out = new Uint8Array(32); let n = 0;
+    for (const ch of String(pw).normalize('NFC')) { if (n >= 32) break; const c = ch.codePointAt(0); out[n++] = c < 256 ? c : 63; }
+    out.set(PADPW.subarray(0, 32 - n), n);
+    return out;
+  }
+  const cat = (...a) => { const o = new Uint8Array(a.reduce((s, x) => s + x.length, 0)); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
+  const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+  /** Prepara el cifrado R4/AESV2: devuelve diccionario, ID y la función para cifrar cada flujo. */
+  function makeEncryption(userPw) {
+    const id = rand(16), P = -4; // todos los permisos; la contraseña protege la apertura
+    let h = md5(padPw(hex(rand(16)))); // contraseña de propietario aleatoria
+    for (let i = 0; i < 50; i++) h = md5(h);
+    let O = rc4(h, padPw(userPw));
+    for (let i = 1; i <= 19; i++) O = rc4(h.map(b => b ^ i), O);
+    const pb = new Uint8Array([P & 255, (P >> 8) & 255, (P >> 16) & 255, (P >>> 24) & 255]);
+    let key = md5(cat(padPw(userPw), O, pb, id));
+    for (let i = 0; i < 50; i++) key = md5(key);
+    let U = rc4(key, md5(cat(PADPW, id)));
+    for (let i = 1; i <= 19; i++) U = rc4(key.map(b => b ^ i), U);
+    U = cat(U, new Uint8Array(16));
+    return {
+      id: hex(id),
+      dict: `<< /Filter /Standard /V 4 /R 4 /Length 128 /CF << /StdCF << /AuthEvent /DocOpen /CFM /AESV2 /Length 16 >> >> /StmF /StdCF /StrF /StdCF /O <${hex(O)}> /U <${hex(U)}> /P ${P} >>`,
+      stream: (num, data) => aesCbc(md5(cat(key, new Uint8Array([num & 255, (num >> 8) & 255, (num >> 16) & 255, 0, 0]), new Uint8Array([0x73, 0x41, 0x6c, 0x54]))), data)
+    };
+  }
+
   S.buildPdf = function (imgs, opts) {
     const sheets = S.plan(imgs.map(im => ({ w: im.w, h: im.h })), opts);
     const withText = !!(opts && opts.textLayer) && imgs.some(im => im.lines && im.lines.length);
@@ -1007,10 +1119,14 @@
     const off = [];
     const put = x => { const u = typeof x === 'string' ? enc.encode(x) : x; parts.push(u); pos += u.length; };
     const num = v => v.toFixed(2);
+    const pw = opts && opts.password ? String(opts.password) : '';
+    const E = pw ? makeEncryption(pw) : null;
+    const sdata = (n, d) => E ? E.stream(n, d) : d;
 
     // Números de objeto: 1 catálogo, 2 páginas, 3 fuente, luego por hoja: página + contenido + sus imágenes
     let next = 5; // 4: transparencia de la marca de agua
     const objs = sheets.map(sh => ({ page: next++, content: next++, imgs: sh.rects.map(() => next++) }));
+    const encObj = E ? next++ : 0;
     const total = next - 1;
 
     put('%PDF-1.4\n');
@@ -1030,24 +1146,27 @@
       const ops = sh.rects.map((r, k) => `q ${num(r.w)} 0 0 ${num(r.h)} ${num(r.x)} ${num(r.y)} cm /Im${k} Do Q`);
       if (withText) for (const r of sh.rects) { const im = imgs[r.i]; if (im.lines && im.lines.length) ops.push(textLayer(im.lines, r)); }
       if (wm) ops.push(watermarkOps(wm, sh.pw, sh.ph));
-      const content = enc.encode(ops.join('\n'));
+      const content = sdata(o.content, enc.encode(ops.join('\n')));
       off[o.content] = pos;
       put(`${o.content} 0 obj\n<< /Length ${content.length} >>\nstream\n`); put(content); put('\nendstream\nendobj\n');
       sh.rects.forEach((r, k) => {
         const im = imgs[r.i];
         off[o.imgs[k]] = pos;
-        put(`${o.imgs[k]} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace ${im.cs} /BitsPerComponent ${im.bpc} ${im.filter ? '/Filter ' + im.filter + ' ' : ''}/Length ${im.data.length} >>\nstream\n`);
-        put(im.data); put('\nendstream\nendobj\n');
+        const data = sdata(o.imgs[k], im.data);
+        put(`${o.imgs[k]} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace ${im.cs} /BitsPerComponent ${im.bpc} ${im.filter ? '/Filter ' + im.filter + ' ' : ''}/Length ${data.length} >>\nstream\n`);
+        put(data); put('\nendstream\nendobj\n');
       });
     });
 
     off[2] = pos;
     put(`2 0 obj\n<< /Type /Pages /Kids [${objs.map(o => o.page + ' 0 R').join(' ')}] /Count ${objs.length} >>\nendobj\n`);
+    if (E) { off[encObj] = pos; put(`${encObj} 0 obj\n${E.dict}\nendobj\n`); }
     const xref = pos;
     let x = `xref\n0 ${total + 1}\n0000000000 65535 f \n`;
     for (let i = 1; i <= total; i++) x += String(off[i]).padStart(10, '0') + ' 00000 n \n';
     put(x);
-    put(`trailer\n<< /Size ${total + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    const tr = E ? ` /Encrypt ${encObj} 0 R /ID [<${E.id}> <${E.id}>]` : '';
+    put(`trailer\n<< /Size ${total + 1} /Root 1 0 R${tr} >>\nstartxref\n${xref}\n%%EOF\n`);
     return new Blob(parts, { type: 'application/pdf' });
   };
 

@@ -68,6 +68,9 @@ button:disabled{opacity:.45;cursor:default}
         Galería
       </label>
     </div>
+    <div class="qrrow">
+      <label class="btn" for="pdfIn">Importar PDF</label>
+    </div>
     <div class="qrrow" id="qrRow" hidden>
       <label class="btn" for="qrCam">Leer QR con la cámara</label>
       <label class="btn" for="qrGal">QR de una foto</label>
@@ -81,7 +84,7 @@ button:disabled{opacity:.45;cursor:default}
   <input id="q" type="search" placeholder="Buscar en tus documentos: nombre o texto" autocomplete="off" aria-label="Buscar en tus documentos" hidden>
   <div id="docs"></div>
   <div class="feat">
-    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Texto (OCR) sin internet</span><span>PDF con texto buscable</span><span>Lector de QR y códigos</span><span>Firmas y sellos</span><span>Tapar datos</span><span>Marca de agua</span><span>Quitar tinta azul o roja</span><span>Varias hojas en una foto</span><span>Todo en tu teléfono</span>
+    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Texto (OCR) sin internet</span><span>PDF con texto buscable</span><span>Lector de QR y códigos</span><span>Firmas y sellos</span><span>Tapar datos</span><span>Marca de agua</span><span>Quitar tinta azul o roja</span><span>Varias hojas en una foto</span><span>PDF con contraseña</span><span>Tamaño máximo del PDF</span><span>Importar, unir y dividir PDF</span><span>Imágenes JPG e imagen larga</span><span>Imprimir y enviar por correo</span><span>Todo en tu teléfono</span>
   </div>
   <p id="verLine" class="note" hidden style="margin-top:22px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="verTxt"></span><button id="updCheck" style="min-height:40px;padding:6px 12px;font-size:14px">Buscar actualización</button></p>
 </div>
@@ -89,6 +92,8 @@ button:disabled{opacity:.45;cursor:default}
 <input type="file" id="gal" accept="image/*" multiple hidden>
 <input type="file" id="qrCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="qrGal" accept="image/*" hidden>
+<input type="file" id="pdfIn" accept="application/pdf" multiple hidden>
+<input type="file" id="pdfIn2" accept="application/pdf" multiple hidden>
 </section>
 
 <!-- ============ AJUSTAR BORDES ============ -->
@@ -264,10 +269,23 @@ button:disabled{opacity:.45;cursor:default}
   <p id="recogMsg" hidden><span id="recogTxt"></span> <button id="bUndoName" hidden>Deshacer</button></p>
 </div></header>
 <div class="wrap">
+  <div class="dtools" id="dTools">
+    <button id="selOn">Seleccionar páginas</button>
+    <button id="mergeBtn">Unir con otro documento</button>
+  </div>
+  <div class="selbar" id="selBar" hidden>
+    <b id="selCount">0 seleccionadas</b>
+    <button id="selAll">Todas</button>
+    <button id="selCopy">Copiar a nuevo documento</button>
+    <button id="selMove">Mover a nuevo documento</button>
+    <button id="selDel">Eliminar</button>
+    <button id="selOff" class="pri">Listo</button>
+  </div>
   <div id="pages"></div>
   <div class="addrow">
     <label class="btn" for="cam2">+ Tomar foto</label>
     <label class="btn" for="gal2">+ Desde galería</label>
+    <label class="btn" for="pdfIn2">+ Desde PDF</label>
   </div>
   <button id="docText" class="wide" hidden>Ver y copiar el texto del documento</button>
   <p id="ocrStat" class="note" hidden></p>
@@ -283,12 +301,26 @@ button:disabled{opacity:.45;cursor:default}
       <input id="wmText" maxlength="60" autocomplete="off" aria-label="Texto de la marca de agua" style="font:16px Inter,system-ui,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px">
       <select id="wmColor" aria-label="Color de la marca de agua" style="font:16px Inter,system-ui,sans-serif;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px"><option value="gray">Gris</option><option value="red">Rojo</option><option value="blue">Azul</option></select>
     </div>
+    <label class="chk"><input type="checkbox" id="pwOn"> Proteger con contraseña</label>
+    <div id="pwBox" hidden style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:0 0 6px">
+      <input id="pwIn" type="password" autocomplete="new-password" placeholder="Contraseña para abrir el PDF" aria-label="Contraseña para abrir el PDF" class="inp">
+      <button id="pwShow" type="button" style="min-height:44px;padding:6px 12px;font-size:14px">Ver</button>
+    </div>
+    <div class="opt" style="margin-top:6px"><b>Tamaño máximo del archivo</b>
+      <select id="maxSize" class="inp" aria-label="Tamaño máximo del PDF"><option value="0">Sin límite</option><option value="0.5">500 KB</option><option value="1">1 MB</option><option value="2">2 MB</option><option value="5">5 MB</option><option value="10">10 MB</option><option value="20">20 MB</option></select>
+    </div>
     <label class="chk" id="ocrPdfRow" hidden><input type="checkbox" id="ocrPdf"> Texto buscable: el PDF se puede buscar y copiar</label>
     <div id="prev" aria-label="Vista previa de las hojas"></div>
     <p id="layHint" class="note"></p>
     <div class="two">
       <button id="pdfMax" class="pri">Calidad máxima<small>Sin recomprimir</small></button>
       <button id="pdfLight">Liviano<small>WhatsApp o correo</small></button>
+    </div>
+    <p id="selNote" class="note" hidden></p>
+    <h2 style="margin-top:18px">Otros formatos</h2>
+    <div class="two">
+      <button id="jpgOut">Imágenes JPG<small>Una por página</small></button>
+      <button id="longOut">Imagen larga<small>Todas en una sola</small></button>
     </div>
     <p id="dlNote" class="note" style="margin:10px 0 0"></p>
   </div>
@@ -335,6 +367,18 @@ button:disabled{opacity:.45;cursor:default}
 </div>
 <div class="acts2" id="shActs"><button id="shCopy" class="pri">Copiar</button><button id="shShare">Compartir</button></div>
 </section>
+<div class="dlg" id="pickDlg" hidden><div>
+  <h3 id="pickTitle">Elegir</h3>
+  <p id="pickNote" class="note" style="margin:-4px 0 10px"></p>
+  <div class="dlist" id="pickList"></div>
+  <nav><button id="pickNo">Cancelar</button></nav>
+</div></div>
+<div class="dlg" id="pwDlg" hidden><div>
+  <h3>PDF protegido</h3>
+  <p class="note" id="pwDlgNote" style="margin:-4px 0 10px"></p>
+  <input id="pwDlgIn" type="password" autocomplete="off" aria-label="Contraseña del PDF" class="inp">
+  <nav><button id="pwDlgNo">Cancelar</button><button id="pwDlgYes" class="pri">Abrir</button></nav>
+</div></div>
 <div class="dlg" id="txtDlg" hidden><div>
   <h3>Texto</h3>
   <textarea id="txtIn" rows="3" aria-label="Texto a agregar"></textarea>
@@ -357,6 +401,19 @@ button:disabled{opacity:.45;cursor:default}
   <nav><button id="stNo">Cancelar</button><button id="stYes" class="pri">Poner sello</button></nav>
 </div></div>
 <style>
+.inp{font:16px Inter,system-ui,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px;width:100%}
+.dtools{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 12px}
+.dtools button{font-size:14px;padding:8px 12px;min-height:40px}
+.selbar{position:sticky;top:0;z-index:4;display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin:0 0 12px;box-shadow:0 4px 18px #0002}
+.selbar b{flex:1 1 100%;font-size:15px}
+.selbar button{font-size:14px;padding:8px 12px;min-height:40px}
+.pg .chk2{position:absolute;inset:0;border:0;background:transparent;border-radius:inherit;min-height:0;padding:0;z-index:3}
+.pg .chk2::after{content:"";position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:50%;border:3px solid #fff;background:#0b0b1055;box-shadow:0 1px 4px #0006}
+.pg .chk2[aria-pressed=true]{outline:4px solid var(--g);outline-offset:-4px}
+.pg .chk2[aria-pressed=true]::after{background:var(--g) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") center/18px no-repeat}
+.dlist{display:grid;gap:8px}
+.dlist button{display:flex;gap:12px;align-items:center;text-align:left;justify-content:flex-start;font-weight:500}
+.dlist img{width:44px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:none}
 .dlg{position:fixed;inset:0;background:#0b0b10a6;z-index:26;display:flex;align-items:center;justify-content:center;padding:16px}
 .dlg>div{background:var(--card);color:var(--ink);border-radius:16px;padding:18px;width:100%;max-width:460px;max-height:92vh;overflow:auto}
 .dlg h3{margin:0 0 12px;font:600 20px "Space Grotesk",Inter,sans-serif}
@@ -393,6 +450,22 @@ if (window.AndroidBridge) {
         }
         if (!AndroidBridge.finish()) throw { code: 'unavailable' };
         return { status: 'saved' };
+      },
+      saveMany: async list => {
+        let first = true;
+        for (const { filename, data } of list) {
+          const buf = new Uint8Array(data instanceof Blob ? await data.arrayBuffer() : data);
+          if (first) AndroidBridge.begin(filename); else AndroidBridge.add(filename);
+          first = false;
+          for (let i = 0; i < buf.length; i += 786432) {
+            const sub = buf.subarray(i, i + 786432);
+            let s = '';
+            for (let j = 0; j < sub.length; j += 32768) s += String.fromCharCode.apply(null, sub.subarray(j, j + 32768));
+            AndroidBridge.append(btoa(s));
+          }
+        }
+        if (!AndroidBridge.finish()) throw { code: 'unavailable' };
+        return { status: 'saved' };
       }
     }
   };
@@ -402,6 +475,9 @@ if (window.AndroidBridge) {
     if (vis('modal')) return click('mNo');
     if (vis('sheet')) return click('shClose');
     if (vis('txtDlg')) return click('txtNo');
+    if (vis('pickDlg')) return click('pickNo');
+    if (vis('pwDlg')) return click('pwDlgNo');
+    if (vis('selBar')) return click('selOff');
     if (vis('stDlg')) return click('stNo');
     if (vis('sigDlg')) { document.getElementById('sigDlg').hidden = true; return true; }
     if (vis('vMark')) return click('mkCancel');
@@ -494,9 +570,9 @@ function busy(t) { $('busyTxt').textContent = t; $('busy').hidden = false; }
 function unbusy() { $('busy').hidden = true; }
 let tt;
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, 3200); }
-function ask(text, yes = 'Eliminar') {
+function ask(text, yes = 'Eliminar', no = 'Cancelar') {
   return new Promise(res => {
-    $('mTxt').textContent = text; $('mYes').textContent = yes; $('modal').hidden = false;
+    $('mTxt').textContent = text; $('mYes').textContent = yes; $('mNo').textContent = no; $('modal').hidden = false;
     const end = v => { $('modal').hidden = true; $('mYes').onclick = $('mNo').onclick = null; res(v); };
     $('mYes').onclick = () => end(true); $('mNo').onclick = () => end(false);
   });
@@ -1413,6 +1489,7 @@ async function openDoc(id) {
   const d = await db.get('docs', id);
   if (!d) return goHome();
   curDoc = d;
+  SEL.on = false; SEL.ids.clear(); $('selBar').hidden = true; $('dTools').hidden = false;
   show('vDoc');
   $('docName').value = d.name;
   $('recogMsg').hidden = true;
@@ -1424,7 +1501,10 @@ async function renderPages() {
   const list = (await Promise.all(curDoc.pages.map(id => db.get('pages', id)))).filter(Boolean);
   const n = list.length;
   $('dCount').textContent = `${n} ${n === 1 ? 'escaneo' : 'escaneos'} · creado ${fmtDate(curDoc.created)}`;
-  pageDims = list.map(p => ({ id: p.id, w: p.w, h: p.h, thumb: p.thumb }));
+  for (const id of [...SEL.ids]) if (!curDoc.pages.includes(id)) SEL.ids.delete(id);
+  allDims = list.map(p => ({ id: p.id, w: p.w, h: p.h, thumb: p.thumb }));
+  pageDims = allDims.filter(p => !SEL.ids.size || SEL.ids.has(p.id));
+  selUpdate(true);
   $('docText').hidden = !NAT || !n;
   $('ocrPdfRow').hidden = !NAT;
   if (NAT) ocrQueue();
@@ -1437,7 +1517,13 @@ async function renderPages() {
     const num = document.createElement('span'); num.className = 'n'; num.textContent = i + 1;
     im.append(img, num);
     im.onclick = () => editPages(p.id);
-    if (p.src) {
+    if (SEL.on) {
+      const ck = document.createElement('button'); ck.className = 'chk2';
+      ck.setAttribute('aria-label', `Seleccionar página ${i + 1}`); ck.setAttribute('aria-pressed', String(SEL.ids.has(p.id)));
+      ck.onclick = e => { e.stopPropagation(); SEL.ids.has(p.id) ? SEL.ids.delete(p.id) : SEL.ids.add(p.id); ck.setAttribute('aria-pressed', String(SEL.ids.has(p.id))); selUpdate(); };
+      im.append(ck);
+    }
+    if (p.src && !SEL.on) {
       const ed = document.createElement('button'); ed.className = 'ed';
       ed.setAttribute('aria-label', 'Editar recorte, filtro, ajustes y marcas'); ed.title = 'Editar';
       ed.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>';
@@ -1753,47 +1839,299 @@ async function pdfImage(p, light) {
   return { data: bytes, w: info.w, h: info.h, cs: info.c === 1 ? '/DeviceGray' : '/DeviceRGB', bpc: 8, filter: '/DCTDecode' };
 }
 
+/** Páginas a exportar: las seleccionadas si hay selección, si no todas. */
+function exportIds() { return SEL.ids.size ? curDoc.pages.filter(id => SEL.ids.has(id)) : curDoc.pages.slice(); }
+const LEVELS = [{ side: 2600, q: 0.85 }, { side: 2200, q: 0.8 }, { side: 1900, q: 0.75 }, { side: 1600, q: 0.7 }, { side: 1400, q: 0.65 }, { side: 1200, q: 0.6 }, { side: 1000, q: 0.55 }, { side: 850, q: 0.5 }, { side: 700, q: 0.45 }];
+async function pdfImageAt(p, lvl) {
+  if (!lvl) return pdfImage(p, false);
+  if (p.kind === 'bn') {
+    const bmp = await openBitmap(p.blob);
+    const c = scaledCanvas(bmp, bmp.width, bmp.height, Math.round(lvl.side * 1.25));
+    bmp.close && bmp.close();
+    const data = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
+    const bits = S.packBits(data, c.width, c.height, 4);
+    const z = await S.deflate(bits);
+    return { data: z || bits, w: c.width, h: c.height, cs: '/DeviceGray', bpc: 1, filter: z ? '/FlateDecode' : null };
+  }
+  const bmp = await openBitmap(p.blob);
+  const c = scaledCanvas(bmp, bmp.width, bmp.height, lvl.side);
+  bmp.close && bmp.close();
+  const bytes = new Uint8Array(await (await toBlob(c, 'image/jpeg', lvl.q)).arrayBuffer());
+  c.width = c.height = 0;
+  const info = S.jpegInfo(bytes);
+  return { data: bytes, w: info.w, h: info.h, cs: info.c === 1 ? '/DeviceGray' : '/DeviceRGB', bpc: 8, filter: '/DCTDecode' };
+}
+async function makePdf(ids, light) {
+  const pages = (await Promise.all(ids.map(id => db.get('pages', id)))).filter(Boolean);
+  const lines = new Map();
+  if (NAT && $('ocrPdf').checked) for (let i = 0; i < pages.length; i++) {
+    const p = pages[i];
+    if (!p.ocr) { $('busyTxt').textContent = `Leyendo el texto de la página ${i + 1}…`; await ocrPage(p.id); }
+    const fresh = await db.get('pages', p.id);
+    lines.set(p.id, fresh && fresh.ocr ? fresh.ocr.lines : null);
+  }
+  const opts = Object.assign(pdfOpts(), { textLayer: NAT && $('ocrPdf').checked, watermark: watermarkOpt(), password: $('pwOn').checked ? $('pwIn').value : '' });
+  const target = (+$('maxSize').value || 0) * 1048576;
+  const build = async lvl => {
+    const imgs = [];
+    for (let i = 0; i < pages.length; i++) {
+      $('busyTxt').textContent = `Preparando página ${i + 1} de ${pages.length}…` + (lvl && target ? ' (ajustando tamaño)' : '');
+      await frame();
+      const im = await pdfImageAt(pages[i], lvl);
+      im.lines = lines.get(pages[i].id) || null;
+      imgs.push(im);
+    }
+    return S.buildPdf(imgs, opts);
+  };
+  const start = light ? 2 : -1;
+  let blob = await build(light ? LEVELS[2] : null);
+  if (!target || blob.size <= target) return { blob, fit: true };
+  // Busca la mejor calidad que quepa en el tamaño pedido
+  for (let k = Math.max(0, start + 1); k < LEVELS.length; k++) {
+    blob = await build(LEVELS[k]);
+    if (blob.size <= target) return { blob, fit: true };
+  }
+  return { blob, fit: false };
+}
+function saveError(e, what) {
+  const msg = {
+    declined: 'Descarga cancelada.',
+    rate_limited: 'Ya hay una descarga pendiente. Espera un momento y vuelve a intentar.',
+    too_large: 'El archivo es muy grande. Prueba la versión liviana.',
+    host_unavailable: 'Esta app no puede guardar archivos. Abre el escáner en claude.ai desde el navegador para descargar.'
+  }[e && e.code];
+  toast(msg || `No se pudo guardar ${what}.`);
+}
+const safeName = () => curDoc.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'documento';
 async function exportPdf(light) {
   const d = await dlP;
   if (!d) { toast('Las descargas no están disponibles en esta vista.'); return; }
-  const ids = curDoc.pages.slice();
+  if ($('pwOn').checked && !$('pwIn').value) { toast('Escribe la contraseña o desmarca «Proteger con contraseña».'); $('pwIn').focus(); return; }
+  const ids = exportIds();
   busy('Creando el PDF…');
+  let r;
+  try { r = await makePdf(ids, light); }
+  catch (e) { unbusy(); toast('No se pudo crear el PDF: ' + (e.message || e)); return; }
+  unbusy();
+  const mb = r.blob.size >= 1048576 ? (r.blob.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(r.blob.size / 1024)) + ' KB';
+  const part = SEL.ids.size ? ` (${ids.length} ${ids.length === 1 ? 'página' : 'páginas'})` : '';
+  try {
+    await d.save({ filename: `${safeName()}${part}${light ? ' liviano' : ''}.pdf`, data: r.blob });
+    toast((r.fit ? '' : 'No cupo en el tamaño pedido; quedó lo más liviano posible. ') + (window.AndroidBridge ? `PDF listo (${mb})` : `PDF guardado (${mb})`) + ($('pwOn').checked ? ' · protegido con contraseña' : ''));
+  } catch (e) { saveError(e, 'el PDF'); }
+}
+/* Imágenes JPG, una por página, o todas unidas en una imagen larga */
+async function pageJpeg(p) {
+  if (p.kind !== 'bn' && p.blob.type === 'image/jpeg') return p.blob;
+  const bmp = await openBitmap(p.blob);
+  const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0);
+  bmp.close && bmp.close();
+  const b = await toBlob(c, 'image/jpeg', 0.92); c.width = c.height = 0; return b;
+}
+$('jpgOut').onclick = async () => {
+  const d = await dlP;
+  if (!d) return toast('Las descargas no están disponibles en esta vista.');
+  const ids = exportIds();
+  busy('Preparando las imágenes…');
+  const list = [];
+  try {
+    for (let i = 0; i < ids.length; i++) {
+      $('busyTxt').textContent = `Imagen ${i + 1} de ${ids.length}…`; await frame();
+      const p = await db.get('pages', ids[i]); if (!p) continue;
+      list.push({ filename: ids.length === 1 ? `${safeName()}.jpg` : `${safeName()} - ${String(i + 1).padStart(2, '0')}.jpg`, data: await pageJpeg(p) });
+    }
+  } catch (e) { unbusy(); return toast('No se pudieron preparar las imágenes: ' + (e.message || e)); }
+  unbusy();
+  try {
+    if (d.saveMany) await d.saveMany(list);
+    else for (const f of list) await d.save(f);
+    if (!window.AndroidBridge) toast(`${list.length} ${list.length === 1 ? 'imagen guardada' : 'imágenes guardadas'}`);
+  } catch (e) { saveError(e, 'las imágenes'); }
+};
+$('longOut').onclick = async () => {
+  const d = await dlP;
+  if (!d) return toast('Las descargas no están disponibles en esta vista.');
+  const ids = exportIds();
+  busy('Uniendo las páginas…'); await frame();
   let blob;
   try {
-    const imgs = [];
-    for (let i = 0; i < ids.length; i++) {
-      const p = await db.get('pages', ids[i]);
-      if (!p) continue;
-      $('busyTxt').textContent = `Preparando página ${i + 1} de ${ids.length}…`;
-      await frame();
-      const im = await pdfImage(p, light);
-      if (NAT && $('ocrPdf').checked) {
-        if (!p.ocr) { $('busyTxt').textContent = `Leyendo el texto de la página ${i + 1}…`; await ocrPage(p.id); }
-        const fresh = await db.get('pages', p.id);
-        im.lines = fresh && fresh.ocr ? fresh.ocr.lines : null;
-      }
-      imgs.push(im);
+    const pages = (await Promise.all(ids.map(id => db.get('pages', id)))).filter(Boolean);
+    const W = Math.min(1600, Math.max(...pages.map(p => p.w)));
+    const gap = Math.round(W / 80);
+    let H = pages.reduce((s, p) => s + Math.round(p.h * W / p.w), 0) + gap * (pages.length + 1);
+    const MAXH = 16000, k = H > MAXH ? MAXH / H : 1;
+    const cw = Math.round((W + 2 * gap) * k);
+    const c = document.createElement('canvas'); c.width = cw; c.height = Math.round(H * k);
+    const g = c.getContext('2d'); g.fillStyle = '#d9dedb'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
+    let y = gap * k;
+    for (let i = 0; i < pages.length; i++) {
+      $('busyTxt').textContent = `Uniendo página ${i + 1} de ${pages.length}…`; await frame();
+      const bmp = await openBitmap(pages[i].blob);
+      const h = pages[i].h * W / pages[i].w * k;
+      g.fillStyle = '#fff'; g.fillRect(gap * k, y, W * k, h);
+      g.drawImage(bmp, gap * k, y, W * k, h); bmp.close && bmp.close();
+      y += h + gap * k;
     }
-    blob = S.buildPdf(imgs, Object.assign(pdfOpts(), { textLayer: NAT && $('ocrPdf').checked, watermark: watermarkOpt() }));
-  } catch (e) {
-    unbusy(); toast('No se pudo crear el PDF: ' + (e.message || e)); return;
+    blob = await toBlob(c, 'image/jpeg', 0.88); c.width = c.height = 0;
+  } catch (e) { unbusy(); return toast('No se pudo crear la imagen: ' + (e.message || e)); }
+  unbusy();
+  try { await d.save({ filename: `${safeName()} - completo.jpg`, data: blob }); if (!window.AndroidBridge) toast('Imagen guardada'); }
+  catch (e) { saveError(e, 'la imagen'); }
+};
+/* Contraseña y tamaño máximo */
+$('pwOn').onchange = e => { $('pwBox').hidden = !e.target.checked; if (e.target.checked) $('pwIn').focus(); };
+$('pwShow').onclick = () => { const v = $('pwIn').type === 'password'; $('pwIn').type = v ? 'text' : 'password'; $('pwShow').textContent = v ? 'Ocultar' : 'Ver'; };
+$('maxSize').value = String(store.get('maxSize', '0'));
+$('maxSize').onchange = e => store.set('maxSize', e.target.value);
+
+/* ---------- Seleccionar páginas: copiar, mover (dividir), eliminar ---------- */
+const SEL = { on: false, ids: new Set() };
+let allDims = [];
+function selUpdate(noLayout) {
+  const n = SEL.ids.size;
+  if (!noLayout) { pageDims = allDims.filter(p => !n || SEL.ids.has(p.id)); renderLayout(); }
+  $('selCount').textContent = n ? `${n} ${n === 1 ? 'seleccionada' : 'seleccionadas'}` : 'Toca las páginas para elegirlas';
+  for (const id of ['selCopy', 'selMove', 'selDel']) $(id).disabled = !n;
+  $('selMove').disabled = !n || n === curDoc.pages.length;
+  $('selNote').hidden = !n;
+  $('selNote').textContent = n ? `Se exportarán solo las ${n} ${n === 1 ? 'página seleccionada' : 'páginas seleccionadas'}.` : '';
+}
+async function selRefresh() { await renderPages(); }
+$('selOn').onclick = () => { SEL.on = true; SEL.ids.clear(); $('selBar').hidden = false; $('dTools').hidden = true; selRefresh(); };
+$('selOff').onclick = () => { SEL.on = false; SEL.ids.clear(); $('selBar').hidden = true; $('dTools').hidden = false; selRefresh(); };
+$('selAll').onclick = () => { const all = SEL.ids.size === curDoc.pages.length; SEL.ids.clear(); if (!all) curDoc.pages.forEach(id => SEL.ids.add(id)); selRefresh(); };
+async function pagesToNewDoc(move) {
+  const ids = curDoc.pages.filter(id => SEL.ids.has(id));
+  const nd = { id: uid(), name: `${curDoc.name} (${move ? 'parte' : 'copia'})`, created: Date.now(), pages: [] };
+  busy(move ? 'Moviendo páginas…' : 'Copiando páginas…'); await frame();
+  for (const id of ids) {
+    const p = await db.get('pages', id); if (!p) continue;
+    const np = Object.assign({}, p, { id: move ? p.id : uid(), docId: nd.id });
+    await db.put('pages', np); nd.pages.push(np.id);
+  }
+  await db.put('docs', nd);
+  if (move) { curDoc.pages = curDoc.pages.filter(id => !SEL.ids.has(id)); await db.put('docs', curDoc); }
+  unbusy();
+  toast(`${ids.length} ${ids.length === 1 ? 'página' : 'páginas'} en «${nd.name}»`);
+  SEL.ids.clear(); $('selOff').click();
+  return nd;
+}
+$('selCopy').onclick = async () => { const nd = await pagesToNewDoc(false); openDoc(nd.id); };
+$('selMove').onclick = async () => { await pagesToNewDoc(true); };
+$('selDel').onclick = async () => {
+  const n = SEL.ids.size;
+  if (!(await ask(`¿Eliminar ${n} ${n === 1 ? 'página' : 'páginas'}? No se puede deshacer.`))) return;
+  for (const id of SEL.ids) await db.del('pages', id);
+  curDoc.pages = curDoc.pages.filter(id => !SEL.ids.has(id));
+  SEL.ids.clear();
+  if (!curDoc.pages.length) { await db.del('docs', curDoc.id); $('selOff').click(); toast('Documento vacío eliminado'); return goHome(); }
+  await db.put('docs', curDoc); selRefresh();
+};
+
+/* ---------- Unir documentos ---------- */
+function pickDoc(title, note, docs) {
+  return new Promise(async res => {
+    $('pickTitle').textContent = title; $('pickNote').textContent = note;
+    const box = $('pickList'); box.textContent = '';
+    const us = [];
+    for (const d of docs) {
+      const b = document.createElement('button');
+      const first = d.pages[0] ? await db.get('pages', d.pages[0]) : null;
+      if (first) { const im = document.createElement('img'); im.alt = ''; const u = URL.createObjectURL(first.thumb); us.push(u); im.src = u; b.append(im); }
+      const t = document.createElement('span'); t.innerHTML = '<b></b><br><small class="note"></small>';
+      t.querySelector('b').textContent = d.name; t.querySelector('small').textContent = `${d.pages.length} ${d.pages.length === 1 ? 'página' : 'páginas'} · ${fmtDate(d.created)}`;
+      b.append(t);
+      b.onclick = () => end(d);
+      box.append(b);
+    }
+    const end = v => { $('pickDlg').hidden = true; us.forEach(u => URL.revokeObjectURL(u)); res(v); };
+    $('pickNo').onclick = () => end(null);
+    $('pickDlg').hidden = false;
+  });
+}
+$('mergeBtn').onclick = async () => {
+  const others = (await db.all('docs')).filter(d => d.id !== curDoc.id && d.pages.length).sort((a, b) => b.created - a.created);
+  if (!others.length) return toast('No tienes otros documentos para unir.');
+  const o = await pickDoc('Unir con…', `Sus páginas se agregan al final de «${curDoc.name}».`, others);
+  if (!o) return;
+  const keep = await ask(`¿Qué hago con «${o.name}» después de unirlo?`, 'Borrarlo', 'Conservarlo');
+  busy('Uniendo…'); await frame();
+  for (const id of o.pages) {
+    const p = await db.get('pages', id); if (!p) continue;
+    const np = Object.assign({}, p, { id: keep ? p.id : uid(), docId: curDoc.id });
+    await db.put('pages', np); curDoc.pages.push(np.id);
+  }
+  await db.put('docs', curDoc);
+  if (keep) await db.del('docs', o.id);
+  unbusy();
+  toast(`Se agregaron ${o.pages.length} ${o.pages.length === 1 ? 'página' : 'páginas'}`);
+  renderPages();
+};
+
+/* ---------- Importar PDF (con pdf.js, en el teléfono) ---------- */
+let pdfjsP = null;
+function loadPdfJs() {
+  if (!pdfjsP) pdfjsP = import('./pdfjs/pdf.min.js').then(m => { m.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.min.js', location.href).href; return m; })
+    .catch(e => { pdfjsP = null; throw e; });
+  return pdfjsP;
+}
+function askPdfPassword(name, again) {
+  return new Promise(res => {
+    $('pwDlgNote').textContent = again ? 'Contraseña incorrecta. Prueba otra vez.' : `«${name}» tiene contraseña.`;
+    $('pwDlgIn').value = ''; $('pwDlg').hidden = false; setTimeout(() => $('pwDlgIn').focus(), 50);
+    const end = v => { $('pwDlg').hidden = true; $('pwDlgYes').onclick = $('pwDlgNo').onclick = $('pwDlgIn').onkeydown = null; res(v); };
+    $('pwDlgYes').onclick = () => end($('pwDlgIn').value); $('pwDlgNo').onclick = () => end(null);
+    $('pwDlgIn').onkeydown = e => { if (e.key === 'Enter') end($('pwDlgIn').value); };
+  });
+}
+async function importPdfs(files, intoDoc) {
+  busy('Abriendo el PDF…'); await frame();
+  let lib;
+  try { lib = await loadPdfJs(); } catch (e) { unbusy(); return toast('No se pudo cargar el lector de PDF.'); }
+  let doc = intoDoc;
+  let added = 0;
+  for (const f of files) {
+    let pdf;
+    try {
+      const data = new Uint8Array(await f.arrayBuffer());
+      const task = lib.getDocument({ data, standardFontDataUrl: new URL('pdfjs/standard_fonts/', location.href).href, isEvalSupported: false });
+      task.onPassword = async (give, reason) => {
+        unbusy();
+        const pw = await askPdfPassword(f.name, reason === lib.PasswordResponses.INCORRECT_PASSWORD);
+        if (pw === null) { task.destroy(); return; }
+        busy('Abriendo el PDF…'); give(pw);
+      };
+      pdf = await task.promise;
+    } catch (e) { unbusy(); toast(`No se pudo abrir «${f.name}»` + (e && e.name === 'PasswordException' ? '' : ': ' + (e.message || e))); continue; }
+    if (!doc) doc = { id: uid(), name: f.name.replace(/\.pdf$/i, '').trim() || defaultName(), named: true, created: Date.now(), pages: [] };
+    for (let n = 1; n <= pdf.numPages; n++) {
+      $('busyTxt').textContent = `Importando página ${n} de ${pdf.numPages}…`; busy($('busyTxt').textContent); await frame();
+      const pg = await pdf.getPage(n);
+      const v1 = pg.getViewport({ scale: 1 });
+      const scale = Math.min(300 / 72, 3300 / Math.max(v1.width, v1.height));
+      const vp = pg.getViewport({ scale });
+      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      await pg.render({ canvasContext: g, viewport: vp, background: 'white' }).promise;
+      const blob = await toBlob(c, 'image/jpeg', 0.92);
+      const thumb = await toBlob(scaledCanvas(c, c.width, c.height, 360), 'image/jpeg', 0.8);
+      const id = uid();
+      await db.put('pages', { id, docId: doc.id, blob, thumb, w: c.width, h: c.height, kind: 'jpg', src: blob, pts: FULL(), auto: null, filter: 'original', rot: 0, mirror: false, noInk: false, adj: { b: 0, c: 0, s: 0 }, ann: [] });
+      c.width = c.height = 0; pg.cleanup();
+      doc.pages.push(id); added++;
+      await db.put('docs', doc);
+    }
+    pdf.destroy();
   }
   unbusy();
-  const safe = curDoc.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'documento';
-  const mb = (blob.size / 1048576).toFixed(1);
-  try {
-    await d.save({ filename: `${safe}${light ? ' liviano' : ''}.pdf`, data: blob });
-    toast(window.AndroidBridge ? `PDF listo (${mb} MB)` : `PDF guardado (${mb} MB)`);
-  } catch (e) {
-    const msg = {
-      declined: 'Descarga cancelada.',
-      rate_limited: 'Ya hay una descarga pendiente. Espera un momento y vuelve a intentar.',
-      too_large: 'El PDF es muy grande. Prueba la versión liviana.',
-      host_unavailable: 'Esta app no puede guardar archivos. Abre el escáner en claude.ai desde el navegador para descargar.'
-    }[e && e.code];
-    toast(msg || 'No se pudo guardar el PDF.');
-  }
+  if (!doc) return;
+  toast(`${added} ${added === 1 ? 'página importada' : 'páginas importadas'}`);
+  if (intoDoc) { curDoc = doc; renderPages(); } else openDoc(doc.id);
 }
+$('pdfIn').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importPdfs(f, null); });
+$('pdfIn2').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) importPdfs(f, curDoc); });
+
 /* Distribución del PDF */
 const PERS = [[1, '1'], [2, '2'], [4, '4'], [0, 'Todas']];
 const PAPERS = [['ajustada', 'Ajustada'], ['carta', 'Carta'], ['a4', 'A4']];
