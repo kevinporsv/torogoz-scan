@@ -1,6 +1,6 @@
 {
-  "versionCode": 1,
-  "versionName": "1.0.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.0.0/torogoz.apk",
-  "notas": "Primera versión de Torogoz Scan"
+  "versionCode": 2,
+  "versionName": "1.1.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.1.0/torogoz.apk",
+  "notas": "Texto (OCR) sin internet, PDF buscable, búsqueda en tus documentos y lector de QR"
 }
