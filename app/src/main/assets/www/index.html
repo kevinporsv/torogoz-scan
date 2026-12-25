@@ -223,6 +223,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #adjPanel .tg .chk .ic{color:#b8c7bf}
 #adjPanel .tg input[type=checkbox]{background:#ffffff33}
 #adjPanel .tg input[type=checkbox]:checked{background:var(--g)}
+#adjPanel .adjwide{width:100%;min-height:44px;margin:4px 0;background:#ffffff12;color:#fff;border:1px solid #ffffff26;gap:8px;font-size:var(--fs-s)}
 #adjPanel nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:8px 0 4px}
 #adjPanel nav button{background:#ffffff12;color:#fff;border:0;font-size:13px;padding:6px 4px;gap:4px;min-height:42px}
 #adjPanel nav button.pri{background:var(--g)}
@@ -247,6 +248,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-mirror"/></svg><span>Voltear (espejo)</span><input type="checkbox" id="adjMirror" role="switch"></label>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-eraser"/></svg><span>Quitar tinta azul o roja</span><input type="checkbox" id="adjInk" role="switch"></label>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-book"/></svg><span>Alisar página de libro (renglones curvos)</span><input type="checkbox" id="adjBook" role="switch"></label>
+    <button type="button" id="adjSplitBook" class="adjwide"><svg class="ic s" aria-hidden="true"><use href="#i-split"/></svg><span>Libro abierto: separar las 2 páginas</span></button>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-eraser"/></svg><span>Quitar dedos de los bordes</span><input type="checkbox" id="adjFing" role="switch"></label>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-sun"/></svg><span>Quitar brillos del flash</span><input type="checkbox" id="adjGlare" role="switch"></label>
   </div>
@@ -1134,6 +1136,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
     <canvas id="sigPad" aria-label="Dibuja tu firma aquí"></canvas>
     <div class="sigopts"><button class="sw" data-c="#111111" style="background:#111111" aria-label="Negro"></button><button class="sw" data-c="#1a3fb0" style="background:#1a3fb0" aria-label="Azul"></button><span class="note">Firma con el dedo sobre la línea</span></div>
   </div>
+  <label class="chk" id="sigDateRow"><svg class="ic s" aria-hidden="true"><use href="#i-calendar"/></svg><span>Poner la fecha debajo de la firma</span><input type="checkbox" id="sigDateOn" role="switch"></label>
   <nav id="sigNav"></nav>
 </div></div>
 <div class="dlg" id="stDlg" hidden><div>
@@ -1141,6 +1144,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
   <div class="stgrid" id="stGrid"></div>
   <input id="stCustom" placeholder="O escribe tu sello…" maxlength="40" autocomplete="off">
   <div class="sigopts" id="stColors"></div>
+  <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-calendar"/></svg><span>Agregar la fecha de hoy</span><input type="checkbox" id="stDateOn" role="switch"></label>
   <nav><button id="stNo">Cancelar</button><button id="stYes" class="pri">Poner sello</button></nav>
 </div></div>
 <style>
@@ -2158,6 +2162,29 @@ $('adjF').addEventListener('input', e => {
   const it = batch.items[cur]; it.fint = +e.target.value; $('adjFo').textContent = e.target.value + '%';
   clearTimeout(adjT); adjT = setTimeout(() => { touch(it, false); updateHeader(); renderAround(); }, 120);
 });
+$('adjSplitBook').onclick = () => splitBook(cur);
+/** Separa un libro abierto en dos páginas (cada una con su recorte y alisada) */
+async function splitBook(i, auto) {
+  const it = batch.items[i]; if (!it || !(await needCV())) return false;
+  if (!auto) { busy('Buscando el lomo del libro…'); await frame(); }
+  let gx = null;
+  try { const m = await srcMat(it, 1000); const w = S.warp(cv, m, it.pts); m.delete(); gx = S.findGutter(cv, w); w.delete(); } catch (e) {}
+  if (!auto) unbusy();
+  if (gx == null) { if (!auto) { gx = 0.5; toast('No se vio el lomo: se separó por la mitad.'); } else return false; }
+  const P = k => [it.pts[2 * k], it.pts[2 * k + 1]], L = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const p0 = P(0), p1 = P(1), p2 = P(2), p3 = P(3), T = L(p0, p1, gx), B = L(p3, p2, gx);
+  const q = (a, b, c, d) => { const c8 = [...a, ...b, ...c, ...d]; return c8.concat(S.midsFor(c8)); };
+  const left = newItem(Object.assign({}, it, { pts: q(p0, T, B, p3), pageId: null, prev: null, ver: 1, shown: 0, dirty: true, more: [], ann: [] }));
+  const right = newItem(Object.assign({}, it, { pts: q(T, p1, p2, B), pageId: null, prev: null, ver: 1, shown: 0, dirty: true, more: [], ann: [] }));
+  histInit(left); histInit(right);
+  batch.items.splice(i, 1, left, right);
+  const box = $('slides'), mk = () => { const s = document.createElement('div'); s.className = 'slide'; const c = document.createElement('canvas'); const sp = document.createElement('div'); sp.className = 'spin'; sp.textContent = 'Preparando…'; s.append(sp, c); return s; };
+  box.replaceChild(mk(), box.children[i]); box.insertBefore(mk(), box.children[i + 1] || null);
+  $('adjPanel').hidden = true;
+  toast('Libro separado en 2 páginas. Si los renglones salen curvos, activa «Alisar página de libro».');
+  updateHeader(); renderAround();
+  return true;
+}
 $('adjCorner').onchange = e => { const it = batch.items[cur]; it.corners = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
 $('adjMirror').onchange = e => { const it = batch.items[cur]; it.mirror = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
 $('adjInk').onchange = e => { const it = batch.items[cur]; it.noInk = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
@@ -2492,7 +2519,8 @@ async function insertSig(s) {
   const sw = 0.35, sh = sw * w * (b.height / b.width) / h;
   pushUndo();
   MK.ann.push({ t: 'sig', sig: s.id, x: 0.55, y: Math.min(0.85, 0.78), w: sw, h: sh });
-  MK.sel = MK.ann.length - 1;
+  if ($('sigDateOn').checked) MK.ann.push({ t: 'text', x: 0.55, y: Math.min(0.97, 0.78 + sh + 0.006), s: 0.022, color: '#111111', text: new Date().toLocaleDateString('es-SV', { day: '2-digit', month: '2-digit', year: 'numeric' }) });
+  MK.sel = MK.ann.length - ($('sigDateOn').checked ? 2 : 1);
   setToolKeepSel('move');
   toast('Arrastra la firma a su lugar; el círculo verde la agranda');
 }
@@ -2509,9 +2537,13 @@ function openStamps() {
   $('stDlg').hidden = false;
 }
 function openStampsRefresh() { for (const b of $('stGrid').children) b.setAttribute('aria-pressed', String(b.textContent === stText)); }
+$('sigDateOn').checked = store.get('sigDate', false); $('sigDateOn').onchange = e => store.set('sigDate', e.target.checked);
+$('stDateOn').checked = store.get('stDate', false); $('stDateOn').onchange = e => store.set('stDate', e.target.checked);
 $('stNo').onclick = () => { $('stDlg').hidden = true; setTool('move'); };
 $('stYes').onclick = () => {
-  const t = ($('stCustom').value.trim() || stText).toUpperCase().slice(0, 40);
+  let t = ($('stCustom').value.trim() || stText).toUpperCase().slice(0, 40);
+  const today = new Date().toLocaleDateString('es-SV', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  if ($('stDateOn').checked && !t.includes(today)) t = `${t} · ${today}`;
   $('stDlg').hidden = true;
   pushUndo();
   MK.ann.push({ t: 'stamp', text: t, color: stColor, s: 0.05, x: 0.5, y: 0.08 });
@@ -6325,7 +6357,7 @@ async function itCanvas(f, maxSide) {
 const itExt = (f, def) => /\.png$/i.test(f.name) ? 'png' : def || 'jpg';
 async function itBlob(c, type, q) { return toBlob(c, type === 'png' ? 'image/png' : type === 'webp' ? 'image/webp' : 'image/jpeg', type === 'png' ? undefined : (q ?? 0.92)); }
 /* --- aplicar cada herramienta a un canvas (para la vista previa y para el archivo final) --- */
-const FILTERS = [['none', 'Ninguno'], ['auto', 'Mejorar'], ['bw', 'B/N'], ['sepia', 'Sepia'], ['vivid', 'Vívido'], ['cool', 'Frío'], ['warm', 'Cálido']];
+const FILTERS = [['none', 'Ninguno'], ['auto', 'Mejorar'], ['restore', 'Foto vieja o borrosa'], ['bw', 'B/N'], ['sepia', 'Sepia'], ['vivid', 'Vívido'], ['cool', 'Frío'], ['warm', 'Cálido']];
 function itFilter(src, o) {
   const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const g = c.getContext('2d');
   const f = [];
@@ -6337,6 +6369,12 @@ function itFilter(src, o) {
   if (fl === 'cool') f.push('hue-rotate(-8deg) saturate(1.05) brightness(1.02)');
   if (fl === 'warm') f.push('sepia(.22) saturate(1.2) hue-rotate(-6deg)');
   f.push(`brightness(${1 + (o.b || 0) / 100}) contrast(${1 + (o.c || 0) / 100}) saturate(${1 + (o.s || 0) / 100})`);
+  if (fl === 'restore' && cv) {
+    // restaurar: polvo, color desteñido, contraste y nitidez
+    const m = cv.imread(src), r = S.restorePhoto(cv, m, 1), o4 = new cv.Mat(); cv.cvtColor(r, o4, cv.COLOR_RGB2RGBA);
+    const t = document.createElement('canvas'); t.width = o4.cols; t.height = o4.rows; t.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(o4.data), o4.cols, o4.rows), 0, 0);
+    m.delete(); r.delete(); o4.delete(); src = t;
+  }
   g.filter = f.join(' '); g.drawImage(src, 0, 0);
   if (o.sharp) { // nitidez: máscara de enfoque
     const bl = document.createElement('canvas'); bl.width = c.width; bl.height = c.height; const bg = bl.getContext('2d');

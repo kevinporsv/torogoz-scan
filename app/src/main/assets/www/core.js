@@ -1104,6 +1104,52 @@
     return out;
   };
 
+  /** Fotos viejas o borrosas: quita polvo y grano, recupera el color desteñido, da contraste local y nitidez. k: 0..1 */
+  S.restorePhoto = function (cv, src, k = 1) {
+    const rgb = toRGB(cv, src);
+    // 1) polvo y grano (sin borrar los bordes)
+    const den = new cv.Mat(); cv.medianBlur(rgb, den, 3);
+    const bil = new cv.Mat(); cv.bilateralFilter(den, bil, 7, 35 * k + 10, 7, cv.BORDER_DEFAULT); den.delete();
+    // 2) color desteñido: cada canal se estira entre sus percentiles (también corrige el tinte amarillo o rojo)
+    const N = bil.rows * bil.cols, d = bil.data;
+    for (let ch = 0; ch < 3; ch++) {
+      const h = new Float64Array(256); for (let i = ch; i < d.length; i += 3) h[d[i]]++;
+      const lo = percentile(h, N, 0.6), hi = Math.max(lo + 30, percentile(h, N, 99.4));
+      const lut = new Uint8Array(256); for (let v = 0; v < 256; v++) { const t = (v - lo) / (hi - lo) * 255; lut[v] = Math.max(0, Math.min(255, Math.round(v + (t - v) * k))); }
+      for (let i = ch; i < d.length; i += 3) d[i] = lut[d[i]];
+    }
+    // 3) contraste local suave en la luz y un poco más de color
+    const lab = new cv.Mat(); cv.cvtColor(bil, lab, cv.COLOR_RGB2Lab); bil.delete();
+    const parts = new cv.MatVector(); cv.split(lab, parts);
+    const L = parts.get(0), A = parts.get(1), B = parts.get(2);
+    const cl = new cv.CLAHE(1.6 * k + 0.4, new cv.Size(8, 8)); cl.apply(L, L); cl.delete();
+    const sat = 1 + 0.18 * k; A.convertTo(A, -1, sat, -128 * (sat - 1)); B.convertTo(B, -1, sat, -128 * (sat - 1));
+    const mv = new cv.MatVector(); mv.push_back(L); mv.push_back(A); mv.push_back(B); cv.merge(mv, lab);
+    const out = new cv.Mat(); cv.cvtColor(lab, out, cv.COLOR_Lab2RGB);
+    del(lab, parts, L, A, B, mv);
+    // 4) nitidez para lo borroso
+    sharpen(cv, out, 0.9 * k);
+    return out;
+  };
+
+  /** Libro abierto: posición del lomo (0..1 a lo ancho) si la foto tiene dos páginas, o null. */
+  S.findGutter = function (cv, src) {
+    const g0 = toGray(cv, src), s = Math.min(1, 700 / g0.cols), g = new cv.Mat();
+    cv.resize(g0, g, new cv.Size(0, 0), s, s, cv.INTER_AREA); g0.delete();
+    const W = g.cols, H = g.rows, d = g.data;
+    if (W < H * 1.15) { g.delete(); return null; }          // una página sola es más alta que ancha
+    const col = new Float64Array(W);
+    for (let x = 0; x < W; x++) { let t = 0; for (let y = Math.round(H * 0.1); y < H * 0.9; y++) t += d[y * W + x]; col[x] = t / (H * 0.8); }
+    g.delete();
+    const sm = new Float64Array(W), r = Math.max(2, Math.round(W / 120));
+    for (let x = 0; x < W; x++) { let t = 0, n = 0; for (let k = -r; k <= r; k++) { const q = x + k; if (q >= 0 && q < W) { t += col[q]; n++; } } sm[x] = t / n; }
+    let best = -1, bv = 1e9;
+    for (let x = Math.round(W * 0.35); x < W * 0.65; x++) if (sm[x] < bv) { bv = sm[x]; best = x; }
+    const sorted = Array.from(sm).sort((a, b) => a - b), med = sorted[sorted.length >> 1];
+    if (best < 0 || (med - bv) / med < 0.05) return null;     // sin sombra del lomo
+    return best / W;
+  };
+
   /** Voltea en espejo (horizontal). */
   S.mirror = function (cv, m) { cv.flip(m, m, 1); };
 
