@@ -11,8 +11,10 @@ android {
         applicationId = "com.torogozstudio.scan"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+        // Solo procesadores de celulares: ML Kit trae librerías nativas y así el APK pesa menos
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Llave de firma: firma/torogoz.p12 (protegida con contraseña). La contraseña viene de la variable KS_PASS
@@ -62,4 +64,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
+
+    // ML Kit incluido en el APK: OCR y códigos funcionan sin internet desde la primera vez
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
 }

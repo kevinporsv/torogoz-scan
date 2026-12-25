@@ -33,7 +33,19 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executors
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -53,6 +65,11 @@ class MainActivity : ComponentActivity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var cameraUri: Uri? = null
     private var apkPendiente: File? = null
+
+    // OCR y códigos: una sola cola, para no saturar el teléfono
+    private val hilo = Executors.newSingleThreadExecutor()
+    private val lectorTexto by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val lectorCodigos by lazy { BarcodeScanning.getClient() }
 
     private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = cameraUri
@@ -222,7 +239,54 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         web.destroy()
+        hilo.shutdown()
         super.onDestroy()
+    }
+
+    /* ---------------- OCR y códigos (ML Kit, en el teléfono) ---------------- */
+
+    private fun tipoCodigo(f: Int): String = when (f) {
+        Barcode.FORMAT_QR_CODE -> "QR"
+        Barcode.FORMAT_DATA_MATRIX -> "Data Matrix"
+        Barcode.FORMAT_PDF417 -> "PDF417"
+        Barcode.FORMAT_AZTEC -> "Aztec"
+        Barcode.FORMAT_EAN_13 -> "EAN-13"
+        Barcode.FORMAT_EAN_8 -> "EAN-8"
+        Barcode.FORMAT_UPC_A -> "UPC-A"
+        Barcode.FORMAT_UPC_E -> "UPC-E"
+        Barcode.FORMAT_CODE_128 -> "Code 128"
+        Barcode.FORMAT_CODE_39 -> "Code 39"
+        Barcode.FORMAT_CODE_93 -> "Code 93"
+        Barcode.FORMAT_ITF -> "ITF"
+        Barcode.FORMAT_CODABAR -> "Codabar"
+        else -> "Código"
+    }
+
+    /** Lee texto (con posiciones, para el PDF buscable) y códigos de una imagen. */
+    private fun analizarImagen(bytes: ByteArray, conTexto: Boolean): JSONObject {
+        val bmp: Bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw IllegalArgumentException("imagen no válida")
+        val w = bmp.width.toDouble(); val h = bmp.height.toDouble()
+        val img = InputImage.fromBitmap(bmp, 0)
+        val res = JSONObject()
+        if (conTexto) {
+            val t = Tasks.await(lectorTexto.process(img))
+            val lineas = JSONArray()
+            for (b in t.textBlocks) for (l in b.lines) {
+                val r = l.boundingBox ?: continue
+                lineas.put(JSONArray().put(l.text).put(r.left / w).put(r.top / h).put(r.width() / w).put(r.height() / h))
+            }
+            res.put("text", t.text)
+            res.put("lines", lineas)
+        }
+        val codigos = JSONArray()
+        for (c in Tasks.await(lectorCodigos.process(img))) {
+            val v = c.rawValue ?: continue
+            codigos.put(JSONObject().put("type", tipoCodigo(c.format)).put("value", v).put("url", c.url?.url ?: ""))
+        }
+        res.put("codes", codigos)
+        bmp.recycle()
+        return res
     }
 
     /** Recibe el PDF desde la página en trozos base64 y ofrece guardarlo o compartirlo. */
@@ -243,6 +307,39 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun append(b64: String) {
             out?.write(Base64.decode(b64, Base64.DEFAULT))
+        }
+
+        /** OCR + códigos de una página. Responde con window.nativeOcr(id, json) o window.nativeOcrError(id, msg). */
+        @JavascriptInterface fun ocr(id: String, b64: String) = scan(id, b64, true)
+
+        /** Solo códigos (QR, barras). Responde igual que ocr. */
+        @JavascriptInterface fun codes(id: String, b64: String) = scan(id, b64, false)
+
+        private fun scan(id: String, b64: String, conTexto: Boolean) {
+            hilo.execute {
+                try {
+                    val json = analizarImagen(Base64.decode(b64, Base64.DEFAULT), conTexto)
+                    js("window.nativeOcr && window.nativeOcr(${JSONObject.quote(id)}, ${json})")
+                } catch (e: Exception) {
+                    js("window.nativeOcrError && window.nativeOcrError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+
+        @JavascriptInterface fun copyText(texto: String) = runOnUiThread {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("Torogoz Scan", texto))
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(this@MainActivity, "Texto copiado", Toast.LENGTH_SHORT).show()
+        }
+
+        @JavascriptInterface fun shareText(texto: String) = runOnUiThread {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto)
+            startActivity(Intent.createChooser(send, "Compartir texto"))
+        }
+
+        @JavascriptInterface fun openUrl(url: String) = runOnUiThread {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                .onFailure { Toast.makeText(this@MainActivity, "No se pudo abrir el enlace", Toast.LENGTH_SHORT).show() }
         }
 
         @JavascriptInterface fun version(): String = BuildConfig.VERSION_NAME
