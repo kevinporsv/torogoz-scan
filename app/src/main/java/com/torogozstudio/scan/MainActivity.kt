@@ -74,6 +74,9 @@ class MainActivity : FragmentActivity() {
 
     // OCR y códigos: una sola cola, para no saturar el teléfono
     private val hilo = Executors.newSingleThreadExecutor()
+    private val hiloTr = Executors.newSingleThreadExecutor()
+    private var voz: android.speech.tts.TextToSpeech? = null
+    private var vozLista = false
     private val lectorTexto by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val lectorCodigos by lazy { BarcodeScanning.getClient() }
 
@@ -284,7 +287,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onDestroy() {
         web.destroy()
-        hilo.shutdown()
+        hilo.shutdown(); hiloTr.shutdown(); voz?.shutdown()
         super.onDestroy()
     }
 
@@ -404,6 +407,120 @@ class MainActivity : FragmentActivity() {
             if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
 
+        /** Recorta a la persona u objeto principal: responde window.nativeSeg(id, pngBase64 de la máscara). */
+        @JavascriptInterface fun segment(id: String, b64: String) {
+            hilo.execute {
+                try {
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalArgumentException("imagen no válida")
+                    val seg = com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(
+                        com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().build())
+                    val r = Tasks.await(seg.process(InputImage.fromBitmap(bmp, 0)))
+                    val buf = r.foregroundConfidenceMask ?: throw IllegalStateException("no se encontró a nadie en la foto")
+                    buf.rewind()
+                    val px = IntArray(bmp.width * bmp.height)
+                    for (i in px.indices) { val a = (buf.get() * 255f).toInt().coerceIn(0, 255); px[i] = (a shl 24) or 0xFFFFFF }
+                    val mask = Bitmap.createBitmap(px, bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
+                    val out = java.io.ByteArrayOutputStream(); mask.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    mask.recycle(); bmp.recycle(); seg.close()
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))})")
+                } catch (e: Exception) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+
+        /** Traduce sin internet (el idioma se descarga una vez). Responde window.nativeTr(id, {text, from}). */
+        @JavascriptInterface fun translate(id: String, texto: String, desde: String, hacia: String) {
+            hiloTr.execute {
+                try {
+                    var origen = desde
+                    if (origen == "auto") {
+                        val idf = com.google.mlkit.nl.languageid.LanguageIdentification.getClient()
+                        origen = Tasks.await(idf.identifyLanguage(texto.take(2000)))
+                        idf.close()
+                        if (origen == "und") throw IllegalStateException("no se pudo saber el idioma del texto")
+                    }
+                    val src = com.google.mlkit.nl.translate.TranslateLanguage.fromLanguageTag(origen) ?: throw IllegalStateException("idioma no disponible: $origen")
+                    val dst = com.google.mlkit.nl.translate.TranslateLanguage.fromLanguageTag(hacia) ?: throw IllegalStateException("idioma no disponible: $hacia")
+                    val out = StringBuilder()
+                    if (src == dst) out.append(texto) else {
+                        val tr = com.google.mlkit.nl.translate.Translation.getClient(
+                            com.google.mlkit.nl.translate.TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(dst).build())
+                        js("window.nativeTrState && window.nativeTrState(${JSONObject.quote(id)}, 'download')")
+                        Tasks.await(tr.downloadModelIfNeeded(com.google.mlkit.common.model.DownloadConditions.Builder().build()))
+                        js("window.nativeTrState && window.nativeTrState(${JSONObject.quote(id)}, 'translate')")
+                        for ((i, linea) in texto.split("\n").withIndex()) {
+                            if (i > 0) out.append('\n')
+                            if (linea.isNotBlank()) out.append(Tasks.await(tr.translate(linea)))
+                        }
+                        tr.close()
+                    }
+                    val res = JSONObject().put("text", out.toString()).put("from", origen)
+                    js("window.nativeTr && window.nativeTr(${JSONObject.quote(id)}, $res)")
+                } catch (e: Exception) {
+                    js("window.nativeTrError && window.nativeTrError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+
+        /** Lee en voz alta. Responde window.nativeSpeak('start'|'done'|'error'). */
+        @JavascriptInterface fun speak(texto: String, idioma: String) = runOnUiThread {
+            val hablar = {
+                val v = voz!!
+                v.language = java.util.Locale.forLanguageTag(idioma.ifBlank { "es-US" })
+                v.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                    override fun onStart(u: String?) { js("window.nativeSpeak && window.nativeSpeak('start')") }
+                    override fun onDone(u: String?) { if (u == "fin") js("window.nativeSpeak && window.nativeSpeak('done')") }
+                    @Deprecated("") override fun onError(u: String?) { js("window.nativeSpeak && window.nativeSpeak('error')") }
+                })
+                val partes = texto.split(Regex("(?<=[.!?\\n])")).map { it.trim() }.filter { it.isNotEmpty() }
+                v.stop()
+                partes.forEachIndexed { i, s ->
+                    v.speak(s.take(3900), android.speech.tts.TextToSpeech.QUEUE_ADD, null, if (i == partes.size - 1) "fin" else "p$i")
+                }
+                if (partes.isEmpty()) js("window.nativeSpeak && window.nativeSpeak('done')")
+            }
+            if (voz != null && vozLista) hablar()
+            else {
+                voz?.shutdown()
+                voz = android.speech.tts.TextToSpeech(this@MainActivity) { st ->
+                    vozLista = st == android.speech.tts.TextToSpeech.SUCCESS
+                    if (vozLista) runOnUiThread { hablar() } else js("window.nativeSpeak && window.nativeSpeak('error')")
+                }
+            }
+        }
+        @JavascriptInterface fun stopSpeak() = runOnUiThread { voz?.stop(); js("window.nativeSpeak && window.nativeSpeak('done')") }
+
+        /** Abre la app de Contactos con los datos ya llenos (el usuario confirma y guarda). */
+        @JavascriptInterface fun addContact(json: String) = runOnUiThread {
+            try {
+                val o = JSONObject(json)
+                val i = Intent(android.provider.ContactsContract.Intents.Insert.ACTION).setType(android.provider.ContactsContract.RawContacts.CONTENT_TYPE)
+                                if (o.optString("name").isNotBlank()) i.putExtra(android.provider.ContactsContract.Intents.Insert.NAME, o.optString("name"))
+                if (o.optString("company").isNotBlank()) i.putExtra(android.provider.ContactsContract.Intents.Insert.COMPANY, o.optString("company"))
+                if (o.optString("title").isNotBlank()) i.putExtra(android.provider.ContactsContract.Intents.Insert.JOB_TITLE, o.optString("title"))
+                val tel = o.optJSONArray("phones") ?: JSONArray()
+                if (tel.length() > 0) i.putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, tel.getString(0))
+                if (tel.length() > 1) i.putExtra(android.provider.ContactsContract.Intents.Insert.SECONDARY_PHONE, tel.getString(1))
+                if (tel.length() > 2) i.putExtra(android.provider.ContactsContract.Intents.Insert.TERTIARY_PHONE, tel.getString(2))
+                val mails = o.optJSONArray("emails") ?: JSONArray()
+                if (mails.length() > 0) i.putExtra(android.provider.ContactsContract.Intents.Insert.EMAIL, mails.getString(0))
+                if (mails.length() > 1) i.putExtra(android.provider.ContactsContract.Intents.Insert.SECONDARY_EMAIL, mails.getString(1))
+                val datos = ArrayList<ContentValues>()
+                if (o.optString("web").isNotBlank()) datos.add(ContentValues().apply {
+                    put(android.provider.ContactsContract.Data.MIMETYPE, android.provider.ContactsContract.CommonDataKinds.Website.CONTENT_ITEM_TYPE)
+                    put(android.provider.ContactsContract.CommonDataKinds.Website.URL, o.optString("web"))
+                })
+                if (o.optString("address").isNotBlank()) i.putExtra(android.provider.ContactsContract.Intents.Insert.POSTAL, o.optString("address"))
+                if (o.optString("notes").isNotBlank()) i.putExtra(android.provider.ContactsContract.Intents.Insert.NOTES, o.optString("notes"))
+                if (datos.isNotEmpty()) i.putParcelableArrayListExtra(android.provider.ContactsContract.Intents.Insert.DATA, datos)
+                startActivity(i)
+            } catch (e: Exception) {
+                Toast.makeText(this@MainActivity, "No se pudo abrir Contactos: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+
         @JavascriptInterface fun copyText(texto: String) = runOnUiThread {
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Documenta", texto))
@@ -482,6 +599,10 @@ class MainActivity : FragmentActivity() {
         "jpg", "jpeg" -> "image/jpeg"
         "png" -> "image/png"
         "zip" -> "application/zip"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "txt" -> "text/plain"
         else -> "application/pdf"
     }
 
