@@ -1,6 +1,6 @@
-# Torogoz Scan
+# Documenta
 
-Escáner de documentos para Android, de alta calidad, sin anuncios ni marcas de agua. Todo se procesa en el teléfono.
+Documenta: escáner de documentos para Android, de alta calidad, sin anuncios ni marcas de agua. Todo se procesa en el teléfono.
 
 **Descargar la última versión:** [torogoz.apk](https://github.com/kevinporsv/torogoz-scan/releases/latest/download/torogoz.apk)
 
@@ -10,7 +10,7 @@ Escáner de documentos para Android, de alta calidad, sin anuncios ni marcas de 
 - Filtros que respetan el color: Original, Mejorado, Sin sombras, Grises, Blanco y negro.
 - Editar después con el lápiz: cada página guarda su foto original.
 - PDF de alta calidad (sin recomprimir): 1, 2, 4 o todas por hoja; Ajustada, Carta o A4; toda la hoja, centrado a un tamaño o tarjetas a tamaño real.
-- Guardar en Descargas/Torogoz Scan o compartir.
+- Guardar en Descargas/Documenta o compartir.
 - Se actualiza sola desde este repositorio.
 
 ## Cómo se publica una versión

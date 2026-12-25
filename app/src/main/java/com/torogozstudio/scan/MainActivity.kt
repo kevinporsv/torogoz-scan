@@ -52,7 +52,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Torogoz Scan: la interfaz y el procesamiento (OpenCV.js) viven en assets/www y corren
+ * Documenta: la interfaz y el procesamiento (OpenCV.js) viven en assets/www y corren
  * dentro de un WebView, sin internet. Esta actividad pone lo nativo:
  *  - la cámara del teléfono a resolución completa y la galería (selección múltiple)
  *  - guardar el PDF en Descargas o compartirlo
@@ -328,7 +328,7 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface fun copyText(texto: String) = runOnUiThread {
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Torogoz Scan", texto))
+            cm.setPrimaryClip(ClipData.newPlainText("Documenta", texto))
             if (Build.VERSION.SDK_INT < 33) Toast.makeText(this@MainActivity, "Texto copiado", Toast.LENGTH_SHORT).show()
         }
 
@@ -415,12 +415,12 @@ class MainActivity : ComponentActivity() {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, f.name)
                     put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Torogoz Scan")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Documenta")
                 }
                 val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     ?: throw IllegalStateException("sin acceso a Descargas")
                 contentResolver.openOutputStream(uri)!!.use { o -> f.inputStream().use { it.copyTo(o) } }
-                Toast.makeText(this, "Guardado en Descargas/Torogoz Scan", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Guardado en Descargas/Documenta", Toast.LENGTH_LONG).show()
             } else {
                 // Android 8 y 9: carpeta de la app (no pide permisos)
                 val dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: filesDir

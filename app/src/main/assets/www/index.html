@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Torogoz Scan</title>
+<title>Documenta</title>
 <meta name="claude:search" content="Escáner de documentos en el navegador, al estilo CamScanner. Tomas o eliges una o varias fotos; la app recorta cada hoja sola, deja revisarlas deslizando entre páginas, endereza la perspectiva, aplica filtros como mejorado, sin sombras, grises o blanco y negro, y arma un PDF en calidad máxima o liviano, con un escaneo por página o varios por hoja (por ejemplo, frente y reverso de una credencial). Interfaz verde y blanca pensada para el teléfono.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
@@ -56,7 +56,7 @@ button:disabled{opacity:.45;cursor:default}
 </style>
 <header id="hero">
   <div class="wrap">
-    <h1>Torogoz Scan</h1>
+    <h1>Documenta</h1>
     <p>Escanea hojas en alta calidad: bordes automáticos, filtros limpios y PDF sin marcas de agua.</p>
     <div class="acts">
       <label class="btn" for="cam">
@@ -1363,7 +1363,7 @@ if (B && typeof B.versionCode === 'function') {
   const mine = () => { try { return +B.versionCode(); } catch (e) { return 0; } };
   let info = null, downloading = false;
   $('verLine').hidden = false;
-  $('verTxt').textContent = `Torogoz Scan ${B.version()}`;
+  $('verTxt').textContent = `Documenta ${B.version()}`;
   const bar = (txt, showNow) => { $('updTxt').textContent = txt; $('updNow').hidden = !showNow; $('updBar').hidden = false; };
   const say = t => { const el = document.getElementById('toast'); el.textContent = t; el.hidden = false; setTimeout(() => el.hidden = true, 3500); };
   function check(silent) {
