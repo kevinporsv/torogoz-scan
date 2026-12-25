@@ -1802,14 +1802,41 @@
     for (let i = 0; i + 2 < L.length; i++) if (L[i].length >= 28 && L[i + 1].length >= 28 && L[i + 2].length >= 20) {
       const a = L[i].padEnd(30, '<').slice(0, 30), b = L[i + 1].padEnd(30, '<').slice(0, 30), c = L[i + 2];
       if (!/^[A-Z][A-Z<]/.test(a) || !/\d{6}/.test(fix(b.slice(0, 6)))) continue;
-      const num = a.slice(5, 14).replace(/</g, ''), extra = a.slice(15, 30).replace(/</g, '');
+      const slv = a.slice(2, 5) === 'SLV';
+      // número (ICAO 9303): si la posición 15 es '<', el número sigue en los datos opcionales y su último carácter es el control
+      let numF = a.slice(5, 14), chk = a[14], numData = a.slice(5, 15);
+      if (a[14] === '<') { const ext = a.slice(15, 30).split('<')[0]; if (ext.length >= 2) { numData = a.slice(5, 15) + ext.slice(0, -1); numF = a.slice(5, 14) + ext.slice(0, -1); chk = ext.slice(-1); } }
+      // en el DUI todo el número son dígitos: una O leída es un 0 (antes se descartaba y corría los dígitos)
+      if (slv) { numF = fix(numF); numData = fix(numData); chk = fix(chk); }
+      const num = numF.replace(/</g, '');
       let dui = '';
-      // en el DUI salvadoreño el número de 9 dígitos va como 8+verificador: 01234567-8
-      const d9 = (num + extra).replace(/\D/g, '');
-      if (a.slice(2, 5) === 'SLV') { const m = (a.slice(5, 30)).replace(/\D/g, '').slice(0, 9); if (m.length === 9) dui = m.slice(0, 8) + '-' + m[8]; }
-      return Object.assign({ tipo: a.slice(2, 5) === 'SLV' && /^I/.test(a) ? 'DUI' : 'Documento de identidad', pais: a.slice(2, 5).replace(/</g, ''), numero: dui || num, nacimiento: date(b.slice(0, 6), true), sexo: { M: 'Masculino', F: 'Femenino' }[b[7]] || '', vence: date(b.slice(8, 14)), nacionalidad: b.slice(15, 18).replace(/</g, ''), valido: ok(fix(b.slice(0, 6)), fix(b[6])) && ok(fix(b.slice(8, 14)), fix(b[14])) }, names(c));
+      // DUI salvadoreño: 9 dígitos = 8 + verificador, se escribe 01234567-8
+      if (slv && /^\d{9}$/.test(num)) dui = num.slice(0, 8) + '-' + num[8];
+      const numOk = ok(numData, chk);
+      const compOk = /\d/.test(fix(b[29])) ? ok(a.slice(5, 30).replace(/O/g, slv ? '0' : 'O') + fix(b.slice(0, 7)) + fix(b.slice(8, 15)) + b.slice(18, 29), fix(b[29])) : true;
+      // si la línea de nombres llega al final sin '<', el documento los recortó
+      const cl = c.padEnd(30, '<').slice(0, 30), cut = c.length >= 30 && cl[29] !== '<';
+      return Object.assign({ tipo: slv && /^I/.test(a) ? 'DUI' : 'Documento de identidad', pais: a.slice(2, 5).replace(/</g, ''), numero: dui || num, nacimiento: date(b.slice(0, 6), true), sexo: { M: 'Masculino', F: 'Femenino' }[b[7]] || '', vence: date(b.slice(8, 14)), nacionalidad: b.slice(15, 18).replace(/</g, ''), recortado: cut, valido: numOk && compOk && ok(fix(b.slice(0, 6)), fix(b[6])) && ok(fix(b.slice(8, 14)), fix(b[14])) }, names(cl));
     }
     return null;
+  };
+
+  /** Completa nombres recortados en la zona MRZ con el texto del frente: ALFRE → ALFREDO */
+  S.completeNames = function (p, frontText) {
+    const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    const words = String(frontText || '').split(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/).filter(w => w.length > 1);
+    const done = { ...p };
+    let changed = false;
+    for (const k of ['nombres', 'apellidos']) {
+      const parts = (p[k] || '').split(' ').filter(Boolean);
+      if (!parts.length) continue;
+      const last = plain(parts[parts.length - 1]);
+      // la palabra del frente que empieza igual y es más larga
+      const hit = words.filter(w => plain(w).startsWith(last) && w.length > last.length).sort((x, y) => y.length - x.length)[0];
+      if (hit) { parts[parts.length - 1] = hit[0].toUpperCase() + hit.slice(1).toLowerCase(); done[k] = parts.join(' '); changed = true; }
+    }
+    if (changed) done.recortado = false;
+    return changed ? done : null;
   };
 
   /** Datos de un recibo o factura (El Salvador y en general) */
