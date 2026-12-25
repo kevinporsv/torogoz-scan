@@ -1,6 +1,6 @@
 {
-  "versionCode": 14,
-  "versionName": "1.11.1",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.11.1/torogoz.apk",
-  "notas": "1.11.1: Escanear y Galería del mismo tamaño"
+  "versionCode": 15,
+  "versionName": "1.11.2",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.11.2/torogoz.apk",
+  "notas": "1.11.2: pantalla de inicio de Android igual a la pantalla de carga (verde, mismo logo, sin destello blanco)"
 }
