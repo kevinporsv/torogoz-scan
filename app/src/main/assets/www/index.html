@@ -70,6 +70,10 @@ button:disabled{opacity:.45;cursor:default}
     </div>
     <div class="qrrow">
       <label class="btn" for="pdfIn">Importar PDF</label>
+      <label class="btn" for="idIn">Foto de carné</label>
+    </div>
+    <div class="qrrow">
+      <label class="btn" for="cntIn">Contar objetos</label>
     </div>
     <div class="qrrow" id="qrRow" hidden>
       <label class="btn" for="qrCam" id="qrLbl">Leer QR con la cámara</label>
@@ -91,7 +95,7 @@ button:disabled{opacity:.45;cursor:default}
   </div>
   <div id="docs"></div>
   <div class="feat">
-    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Texto (OCR) sin internet</span><span>PDF con texto buscable</span><span>Lector de QR y códigos</span><span>Firmas y sellos</span><span>Tapar datos</span><span>Marca de agua</span><span>Quitar tinta azul o roja</span><span>Varias hojas en una foto</span><span>PDF con contraseña</span><span>Tamaño máximo del PDF</span><span>Importar, unir y dividir PDF</span><span>Imágenes JPG e imagen larga</span><span>Imprimir y enviar por correo</span><span>Cámara con captura automática</span><span>Modo DUI y tarjetas</span><span>Modo pasaporte</span><span>Modo libro: dos páginas de una vez</span><span>QR en vivo</span><span>Carpetas y etiquetas</span><span>Favoritos</span><span>Papelera</span><span>Bloqueo con PIN o huella</span><span>Copia de seguridad</span><span>Todo en tu teléfono</span>
+    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Texto (OCR) sin internet</span><span>PDF con texto buscable</span><span>Lector de QR y códigos</span><span>Firmas y sellos</span><span>Tapar datos</span><span>Marca de agua</span><span>Quitar tinta azul o roja</span><span>Varias hojas en una foto</span><span>PDF con contraseña</span><span>Tamaño máximo del PDF</span><span>Importar, unir y dividir PDF</span><span>Imágenes JPG e imagen larga</span><span>Imprimir y enviar por correo</span><span>Cámara con captura automática</span><span>Modo DUI y tarjetas</span><span>Modo pasaporte</span><span>Modo libro: dos páginas de una vez</span><span>QR en vivo</span><span>Foto de carné con fondo blanco</span><span>Tarjeta de presentación a contacto</span><span>Contar objetos</span><span>Traducir sin internet</span><span>Leer en voz alta</span><span>Word, Excel y PowerPoint</span><span>Carpetas y etiquetas</span><span>Favoritos</span><span>Papelera</span><span>Bloqueo con PIN o huella</span><span>Copia de seguridad</span><span>Todo en tu teléfono</span>
   </div>
   <button id="setBtn" class="wide" style="margin-top:20px">Bloqueo y copia de seguridad</button>
   <p id="verLine" class="note" hidden style="margin-top:22px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="verTxt"></span><button id="updCheck" style="min-height:40px;padding:6px 12px;font-size:14px">Buscar actualización</button></p>
@@ -101,6 +105,8 @@ button:disabled{opacity:.45;cursor:default}
 <input type="file" id="qrCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="qrGal" accept="image/*" hidden>
 <input type="file" id="pdfIn" accept="application/pdf" multiple hidden>
+<input type="file" id="idIn" accept="image/*" hidden>
+<input type="file" id="cntIn" accept="image/*" hidden>
 <input type="file" id="bkIn" accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream" hidden>
 <input type="file" id="pdfIn2" accept="application/pdf" multiple hidden>
 </section>
@@ -234,6 +240,51 @@ button:disabled{opacity:.45;cursor:default}
 </div>
 </section>
 
+<!-- ============ FOTO DE CARNÉ ============ -->
+<section id="vId" class="full" hidden style="background:var(--bg);color:var(--ink)">
+<style>
+#vId .bar{border-bottom:1px solid var(--line)}
+#vId .bar h2{flex:1;font-size:20px}
+#idBody{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+#idPrev{align-self:center;max-width:62%;max-height:40vh;box-shadow:0 2px 12px #0003;border-radius:4px;background:#fff}
+#idBody .row{display:grid;grid-template-columns:7em minmax(0,1fr);gap:10px;align-items:center}
+#idBody input[type=range]{width:100%;accent-color:var(--g2);height:40px}
+#idBody .sw{width:36px;height:36px;border-radius:50%;border:2px solid var(--line);padding:0;min-height:0}
+#idBody .sw[aria-pressed=true]{outline:3px solid var(--g2);outline-offset:2px}
+#idBody .sws{display:flex;gap:12px}
+#idActs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 14px;border-top:1px solid var(--line)}
+</style>
+<div class="bar"><button id="idClose">Cerrar</button><h2>Foto de carné</h2></div>
+<div id="idBody">
+  <canvas id="idPrev" aria-label="Vista previa de la foto"></canvas>
+  <p id="idNote" class="note" style="margin:0;text-align:center"></p>
+  <div class="opt" style="margin:0"><b>Tamaño</b><div class="seg" id="idSize"></div></div>
+  <div class="row"><span>Fondo</span><div class="sws" id="idBg"></div></div>
+  <div class="row"><span>Acercar</span><input type="range" id="idZoom" min="60" max="180" value="100" aria-label="Acercar"></div>
+  <div class="row"><span>Subir o bajar</span><input type="range" id="idY" min="-30" max="30" value="0" aria-label="Subir o bajar"></div>
+  <div class="row"><span>Izquierda o derecha</span><input type="range" id="idX" min="-30" max="30" value="0" aria-label="Mover a la izquierda o derecha"></div>
+</div>
+<div id="idActs"><button id="idSheet" class="pri">Hoja para imprimir</button><button id="idSave">Guardar en mis documentos</button></div>
+</section>
+
+<!-- ============ CONTAR OBJETOS ============ -->
+<section id="vCount" class="full" hidden>
+<style>
+#cntStage{flex:1;position:relative;overflow:hidden;touch-action:none}
+#cntCv{position:absolute}
+#cntBig{font:700 22px "Space Grotesk",Inter,sans-serif;color:#fff;flex:1}
+#cntActs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px 14px 14px}
+#cntActs button{background:#18261f;color:#fff;border-color:#2b4337}
+#cntActs .pri{background:var(--g);border-color:var(--g)}
+#cntHelp{color:#b8c7bf;font-size:14px;text-align:center;padding:6px 14px 0;margin:0}
+</style>
+<div class="bar"><button id="cntClose">Cerrar</button><span id="cntBig">0 objetos</span><button id="cntUndo">Deshacer</button></div>
+<div id="cntStage"><canvas id="cntCv"></canvas></div>
+<p id="cntHelp">Toca donde falte uno para sumarlo, o toca un número para quitarlo.</p>
+<div class="opt" style="padding:0 14px;color:#fff"><div class="seg" id="cntSens"></div></div>
+<div id="cntActs"><button id="cntShare">Compartir imagen</button><button id="cntSave" class="pri">Guardar en mis documentos</button></div>
+</section>
+
 <!-- ============ MARCAR: firma, texto, lápiz, resaltador, tapar, sellos, borrador ============ -->
 <section id="vMark" class="full" hidden>
 <style>
@@ -338,6 +389,11 @@ button:disabled{opacity:.45;cursor:default}
     <label class="btn" for="pdfIn2">+ Desde PDF</label>
   </div>
   <button id="docText" class="wide" hidden>Ver y copiar el texto del documento</button>
+  <div class="tools3" id="natTools" hidden>
+    <button id="toolTr">Traducir</button>
+    <button id="toolSpeak">Leer en voz alta</button>
+    <button id="toolCard">Crear contacto</button>
+  </div>
   <p id="ocrStat" class="note" hidden></p>
   <div class="exp">
     <h2>Exportar PDF</h2>
@@ -371,6 +427,10 @@ button:disabled{opacity:.45;cursor:default}
     <div class="two">
       <button id="jpgOut">Imágenes JPG<small>Una por página</small></button>
       <button id="longOut">Imagen larga<small>Todas en una sola</small></button>
+      <button id="docxOut">Word<small>Texto editable</small></button>
+      <button id="xlsxOut">Excel<small>Tablas en celdas</small></button>
+      <button id="pptxOut">PowerPoint<small>Una página por diapositiva</small></button>
+      <button id="txtOut">Texto<small>Archivo .txt</small></button>
     </div>
     <p id="dlNote" class="note" style="margin:10px 0 0"></p>
   </div>
@@ -407,16 +467,42 @@ button:disabled{opacity:.45;cursor:default}
 .code b{display:block;font-size:13px;color:var(--soft);font-weight:600}
 .code p{margin:4px 0 10px;overflow-wrap:anywhere;font-size:17px}
 .code nav{display:flex;gap:8px;flex-wrap:wrap}
+#shTools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;margin-bottom:10px;align-items:center}
+#shTools select{min-height:44px;font-size:15px;padding:6px 8px}
+#shTools .sp{grid-column:1/-1}
+.tools3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 10px}
+.tools3 button{font-size:14px;padding:8px 6px}
 #sheet .acts2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 14px;border-top:1px solid var(--line)}
 </style>
 <div class="top"><h2 id="shTitle">Texto</h2><button id="shClose">Cerrar</button></div>
 <div id="shBody">
   <p id="shNote" class="note" style="margin:0 0 10px"></p>
   <div id="shCodes"></div>
+  <div id="shTools" hidden>
+    <select id="trFrom" class="inp" aria-label="Idioma del texto"><option value="auto">Detectar idioma</option><option value="es">Español</option><option value="en">Inglés</option><option value="fr">Francés</option><option value="pt">Portugués</option><option value="de">Alemán</option><option value="it">Italiano</option><option value="zh">Chino</option><option value="ja">Japonés</option><option value="ko">Coreano</option><option value="ru">Ruso</option><option value="ar">Árabe</option><option value="nl">Neerlandés</option></select>
+    <select id="trTo" class="inp" aria-label="Traducir a"><option value="es">Español</option><option value="en">Inglés</option><option value="fr">Francés</option><option value="pt">Portugués</option><option value="de">Alemán</option><option value="it">Italiano</option><option value="zh">Chino</option><option value="ja">Japonés</option><option value="ko">Coreano</option><option value="ru">Ruso</option><option value="ar">Árabe</option><option value="nl">Neerlandés</option></select>
+    <button id="trGo" class="pri">Traducir</button>
+    <button id="spGo" class="sp">Escuchar</button>
+  </div>
   <textarea id="shTxt" aria-label="Texto reconocido" spellcheck="false"></textarea>
 </div>
 <div class="acts2" id="shActs"><button id="shCopy" class="pri">Copiar</button><button id="shShare">Compartir</button></div>
 </section>
+<div class="dlg" id="ctDlg" hidden><div>
+  <h3>Nuevo contacto</h3>
+  <p class="note" style="margin:-4px 0 10px">Revisa los datos leídos de la tarjeta. Al continuar se abre Contactos para guardarlo.</p>
+  <div class="ctf">
+    <label>Nombre<input id="ctName" class="inp" autocomplete="off"></label>
+    <label>Cargo<input id="ctTitle" class="inp" autocomplete="off"></label>
+    <label>Empresa<input id="ctCompany" class="inp" autocomplete="off"></label>
+    <label>Teléfonos<input id="ctPhones" class="inp" inputmode="tel" autocomplete="off"></label>
+    <label>Correo<input id="ctEmails" class="inp" inputmode="email" autocomplete="off"></label>
+    <label>Sitio web<input id="ctWeb" class="inp" inputmode="url" autocomplete="off"></label>
+    <label>Dirección<input id="ctAddr" class="inp" autocomplete="off"></label>
+  </div>
+  <nav><button id="ctNo">Cancelar</button><button id="ctYes" class="pri">Abrir en Contactos</button></nav>
+</div></div>
+<style>.ctf{display:grid;gap:8px}.ctf label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--soft)}</style>
 <div class="dlg" id="tagDlg" hidden><div>
   <h3>Etiquetas</h3>
   <div class="tagpick" id="tagPick"></div>
@@ -604,6 +690,9 @@ if (window.AndroidBridge) {
     if (vis('sigDlg')) { document.getElementById('sigDlg').hidden = true; return true; }
     if (vis('vMark')) return click('mkCancel');
     if (vis('vCam')) return click('camClose');
+    if (vis('ctDlg')) return click('ctNo');
+    if (vis('vId')) return click('idClose');
+    if (vis('vCount')) return click('cntClose');
     if (vis('adjPanel')) return click('adjClose');
     if (vis('vCrop')) return click('cropBack');
     if (vis('vReview')) return click('rvCancel');
@@ -1782,6 +1871,7 @@ async function renderPages() {
   pageDims = allDims.filter(p => !SEL.ids.size || SEL.ids.has(p.id));
   selUpdate(true);
   $('docText').hidden = !NAT || !n;
+  $('natTools').hidden = !NAT || !n;
   $('ocrPdfRow').hidden = !NAT;
   if (NAT) ocrQueue();
   renderLayout();
@@ -2001,9 +2091,10 @@ async function ocrQueue() {
 function openSheet(title, note) {
   $('shTitle').textContent = title; $('shNote').textContent = note || '';
   $('shCodes').textContent = ''; $('shTxt').value = ''; $('shTxt').hidden = false; $('shActs').hidden = false;
+  $('shTools').hidden = !NAT; if (window.AndroidBridge && AndroidBridge.stopSpeak && SPK.on) AndroidBridge.stopSpeak();
   $('sheet').hidden = false;
 }
-$('shClose').onclick = () => { $('sheet').hidden = true; };
+$('shClose').onclick = () => { $('sheet').hidden = true; if (SPK.on && AndroidBridge.stopSpeak) AndroidBridge.stopSpeak(); };
 $('shCopy').onclick = () => { const t = $('shTxt').value; if (!t.trim()) return toast('No hay texto para copiar.'); AndroidBridge.copyText(t); toast('Texto copiado'); };
 $('shShare').onclick = () => { const t = $('shTxt').value; if (!t.trim()) return toast('No hay texto para compartir.'); AndroidBridge.shareText(t); };
 function renderCodes(codes) {
@@ -2038,6 +2129,7 @@ async function showPageText(id, n) {
   renderCodes(codes);
   $('shTxt').value = o.text;
   $('shTxt').hidden = !o.text.trim();
+  $('shTools').hidden = !NAT || !o.text.trim();
 }
 $('docText').onclick = async () => {
   const ids = curDoc.pages.slice();
@@ -2072,7 +2164,7 @@ async function readCodes(file) {
   openSheet(codes.length === 1 ? codes[0].type : 'Códigos encontrados',
     codes.length ? '' : 'No se encontró ningún código. Acerca la cámara, que el código salga nítido y bien iluminado.');
   renderCodes(codes);
-  $('shTxt').hidden = true; $('shActs').hidden = true;
+  $('shTxt').hidden = true; $('shActs').hidden = true; $('shTools').hidden = true;
 }
 for (const id of ['qrCam', 'qrGal']) $(id).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) readCodes(f); });
 $('q').addEventListener('input', () => renderHome());
@@ -2179,7 +2271,7 @@ function saveError(e, what) {
   }[e && e.code];
   toast(msg || `No se pudo guardar ${what}.`);
 }
-const safeName = () => curDoc.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'documento';
+const safeName = () => curDoc.name.replace(/[\\/:*?"<>|]+/g, '-').replace(/[.\s]+$/, '').trim() || 'documento';
 async function exportPdf(light) {
   const d = await dlP;
   if (!d) { toast('Las descargas no están disponibles en esta vista.'); return; }
@@ -2647,7 +2739,7 @@ async function camQr() {
       if (navigator.vibrate) navigator.vibrate(60);
       camClose(false);
       openSheet(codes.length === 1 ? codes[0].type : 'Códigos encontrados', '');
-      renderCodes(codes); $('shTxt').hidden = true; $('shActs').hidden = true;
+      renderCodes(codes); $('shTxt').hidden = true; $('shActs').hidden = true; $('shTools').hidden = true;
     }
   } catch (e) {} finally { CAM.qrBusy = false; }
 }
@@ -2715,6 +2807,402 @@ if (LIVE_OK) {
   hook('camLbl2', () => openCam(true));
   if (NAT) hook('qrLbl', () => openCam(false, 'qr'));
 }
+
+/* ---------- Herramientas: traducir, escuchar, contacto, Office, carné, contar ---------- */
+const SPK = { on: false };
+const LOCALE = { es: 'es-US', en: 'en-US', pt: 'pt-BR', fr: 'fr-FR', de: 'de-DE', it: 'it-IT', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR', ru: 'ru-RU', ar: 'ar', nl: 'nl-NL' };
+const LANG_NAME = { es: 'español', en: 'inglés', pt: 'portugués', fr: 'francés', de: 'alemán', it: 'italiano', zh: 'chino', ja: 'japonés', ko: 'coreano', ru: 'ruso', ar: 'árabe', nl: 'neerlandés' };
+let shLang = 'es';
+window.nativeSpeak = st => { SPK.on = st === 'start' ? true : st === 'done' || st === 'error' ? false : SPK.on; $('spGo').textContent = SPK.on ? 'Detener lectura' : 'Escuchar'; if (st === 'error') toast('El teléfono no pudo leer en voz alta. Revisa que tenga instalado «Servicios de voz de Google».'); };
+$('spGo').onclick = () => {
+  if (SPK.on) return AndroidBridge.stopSpeak();
+  const t = $('shTxt').value.trim(); if (!t) return toast('No hay texto para leer.');
+  SPK.on = true; $('spGo').textContent = 'Detener lectura';
+  const from = $('trFrom').value;
+  AndroidBridge.speak(t, LOCALE[from !== 'auto' ? from : shLang] || 'es-US');
+};
+const trWait = new Map(); let trSeq = 0;
+window.nativeTr = (id, r) => { const w = trWait.get(id); if (w) { trWait.delete(id); w.res(r); } };
+window.nativeTrError = (id, m) => { const w = trWait.get(id); if (w) { trWait.delete(id); w.rej(new Error(m)); } };
+window.nativeTrState = (id, s) => { $('busyTxt').textContent = s === 'download' ? 'Preparando el idioma (la primera vez se descarga, unos 30 MB)…' : 'Traduciendo…'; };
+$('trTo').value = store.get('trTo', 'en');
+$('trTo').onchange = e => store.set('trTo', e.target.value);
+$('trGo').onclick = async () => {
+  const t = $('shTxt').value.trim(); if (!t) return toast('No hay texto para traducir.');
+  const from = $('trFrom').value, to = $('trTo').value;
+  busy('Traduciendo…'); await frame();
+  try {
+    const r = await new Promise((res, rej) => { const id = 't' + (++trSeq); trWait.set(id, { res, rej }); AndroidBridge.translate(id, t, from, to); });
+    unbusy();
+    $('shTxt').value = r.text;
+    const src = r.from && r.from.split('-')[0];
+    $('shNote').textContent = src === to ? `El texto ya está en ${LANG_NAME[to] || to}.` : `Traducido de ${LANG_NAME[src] || src} a ${LANG_NAME[to] || to}, sin internet. Revisa nombres y números.`;
+    $('trFrom').value = to; shLang = to;
+  } catch (e) {
+    unbusy();
+    toast(/network|internet|download|descarg/i.test(e.message) ? 'Para el primer uso de cada idioma hace falta internet (se descarga una vez).' : 'No se pudo traducir: ' + e.message);
+  }
+};
+$('toolTr').onclick = async () => { await $('docText').onclick(); if (!$('shTxt').value.trim()) return; $('trFrom').value = 'auto'; $('trGo').click(); };
+$('toolSpeak').onclick = async () => { await $('docText').onclick(); if (!$('shTxt').value.trim()) return; $('trFrom').value = 'auto'; $('spGo').click(); };
+
+/* Lee el texto (OCR) de varias páginas */
+async function pagesWithText(ids, need) {
+  const out = [];
+  for (let i = 0; i < ids.length; i++) {
+    let p = await db.get('pages', ids[i]); if (!p) continue;
+    if (NAT && need && (!p.ocr || p.ocr.error)) {
+      busy(`Leyendo el texto de la página ${i + 1} de ${ids.length}…`); await frame();
+      try { await ocrPage(p.id); } catch (e) {}
+      p = await db.get('pages', ids[i]);
+    }
+    out.push(p);
+  }
+  unbusy();
+  return out;
+}
+
+/* Tarjeta de presentación → contacto */
+function parseCard(lines, text) {
+  const all = (text || '').split('\n').map(s => s.trim()).filter(Boolean);
+  const L = (lines || []).map(l => ({ t: l[0].trim(), h: l[4], y: l[2] })).filter(l => l.t);
+  const emails = [...new Set((text.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || []).map(s => s.toLowerCase()))];
+  const web = (text.match(/\b(?:https?:\/\/)?(?:www\.)[\w-]+(?:\.[\w-]+)+(?:\/\S*)?/i) || text.match(/\b(?:https?:\/\/)[^\s]+/i) || [''])[0];
+  const phones = [...new Set((text.match(/(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{3,4}[\s.-]?\d{3,4}(?:[\s.-]?\d{2,4})?/g) || [])
+    .map(s => s.trim()).filter(s => s.replace(/\D/g, '').length >= 7 && s.replace(/\D/g, '').length <= 15))];
+  const isMeta = t => /@|www\.|https?:|\d{3}/.test(t);
+  const comp = /\b(S\.?\s?A\.?|de C\.?V\.?|Ltda|LLC|Inc\.?|Corp|Grupo|Compañía|Company|Soluciones|Servicios|Distribuidora|Consultores|Asociados|Group|Studio|Bank|Banco)\b/i;
+  const role = /\b(Gerente|Director|Directora|Ingenier[oa]|Ing\.|Lic\.|Licenciad[oa]|Supervisor[a]?|Manager|Asesor[a]?|Coordinador[a]?|Jefe|Analista|Ejecutiv[oa]|CEO|CTO|CFO|Presidente|Vendedor[a]?|Representante|Técnico|Doctor[a]?|Dr\.|Dra\.|Abogad[oa]|Contador[a]?|Arquitect[oa]|Consultor[a]?|Administrador[a]?|Fundador[a]?|Propietari[oa]|Especialista|Asistente)\b/i;
+  const addr = /\b(Calle|Av\.?|Avenida|Col\.?|Colonia|Blvd\.?|Bulevar|Boulevard|Km|Edificio|Edif\.|Local|Pasaje|Res\.|Residencial|Centro Comercial|Torre|San Salvador|Santa Tecla|Antiguo Cuscatlán|Apto|Piso)\b/i;
+  const company = (all.find(t => comp.test(t) && !isMeta(t)) || '');
+  const title = (all.find(t => role.test(t) && !isMeta(t)) || '');
+  const address = all.filter(t => addr.test(t)).join(', ');
+  // nombre: la línea más grande que parece nombre (2 a 4 palabras, sin números)
+  const cand = L.filter(l => !isMeta(l.t) && !comp.test(l.t) && !role.test(l.t) && !addr.test(l.t) && /^[A-Za-zÁÉÍÓÚÑÜáéíóúñü.' -]{3,}$/.test(l.t) && l.t.split(/\s+/).length >= 2 && l.t.split(/\s+/).length <= 5)
+    .sort((a, b) => b.h - a.h);
+  let name = cand.length ? cand[0].t : '';
+  if (name && name === name.toUpperCase()) name = name.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+  return { name, title, company, phones, emails, web: web.replace(/[.,;]$/, ''), address };
+}
+$('toolCard').onclick = async () => {
+  const ids = exportIds();
+  const [p] = await pagesWithText(ids.slice(0, 1), true);
+  if (!p || !p.ocr || !p.ocr.text || !p.ocr.text.trim()) return toast('No se encontró texto en la tarjeta. Escanéala más de cerca y con buena luz.');
+  const c = parseCard(p.ocr.lines, p.ocr.text);
+  $('ctName').value = c.name; $('ctTitle').value = c.title; $('ctCompany').value = c.company;
+  $('ctPhones').value = c.phones.join(', '); $('ctEmails').value = c.emails.join(', '); $('ctWeb').value = c.web; $('ctAddr').value = c.address;
+  $('ctDlg').hidden = false;
+};
+$('ctNo').onclick = () => { $('ctDlg').hidden = true; };
+$('ctYes').onclick = () => {
+  const split = s => s.split(/[,;]+/).map(x => x.trim()).filter(Boolean);
+  const o = { name: $('ctName').value.trim(), title: $('ctTitle').value.trim(), company: $('ctCompany').value.trim(), phones: split($('ctPhones').value), emails: split($('ctEmails').value), web: $('ctWeb').value.trim(), address: $('ctAddr').value.trim(), notes: 'Escaneado con Documenta' };
+  if (!o.name && !o.phones.length && !o.emails.length) return toast('Escribe al menos un nombre, teléfono o correo.');
+  $('ctDlg').hidden = true;
+  AndroidBridge.addContact(JSON.stringify(o));
+};
+
+/* Word, Excel, PowerPoint y texto */
+async function saveFile(name, blob, what) {
+  const d = await dlP;
+  if (!d) return toast('Las descargas no están disponibles en esta vista.');
+  try { await d.save({ filename: name, data: blob }); if (!window.AndroidBridge) toast(`${what} guardado`); }
+  catch (e) { saveError(e, what); }
+}
+$('docxOut').onclick = async () => {
+  const ps = await pagesWithText(exportIds(), true);
+  busy('Creando el documento de Word…'); await frame();
+  try {
+    const pages = [];
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i], paras = p.ocr && p.ocr.lines ? S.paragraphs(p.ocr.lines) : [];
+      let image = null;
+      if (!paras.length) { const b = await pageJpeg(p); const data = new Uint8Array(await b.arrayBuffer()); const inf = S.jpegInfo(data); image = { data, w: inf.w, h: inf.h }; }
+      pages.push({ title: ps.length > 1 ? `Página ${i + 1}` : '', paras, image });
+    }
+    const blob = S.docx(pages, { title: curDoc.name });
+    unbusy();
+    if (pages.every(p => !p.paras.length)) toast('No se encontró texto: el Word lleva las imágenes de las páginas.');
+    await saveFile(`${safeName()}.docx`, blob, 'el documento de Word');
+  } catch (e) { unbusy(); toast('No se pudo crear el Word: ' + (e.message || e)); }
+};
+$('xlsxOut').onclick = async () => {
+  if (!NAT) return toast('Excel necesita leer el texto de las páginas: usa la app en el teléfono.');
+  const ps = await pagesWithText(exportIds(), true);
+  const sheets = ps.map((p, i) => ({ name: ps.length > 1 ? `Página ${i + 1}` : 'Hoja 1', rows: p.ocr && p.ocr.lines ? S.tableRows(p.ocr.lines) : [] }));
+  if (sheets.every(s => !s.rows.length)) return toast('No se encontró texto para pasar a Excel.');
+  await saveFile(`${safeName()}.xlsx`, S.xlsx(sheets), 'el archivo de Excel');
+};
+$('pptxOut').onclick = async () => {
+  busy('Creando la presentación…'); await frame();
+  try {
+    const slides = [];
+    for (const id of exportIds()) {
+      const p = await db.get('pages', id); if (!p) continue;
+      const data = new Uint8Array(await (await pageJpeg(p)).arrayBuffer()); const inf = S.jpegInfo(data);
+      slides.push({ data, w: inf.w, h: inf.h });
+    }
+    const blob = S.pptx(slides); unbusy();
+    await saveFile(`${safeName()}.pptx`, blob, 'la presentación');
+  } catch (e) { unbusy(); toast('No se pudo crear la presentación: ' + (e.message || e)); }
+};
+$('txtOut').onclick = async () => {
+  if (!NAT) return toast('El texto se lee en la app del teléfono.');
+  const ps = await pagesWithText(exportIds(), true);
+  const t = ps.map((p, i) => (ps.length > 1 ? `— Página ${i + 1} —\n` : '') + (p.ocr && p.ocr.lines ? S.paragraphs(p.ocr.lines).map(x => x.replace(/\t/g, '    ')).join('\n\n') : '')).join('\n\n');
+  if (!t.replace(/— Página \d+ —/g, '').trim()) return toast('No se encontró texto en las páginas.');
+  await saveFile(`${safeName()}.txt`, new Blob(['\ufeff' + t.replace(/\n/g, '\r\n')], { type: 'text/plain' }), 'el texto');
+};
+
+/* Foto de carné con fondo liso */
+const ID_SIZES = [['carne', 'Carné 2.5×3 cm', 25, 30], ['c34', '3×4 cm', 30, 40], ['pass', 'Pasaporte 3.5×4.5 cm', 35, 45], ['visa', 'Visa EE. UU. 5×5 cm', 51, 51]];
+const ID_BGS = [['#ffffff', 'Blanco'], ['#dfeaf6', 'Celeste'], ['#e9ecef', 'Gris claro']];
+const ID = { img: null, mask: null, size: store.get('idSize', 'carne'), bg: store.get('idBg', '#ffffff'), base: null };
+const segWait = new Map(); let segSeq = 0;
+window.nativeSeg = (id, b64) => { const w = segWait.get(id); if (w) { segWait.delete(id); w.res(b64); } };
+window.nativeSegError = (id, m) => { const w = segWait.get(id); if (w) { segWait.delete(id); w.rej(new Error(m)); } };
+function autoFrame(mask, W, H) {
+  // del contorno de la persona: dónde empieza la cabeza y qué tan ancha es
+  const s = Math.min(1, 240 / Math.max(W, H)), w = Math.round(W * s), hh = Math.round(H * s);
+  const c = document.createElement('canvas'); c.width = w; c.height = hh;
+  c.getContext('2d').drawImage(mask, 0, 0, w, hh);
+  const a = c.getContext('2d').getImageData(0, 0, w, hh).data;
+  const widths = [], lefts = [];
+  for (let y = 0; y < hh; y++) { let l = -1, r = -1; for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 128) { if (l < 0) l = x; r = x; } widths.push(l < 0 ? 0 : r - l + 1); lefts.push(l); }
+  const top = widths.findIndex(v => v >= 3);
+  if (top < 0) return null;
+  // la barbilla está donde el contorno se angosta (el cuello) después de lo más ancho de la cabeza
+  let wmax = 0, end = -1;
+  for (let y = top; y < hh; y++) {
+    if (wmax > 6 && y - top > wmax * 0.7 && widths[y] < wmax * 0.8) { end = y; break; }
+    if (wmax > 6 && y - top > wmax * 0.9 && widths[y] > wmax * 1.5) break; // hombros sin cuello visible
+    wmax = Math.max(wmax, widths[y]);
+  }
+  const headH = (end > 0 ? (end - top) : wmax * 1.3) / s, headW = wmax / s;
+  const midRow = Math.min(hh - 1, Math.round(top + headH * s * 0.55));
+  const cx = (lefts[midRow] >= 0 ? lefts[midRow] + widths[midRow] / 2 : w / 2) / s;
+  return { top: top / s, headH, headW, cx };
+}
+function idRender(target, pxW, pxH) {
+  const [, , mw, mh] = ID_SIZES.find(z => z[0] === ID.size);
+  const W = pxW || Math.round(mw / 25.4 * 300), H = pxH || Math.round(mh / 25.4 * 300);
+  const c = target || document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.fillStyle = ID.bg; g.fillRect(0, 0, W, H);
+  const iw = ID.img.width, ih = ID.img.height, b = ID.base;
+  // recorte: la cabeza ocupa ~60 % de la altura (proporción de foto oficial)
+  let cropH = b ? b.headH / 0.6 : ih, cx = b ? b.cx : iw / 2, top = b ? b.top - cropH * 0.1 : 0;
+  if (!b && cropH * (W / H) > iw) cropH = iw * H / W;
+  cropH *= 100 / +$('idZoom').value;
+  const cropW = cropH * W / H;
+  const x0 = cx - cropW / 2 - (+$('idX').value / 100) * cropW, y0 = (b ? top + (b.headH / 0.6 - cropH) * 0.35 : (ih - cropH) / 2) - (+$('idY').value / 100) * cropH;
+  const t = document.createElement('canvas'); t.width = W; t.height = H;
+  const tg = t.getContext('2d'); tg.imageSmoothingQuality = 'high';
+  tg.drawImage(ID.img, x0, y0, cropW, cropH, 0, 0, W, H);
+  if (ID.mask) { tg.globalCompositeOperation = 'destination-in'; tg.drawImage(ID.mask, x0, y0, cropW, cropH, 0, 0, W, H); }
+  g.drawImage(t, 0, 0);
+  return c;
+}
+function idUi() {
+  const sz = $('idSize'); sz.textContent = '';
+  for (const [k, label] of ID_SIZES) { const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', String(k === ID.size)); b.onclick = () => { ID.size = k; store.set('idSize', k); idUi(); }; sz.append(b); }
+  const bg = $('idBg'); bg.textContent = '';
+  for (const [c, label] of ID_BGS) { const b = document.createElement('button'); b.className = 'sw'; b.style.background = c; b.setAttribute('aria-label', 'Fondo ' + label); b.setAttribute('aria-pressed', String(c === ID.bg)); b.onclick = () => { ID.bg = c; store.set('idBg', c); idUi(); }; bg.append(b); }
+  const prev = idRender(null); const pc = $('idPrev'); pc.width = prev.width; pc.height = prev.height; pc.getContext('2d').drawImage(prev, 0, 0);
+  pc.style.aspectRatio = `${prev.width} / ${prev.height}`;
+}
+for (const id of ['idZoom', 'idY', 'idX']) $(id).addEventListener('input', () => { clearTimeout(ID.t); ID.t = setTimeout(idUi, 40); });
+$('idIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  busy('Preparando la foto…'); await frame();
+  try {
+    const bmp = await openBitmap(f);
+    const c = scaledCanvas(bmp, bmp.width, bmp.height, 2400); bmp.close && bmp.close();
+    ID.img = c; ID.mask = null; ID.base = null;
+    $('idZoom').value = 100; $('idY').value = 0; $('idX').value = 0;
+    if (NAT && AndroidBridge.segment) {
+      $('busyTxt').textContent = 'Quitando el fondo…'; await frame();
+      try {
+        const small = scaledCanvas(c, c.width, c.height, 1280);
+        const b64 = await new Promise((res, rej) => { const id = 's' + (++segSeq); segWait.set(id, { res, rej }); toBlob(small, 'image/jpeg', 0.92).then(b => toB64(b, 1280)).then(x => AndroidBridge.segment(id, x)); });
+        const m = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
+        const mc = document.createElement('canvas'); mc.width = c.width; mc.height = c.height;
+        const mg = mc.getContext('2d'); mg.imageSmoothingQuality = 'high'; mg.drawImage(m, 0, 0, c.width, c.height);
+        ID.mask = mc; ID.base = autoFrame(mc, c.width, c.height);
+        $('idNote').textContent = ID.base ? 'Fondo cambiado. Ajusta con los controles si hace falta.' : 'No se encontró a la persona: ajusta el recorte a mano.';
+      } catch (err) {
+        $('idNote').textContent = /waiting|download|descarg/i.test(err.message) ? 'Google Play está descargando la herramienta para quitar el fondo. Prueba otra vez en un minuto (con internet).' : 'No se pudo quitar el fondo: ' + err.message;
+      }
+    } else $('idNote').textContent = 'Para cambiar el fondo usa la app en el teléfono.';
+    unbusy();
+    $('vId').hidden = false; idUi();
+  } catch (err) { unbusy(); toast('No se pudo abrir la foto: ' + (err.message || err)); }
+});
+$('idClose').onclick = () => { $('vId').hidden = true; ID.img = ID.mask = null; };
+function idSheetCanvas() {
+  const [, , mw, mh] = ID_SIZES.find(z => z[0] === ID.size);
+  const dpi = 300, W = 2550, H = 3300, pw = Math.round(mw / 25.4 * dpi), ph = Math.round(mh / 25.4 * dpi);
+  const photo = idRender(null, pw, ph), m = 90, gap = 36;
+  const cols = Math.max(1, Math.floor((W - 2 * m + gap) / (pw + gap))), rows = Math.max(1, Math.min(Math.floor((H - 2 * m + gap) / (ph + gap)), cols >= 4 ? 3 : 2));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const x0 = (W - (cols * pw + (cols - 1) * gap)) / 2;
+  for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+    const x = x0 + k * (pw + gap), y = m + r * (ph + gap);
+    g.drawImage(photo, x, y); g.strokeStyle = '#c8cfcb'; g.lineWidth = 2; g.strokeRect(x - 1, y - 1, pw + 2, ph + 2);
+  }
+  g.fillStyle = '#6b7a72'; g.font = '32px Inter, system-ui, sans-serif';
+  g.fillText(`${rows * cols} fotos de ${mw / 10} × ${mh / 10} cm. Imprime en papel carta al 100 % (tamaño real), sin «ajustar a la página».`, m, H - m);
+  return { c, n: rows * cols };
+}
+$('idSheet').onclick = async () => {
+  busy('Preparando la hoja…'); await frame();
+  try {
+    const { c } = idSheetCanvas();
+    const data = new Uint8Array(await (await toBlob(c, 'image/jpeg', 0.93)).arrayBuffer());
+    const blob = S.buildPdf([{ data, w: c.width, h: c.height, cs: '/DeviceRGB', bpc: 8, filter: '/DCTDecode' }], { exact: [612, 792] });
+    unbusy();
+    await saveFile('Fotos de carné.pdf', blob, 'la hoja de fotos');
+  } catch (e) { unbusy(); toast('No se pudo crear la hoja: ' + (e.message || e)); }
+};
+$('idSave').onclick = async () => {
+  busy('Guardando…'); await frame();
+  try {
+    const doc = { id: uid(), name: 'Foto de carné ' + new Date().toLocaleDateString('es-SV'), named: true, created: Date.now(), pages: [] };
+    for (const c of [idSheetCanvas().c, idRender(null)]) {
+      const blob = await toBlob(c, 'image/jpeg', 0.94), thumb = await toBlob(scaledCanvas(c, c.width, c.height, 360), 'image/jpeg', 0.8), id = uid();
+      await db.put('pages', { id, docId: doc.id, blob, thumb, w: c.width, h: c.height, kind: 'jpg', filter: 'original', rot: 0, ann: [] });
+      doc.pages.push(id);
+    }
+    await db.put('docs', doc);
+    unbusy(); $('vId').hidden = true;
+    toast('Guardado: la hoja para imprimir y la foto sola');
+    openDoc(doc.id);
+  } catch (e) { unbusy(); toast('No se pudo guardar: ' + (e.message || e)); }
+};
+
+/* Contar objetos (tubos, cajas, monedas, tapones…) */
+const CNT = { img: null, pts: [], undo: [], r: 10, sens: store.get('cntSens', 1), view: null };
+function countObjects(canvas, sens) {
+  const src = cv.imread(canvas), gray = new cv.Mat(), bin = new cv.Mat();
+  cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY); src.delete();
+  const k = Math.max(3, Math.round(Math.max(gray.cols, gray.rows) / 400) * 2 + 1);
+  cv.GaussianBlur(gray, gray, new cv.Size(k, k), 0);
+  // ¿fondo claro u oscuro? se mira el borde de la foto
+  const bw = Math.max(2, Math.round(gray.cols * 0.03)); let sum = 0, n = 0;
+  const d = gray.data, W = gray.cols, H = gray.rows;
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (x < bw || y < bw || x >= W - bw || y >= H - bw) { sum += d[y * W + x]; n++; }
+  const t = cv.threshold(gray, bin, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
+  if (sum / n > t) cv.bitwise_not(bin, bin);
+  const ker = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(k, k));
+  cv.morphologyEx(bin, bin, cv.MORPH_OPEN, ker); cv.morphologyEx(bin, bin, cv.MORPH_CLOSE, ker); ker.delete();
+  const lab = new cv.Mat(), stats = new cv.Mat(), cent = new cv.Mat();
+  const nl = cv.connectedComponentsWithStats(bin, lab, stats, cent, 8, cv.CV_32S);
+  const comps = [];
+  for (let i = 1; i < nl; i++) {
+    const a = stats.intAt(i, cv.CC_STAT_AREA), bx = stats.intAt(i, cv.CC_STAT_LEFT), by = stats.intAt(i, cv.CC_STAT_TOP), bwid = stats.intAt(i, cv.CC_STAT_WIDTH), bh = stats.intAt(i, cv.CC_STAT_HEIGHT);
+    if (a < W * H * 0.00005) continue;
+    if (bx <= 0 && by <= 0 && bwid >= W - 1) continue; // toca todo el borde: es el fondo
+    comps.push({ i, a, x: cent.doubleAt(i, 0), y: cent.doubleAt(i, 1) });
+  }
+  const areas = comps.map(c => c.a).sort((p, q) => p - q);
+  const A = areas.length ? areas[Math.floor(areas.length * 0.5)] : 1;
+  const minA = A * [0.45, 0.25, 0.12][sens];
+  const r = Math.sqrt(A / Math.PI);
+  const pts = [];
+  const big = comps.filter(c => c.a > A * 1.6);
+  for (const c of comps) if (c.a >= minA && c.a <= A * 1.6) pts.push([c.x, c.y]);
+  if (big.length) {
+    // piezas pegadas: se separan por los centros (máximos de la distancia al borde)
+    const dist = new cv.Mat(); cv.distanceTransform(bin, dist, cv.DIST_L2, 5);
+    const dil = new cv.Mat(), ks = Math.max(3, Math.round(r * 1.1) | 1);
+    const kk = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(ks, ks));
+    cv.dilate(dist, dil, kk); kk.delete();
+    const bigSet = new Set(big.map(c => c.i));
+    const thr = r * [0.6, 0.5, 0.4][sens];
+    const found = new Map();
+    const dd = dist.data32F, dl = dil.data32F, ld = lab.data32S;
+    for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
+      const o = y * W + x; if (!bigSet.has(ld[o])) continue;
+      if (dd[o] >= thr && dd[o] >= dl[o] - 1e-3) {
+        const near = pts.concat([...found.values()].flat()).some(p => Math.hypot(p[0] - x, p[1] - y) < r * 0.9);
+        if (!near) { if (!found.has(ld[o])) found.set(ld[o], []); found.get(ld[o]).push([x, y]); }
+      }
+    }
+    for (const c of big) { const f = found.get(c.i); if (f && f.length) pts.push(...f); else { const m = Math.max(1, Math.round(c.a / A)); for (let j = 0; j < m; j++) pts.push([c.x + (j - (m - 1) / 2) * r * 0.5, c.y]); } }
+    dist.delete(); dil.delete();
+  }
+  gray.delete(); bin.delete(); lab.delete(); stats.delete(); cent.delete();
+  return { pts, r: Math.max(6, r) };
+}
+function cntLayout() {
+  const st = $('cntStage'), d = window.devicePixelRatio || 1, im = CNT.img;
+  const s = Math.min(st.clientWidth / im.width, st.clientHeight / im.height);
+  const w = im.width * s, h = im.height * s, c = $('cntCv');
+  c.style.width = w + 'px'; c.style.height = h + 'px'; c.style.left = (st.clientWidth - w) / 2 + 'px'; c.style.top = (st.clientHeight - h) / 2 + 'px';
+  c.width = Math.round(w * d); c.height = Math.round(h * d); CNT.view = { s, d };
+}
+function cntDraw(target, scale) {
+  const c = target || $('cntCv'), g = c.getContext('2d'), k = scale || CNT.view.s * CNT.view.d;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(CNT.img, 0, 0, c.width, c.height);
+  const rr = Math.max(9, Math.min(CNT.r * 0.55 * k, 26 * (target ? k * 2 : CNT.view.d)));
+  g.font = `700 ${Math.round(rr * 1.05)}px Inter, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  CNT.pts.forEach(([x, y], i) => {
+    g.beginPath(); g.arc(x * k, y * k, rr, 0, 7); g.fillStyle = '#00a862e6'; g.fill(); g.lineWidth = Math.max(1.5, rr * 0.12); g.strokeStyle = '#fff'; g.stroke();
+    g.fillStyle = '#fff'; g.fillText(String(i + 1), x * k, y * k + 1);
+  });
+  if (!target) $('cntBig').textContent = `${CNT.pts.length} ${CNT.pts.length === 1 ? 'objeto' : 'objetos'}`;
+}
+function cntRun() {
+  const small = scaledCanvas(CNT.img, CNT.img.width, CNT.img.height, 1000), f = CNT.img.width / small.width;
+  const r = countObjects(small, CNT.sens);
+  CNT.pts = r.pts.map(([x, y]) => [x * f, y * f]); CNT.r = r.r * f; CNT.undo = [];
+  cntDraw();
+}
+function cntSensUi() {
+  const box = $('cntSens'); box.textContent = '';
+  ['Menos sensible', 'Normal', 'Más sensible'].forEach((l, i) => { const b = document.createElement('button'); b.textContent = l; b.setAttribute('aria-pressed', String(i === CNT.sens)); b.style.background = i === CNT.sens ? '#fff' : '#18261f'; b.style.color = i === CNT.sens ? '#0b0b10' : '#fff'; b.onclick = () => { CNT.sens = i; store.set('cntSens', i); cntSensUi(); cntRun(); }; box.append(b); });
+}
+$('cntIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (!(await needCV())) return;
+  busy('Contando…'); await frame();
+  try {
+    const bmp = await openBitmap(f);
+    CNT.img = scaledCanvas(bmp, bmp.width, bmp.height, 2000); bmp.close && bmp.close();
+    $('vCount').hidden = false; cntLayout(); cntSensUi(); cntRun();
+  } catch (err) { toast('No se pudo contar: ' + (err.message || err)); $('vCount').hidden = true; }
+  unbusy();
+});
+$('cntCv').addEventListener('pointerdown', e => {
+  const r = $('cntCv').getBoundingClientRect(), s = CNT.view.s;
+  const x = (e.clientX - r.left) / s, y = (e.clientY - r.top) / s;
+  CNT.undo.push(JSON.stringify(CNT.pts));
+  const hit = Math.max(CNT.r * 0.7, 22 / s);
+  const i = CNT.pts.findIndex(p => Math.hypot(p[0] - x, p[1] - y) < hit);
+  if (i >= 0) CNT.pts.splice(i, 1); else CNT.pts.push([x, y]);
+  cntDraw();
+});
+$('cntUndo').onclick = () => { if (!CNT.undo.length) return; CNT.pts = JSON.parse(CNT.undo.pop()); cntDraw(); };
+$('cntClose').onclick = () => { $('vCount').hidden = true; CNT.img = null; };
+addEventListener('resize', () => { if (!$('vCount').hidden && CNT.img) { cntLayout(); cntDraw(); } });
+async function cntImage() {
+  const c = document.createElement('canvas'); c.width = CNT.img.width; c.height = CNT.img.height;
+  cntDraw(c, 1);
+  const g = c.getContext('2d'), fs = Math.round(c.width / 18);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0b0b10cc'; g.fillRect(0, 0, c.width, fs * 1.8);
+  g.fillStyle = '#fff'; g.font = `700 ${fs}px Inter, system-ui, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillText(`Total: ${CNT.pts.length}`, fs * 0.6, fs * 0.9);
+  return c;
+}
+$('cntShare').onclick = async () => { const c = await cntImage(); await saveFile(`Conteo ${CNT.pts.length}.jpg`, await toBlob(c, 'image/jpeg', 0.9), 'la imagen'); };
+$('cntSave').onclick = async () => {
+  const c = await cntImage();
+  const blob = await toBlob(c, 'image/jpeg', 0.92), thumb = await toBlob(scaledCanvas(c, c.width, c.height, 360), 'image/jpeg', 0.8), id = uid();
+  const doc = { id: uid(), name: `Conteo: ${CNT.pts.length} objetos`, named: true, created: Date.now(), pages: [id] };
+  await db.put('pages', { id, docId: doc.id, blob, thumb, w: c.width, h: c.height, kind: 'jpg', filter: 'original', rot: 0, ann: [] });
+  await db.put('docs', doc);
+  $('vCount').hidden = true; toast('Conteo guardado'); openDoc(doc.id);
+};
 
 /* ---------- Bloqueo con PIN o huella ---------- */
 let LOCK = store.get('lock', null); // {salt, hash, len, bio}
@@ -2916,7 +3404,7 @@ if (LOCK) { if (window.AndroidBridge && AndroidBridge.setSecure) AndroidBridge.s
 
 /* ---------- Arranque ---------- */
 openDB().then(renderHome);
-window.__dbg = () => ({ batch, cur, MK, db, lockNow });
+window.__dbg = () => ({ batch, cur, MK, db, lockNow, ID });
 }
 </script>
 <script>

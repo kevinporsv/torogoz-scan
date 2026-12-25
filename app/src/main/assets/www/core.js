@@ -924,7 +924,11 @@
     for (let s = 0; s < dims.length; s += per) {
       const group = dims.slice(s, s + per);
       let pw, ph, rects;
-      if (paper === 'ajustada') {
+      if (opts.exact) {
+        // página de tamaño exacto (puntos), imagen a página completa: para imprimir a tamaño real
+        [pw, ph] = opts.exact;
+        rects = [{ x: 0, y: 0, w: pw, h: ph }];
+      } else if (paper === 'ajustada') {
         // la página toma la forma del escaneo (las tarjetas, su proporción exacta)
         const a = shapes(group)[0];
         pw = a >= 1 ? 842 : 842 * a; ph = a >= 1 ? 842 / a : 842;
@@ -1228,6 +1232,143 @@
       p += 46 + nl + xl + cl;
     }
     return out;
+  };
+
+  /* ---------- Office: Word, Excel y PowerPoint (sin librerías) ---------- */
+  const xe = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const TE = new TextEncoder();
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  /** Agrupa las líneas del OCR ([texto,x,y,w,h] en fracciones) en párrafos, en orden de lectura. */
+  S.paragraphs = function (lines) {
+    if (!lines || !lines.length) return [];
+    // primero une lo que está en la misma fila (por ejemplo, etiqueta y valor)
+    const raw = lines.map(l => ({ t: l[0], x: l[1], y: l[2], w: l[3], h: l[4], cy: l[2] + l[4] / 2 })).sort((a, b) => a.cy - b.cy);
+    const L = [];
+    for (const l of raw) {
+      const r = L[L.length - 1];
+      if (r && Math.abs(l.cy - r.cy) < Math.min(l.h, r.h) * 0.6) { r.parts.push(l); }
+      else L.push({ cy: l.cy, h: l.h, parts: [l] });
+    }
+    for (const r of L) { r.parts.sort((a, b) => a.x - b.x); r.t = r.parts.map(p => p.t).join('\t'); r.x = r.parts[0].x; r.y = Math.min(...r.parts.map(p => p.y)); r.h = Math.max(...r.parts.map(p => p.h)); }
+    const hs = L.map(l => l.h).sort((a, b) => a - b), mh = hs[hs.length >> 1] || 0.02;
+    const out = []; let cur = null, prev = null;
+    for (const l of L) {
+      const gap = prev ? l.y - (prev.y + prev.h) : 0;
+      const indent = prev ? Math.abs(l.x - prev.x) > 0.08 : false;
+      if (!cur || gap > mh * 0.9 || indent || /[.:;!?]$/.test(prev.t) && gap > mh * 0.4) { cur = []; out.push(cur); }
+      cur.push(l.t); prev = l;
+    }
+    return out.map(p => p.join(' ').replace(/ +/g, ' ').replace(/ ?\t ?/g, '\t').replace(/(\w)- (\w)/g, '$1$2').trim()).filter(Boolean);
+  };
+  /** Convierte las líneas del OCR en filas y columnas (para Excel). */
+  S.tableRows = function (lines) {
+    if (!lines || !lines.length) return [];
+    const L = lines.map(l => ({ t: l[0], x: l[1], y: l[2], w: l[3], h: l[4], cy: l[2] + l[4] / 2 })).sort((a, b) => a.cy - b.cy);
+    const rows = [];
+    for (const l of L) {
+      const r = rows[rows.length - 1];
+      if (r && Math.abs(l.cy - r.cy) < Math.min(l.h, r.h) * 0.6) { r.items.push(l); r.cy = (r.cy * (r.items.length - 1) + l.cy) / r.items.length; r.h = Math.max(r.h, l.h); }
+      else rows.push({ cy: l.cy, h: l.h, items: [l] });
+    }
+    // columnas: bordes izquierdos que se repiten en varias filas
+    const xs = L.map(l => l.x).sort((a, b) => a - b), cols = [];
+    for (const x of xs) { const c = cols[cols.length - 1]; if (c && x - c.max < 0.025) { c.max = x; c.n++; } else cols.push({ min: x, max: x, n: 1 }); }
+    const starts = cols.filter(c => c.n >= 2 || cols.length < 4).map(c => c.min);
+    if (!starts.length) starts.push(0);
+    const colOf = x => { let k = 0; for (let i = 0; i < starts.length; i++) if (x >= starts[i] - 0.02) k = i; return k; };
+    return rows.map(r => {
+      const cells = new Array(starts.length).fill('');
+      for (const it of r.items.sort((a, b) => a.x - b.x)) { const k = colOf(it.x); cells[k] = cells[k] ? cells[k] + ' ' + it.t : it.t; }
+      while (cells.length && !cells[cells.length - 1]) cells.pop();
+      return cells;
+    }).filter(r => r.length);
+  };
+  const zipOf = files => S.zip(files.map(f => ({ name: f.name, data: typeof f.data === 'string' ? TE.encode(f.data) : f.data })));
+  /** pages: [{title, paras:[texto], image?:{data,w,h}}] */
+  S.docx = function (pages, opts = {}) {
+    const media = [], rels = [];
+    let body = '';
+    const para = (t, style) => `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ''}<w:r>${String(t).split('\t').map(s => `<w:t xml:space="preserve">${xe(s)}</w:t>`).join('<w:tab/>')}</w:r></w:p>`;
+    pages.forEach((p, i) => {
+      if (i) body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+      if (p.title) body += para(p.title, 'Heading2');
+      for (const t of p.paras) body += para(t);
+      if (!p.paras.length && !p.image) body += para('(Sin texto en esta página)');
+      if (p.image) {
+        const id = 'rIdImg' + (media.length + 1), n = media.length + 1;
+        media.push({ name: `word/media/image${n}.jpeg`, data: p.image.data });
+        rels.push(`<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${n}.jpeg"/>`);
+        const maxW = 6.0 * 914400, maxH = 8.5 * 914400, s = Math.min(maxW / p.image.w, maxH / p.image.h);
+        const cx = Math.round(p.image.w * s), cy = Math.round(p.image.h * s);
+        body += `<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Página ${i + 1}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="image${n}.jpeg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+      }
+    });
+    const doc = X + `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+    const styles = X + `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:lang w:val="es-SV"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="00704A"/><w:sz w:val="28"/></w:rPr></w:style></w:styles>`;
+    return zipOf([
+      { name: '[Content_Types].xml', data: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>' },
+      { name: '_rels/.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>' },
+      { name: 'docProps/core.xml', data: X + `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xe(opts.title || '')}</dc:title><dc:creator>Documenta</dc:creator></cp:coreProperties>` },
+      { name: 'word/document.xml', data: doc },
+      { name: 'word/styles.xml', data: styles },
+      { name: 'word/_rels/document.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' + rels.join('') + '</Relationships>' },
+      ...media
+    ]);
+  };
+  /** sheets: [{name, rows: [[celda]]}] — los números se guardan como números */
+  S.xlsx = function (sheets) {
+    const colName = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; };
+    const sheetXml = rows => {
+      const widths = [];
+      rows.forEach(r => r.forEach((c, j) => { widths[j] = Math.max(widths[j] || 8, Math.min(60, String(c).length + 2)); }));
+      const cols = widths.length ? '<cols>' + widths.map((w, j) => `<col min="${j + 1}" max="${j + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>' : '';
+      const data = rows.map((r, i) => `<row r="${i + 1}">` + r.map((c, j) => {
+        const ref = colName(j) + (i + 1), v = String(c).trim();
+        if (!v) return '';
+        const num = v.replace(/^\$\s?/, '').replace(/,(?=\d{3}(\D|$))/g, '');
+        if (/^-?\d+(\.\d+)?$/.test(num) && num.length < 15 && !/^0\d/.test(num)) return `<c r="${ref}"><v>${num}</v></c>`;
+        return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
+      }).join('') + '</row>').join('');
+      return X + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${cols}<sheetData>${data}</sheetData></worksheet>`;
+    };
+    const names = sheets.map((s, i) => (s.name || 'Hoja ' + (i + 1)).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
+    return zipOf([
+      { name: '[Content_Types].xml', data: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>' },
+      { name: '_rels/.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { name: 'xl/workbook.xml', data: X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + names.map((n, i) => `<sheet name="${xe(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>' },
+      { name: 'xl/_rels/workbook.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + '</Relationships>' },
+      ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s.rows) }))
+    ]);
+  };
+  /** slides: [{data: jpeg, w, h}] — una página por diapositiva, centrada (16:9) */
+  S.pptx = function (slides, opts = {}) {
+    const SW = 12192000, SH = 6858000;
+    const files = [];
+    const ns = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+    const spTree = inner => `<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${inner}</p:spTree></p:cSld>`;
+    slides.forEach((s, i) => {
+      const n = i + 1, k = Math.min(SW / s.w, SH / s.h) * 0.96, cx = Math.round(s.w * k), cy = Math.round(s.h * k);
+      const pic = `<p:pic><p:nvPicPr><p:cNvPr id="2" name="Página ${n}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${Math.round((SW - cx) / 2)}" y="${Math.round((SH - cy) / 2)}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+      files.push({ name: `ppt/slides/slide${n}.xml`, data: X + `<p:sld ${ns}>${spTree(pic)}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>` });
+      files.push({ name: `ppt/slides/_rels/slide${n}.xml.rels`, data: X + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${n}.jpeg"/></Relationships>` });
+      files.push({ name: `ppt/media/image${n}.jpeg`, data: s.data });
+    });
+    const theme = X + `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Documenta"><a:themeElements><a:clrScheme name="Documenta"><a:dk1><a:srgbClr val="000000"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="1F2A24"/></a:dk2><a:lt2><a:srgbClr val="EEF2EF"/></a:lt2><a:accent1><a:srgbClr val="00A862"/></a:accent1><a:accent2><a:srgbClr val="007A47"/></a:accent2><a:accent3><a:srgbClr val="FFD400"/></a:accent3><a:accent4><a:srgbClr val="1A3FB0"/></a:accent4><a:accent5><a:srgbClr val="C62828"/></a:accent5><a:accent6><a:srgbClr val="6B7A72"/></a:accent6><a:hlink><a:srgbClr val="1A3FB0"/></a:hlink><a:folHlink><a:srgbClr val="6B3FB0"/></a:folHlink></a:clrScheme><a:fontScheme name="Documenta"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Documenta"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="28575"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
+    const R = (id, type, target) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`;
+    files.push(
+      { name: 'ppt/slideMasters/slideMaster1.xml', data: X + `<p:sldMaster ${ns}>${spTree('')}<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>` },
+      { name: 'ppt/slideMasters/_rels/slideMaster1.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + R('rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml') + R('rId2', 'theme', '../theme/theme1.xml') + '</Relationships>' },
+      { name: 'ppt/slideLayouts/slideLayout1.xml', data: X + `<p:sldLayout ${ns} type="blank" preserve="1">${spTree('')}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>` },
+      { name: 'ppt/slideLayouts/_rels/slideLayout1.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + R('rId1', 'slideMaster', '../slideMasters/slideMaster1.xml') + '</Relationships>' },
+      { name: 'ppt/theme/theme1.xml', data: theme },
+      { name: 'ppt/presentation.xml', data: X + `<p:presentation ${ns}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rIdM"/></p:sldMasterIdLst><p:sldIdLst>${slides.map((_, i) => `<p:sldId id="${256 + i}" r:id="rIdS${i + 1}"/>`).join('')}</p:sldIdLst><p:sldSz cx="${SW}" cy="${SH}"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>` },
+      { name: 'ppt/_rels/presentation.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + R('rIdM', 'slideMaster', 'slideMasters/slideMaster1.xml') + R('rIdT', 'theme', 'theme/theme1.xml') + slides.map((_, i) => R('rIdS' + (i + 1), 'slide', `slides/slide${i + 1}.xml`)).join('') + '</Relationships>' },
+      { name: '_rels/.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/></Relationships>' },
+      { name: '[Content_Types].xml', data: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>' + slides.map((_, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join('') + '</Types>' }
+    );
+    // el orden importa poco, pero [Content_Types].xml primero es lo habitual
+    files.sort((a, b) => (a.name === '[Content_Types].xml' ? -1 : b.name === '[Content_Types].xml' ? 1 : 0));
+    return zipOf(files);
   };
 
   if (typeof module === 'object' && module.exports) module.exports = S;
