@@ -5272,6 +5272,25 @@ function sdPeopleAt(it, W, H) {
   g.filter = `blur(${Math.max(1, Math.round(Math.max(W, H) * 0.004))}px)`; g.drawImage(it.person, 0, 0, W, H); g.filter = 'none';
   return c;
 }
+/** Deja solo la parte de la máscara unida al punto tocado (si el modelo marcó varias piezas separadas). */
+function sdKeepPieceAt(mask, x, y) {
+  const W = mask.width, H = mask.height, s = Math.min(1, 640 / Math.max(W, H)), w = Math.max(1, Math.round(W * s)), hh = Math.max(1, Math.round(H * s));
+  const c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d'); g.drawImage(mask, 0, 0, w, hh);
+  const D = g.getImageData(0, 0, w, hh);
+  const bin = new cv.Mat(hh, w, cv.CV_8U); for (let i = 0; i < w * hh; i++) bin.data[i] = D.data[4 * i + 3] > 100 ? 255 : 0;
+  const lb = new cv.Mat(), n = cv.connectedComponents(bin, lb, 8, cv.CV_32S), L = lb.data32S;
+  const sx = Math.round(x * s), sy = Math.round(y * s);
+  let id = 0;
+  for (let r = 0; r <= 16 && !id; r += 2) for (let dy = -r; dy <= r && !id; dy++) for (let dx = -r; dx <= r && !id; dx++) { const xx = sx + dx, yy = sy + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < hh && L[yy * w + xx]) id = L[yy * w + xx]; }
+  bin.delete();
+  if (n <= 2 || !id) { lb.delete(); c.width = 0; return; }   // una sola pieza (o nada cerca): se deja igual
+  for (let i = 0; i < w * hh; i++) D.data[4 * i + 3] = L[i] === id ? 255 : 0;
+  lb.delete(); g.putImageData(D, 0, 0);
+  const k = document.createElement('canvas'); k.width = w; k.height = hh; const kg = k.getContext('2d'); kg.filter = 'blur(1.5px)'; kg.drawImage(c, 0, 0);
+  const mg = mask.getContext('2d'); mg.save(); mg.globalCompositeOperation = 'destination-in'; mg.imageSmoothingQuality = 'high'; mg.drawImage(k, 0, 0, W, H); mg.restore();
+  c.width = k.width = 0;
+}
+const alphaSum = (cnv, s = 200) => { const f = Math.min(1, s / Math.max(cnv.width, cnv.height)), w = Math.max(1, Math.round(cnv.width * f)), hh = Math.max(1, Math.round(cnv.height * f)); const c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d'); g.drawImage(cnv, 0, 0, w, hh); const d = g.getImageData(0, 0, w, hh).data; let t = 0; for (let i = 3; i < d.length; i += 4) t += d[i]; c.width = 0; return t / 255; };
 /** ¿El punto tocado está sobre una persona? */
 function sdOnPerson(it, x, y) {
   if (!it.person) return false;
@@ -5290,8 +5309,16 @@ async function sdWand([x, y], add) {
     if (obj) {
       const W = it.work.width, H = it.work.height, g = it.mask.getContext('2d');
       const ref = await sdRefineMask(it.work, obj);
+      sdKeepPieceAt(ref, x, y);                               // solo la pieza tocada
       // al quitar un objeto que no es persona, las personas quedan protegidas (no se va una cara por tocar un adorno)
       if (!add && !sdOnPerson(it, x, y)) { const pp = sdPeopleAt(it, W, H); if (pp) { const rg = ref.getContext('2d'); rg.globalCompositeOperation = 'destination-out'; rg.drawImage(pp, 0, 0); pp.width = 0; } }
+      if (!add) {
+        // freno: si se iría casi todo el recorte, se pregunta antes
+        const before = alphaSum(it.mask), tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H;
+        const tg = tmp.getContext('2d'); tg.drawImage(it.mask, 0, 0); tg.globalCompositeOperation = 'destination-out'; tg.drawImage(ref, 0, 0);
+        const after = alphaSum(tmp); tmp.width = 0;
+        if (before > 0 && after < before * 0.15) { unbusy(); if (!(await ask('Esto quitaría casi todo lo recortado. ¿Seguro?', 'Quitar'))) { ref.width = obj.width = 0; return; } busy('Quitando…'); await frame(); }
+      }
       sdPush(it, { kind: 'mask', x: 0, y: 0, data: g.getImageData(0, 0, W, H) });
       g.save(); g.globalCompositeOperation = add ? 'lighten' : 'destination-out'; g.drawImage(ref, 0, 0); g.restore();
       ref.width = obj.width = 0;
