@@ -185,7 +185,10 @@ class MainActivity : FragmentActivity() {
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                assetLoader.shouldInterceptRequest(request.url)
+                assetLoader.shouldInterceptRequest(request.url)?.also {
+                    // el motor de imagen se compila mientras se descarga (más rápido) solo con este tipo
+                    if (request.url.path?.endsWith(".wasm") == true) it.mimeType = "application/wasm"
+                }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
@@ -542,17 +545,31 @@ class MainActivity : FragmentActivity() {
                 try {
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
                     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalArgumentException("imagen no válida")
-                    val seg = com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(
-                        com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().build())
-                    val r = Tasks.await(seg.process(InputImage.fromBitmap(bmp, 0)))
+                    val ss = com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(
+                        com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder()
+                            .enableForegroundConfidenceMask()
+                            .enableMultipleSubjects(com.google.mlkit.vision.segmentation.subject.SubjectResultOptions.Builder().enableConfidenceMask().build())
+                            .build())
+                    val r = Tasks.await(ss.process(InputImage.fromBitmap(bmp, 0)))
                     val buf = r.foregroundConfidenceMask ?: throw IllegalStateException("no se encontró a nadie en la foto")
-                    buf.rewind()
-                    val px = IntArray(bmp.width * bmp.height)
-                    for (i in px.indices) { val a = (buf.get() * 255f).toInt().coerceIn(0, 255); px[i] = (a shl 24) or 0xFFFFFF }
-                    val mask = Bitmap.createBitmap(px, bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
-                    val out = java.io.ByteArrayOutputStream(); mask.compress(Bitmap.CompressFormat.PNG, 100, out)
-                    mask.recycle(); bmp.recycle(); seg.close()
-                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))})")
+                    // máscara de confianza → PNG en el canal alfa
+                    fun png(fb: java.nio.FloatBuffer, w: Int, h: Int): String {
+                        fb.rewind()
+                        val px = IntArray(w * h)
+                        for (i in px.indices) { val a = (fb.get() * 255f).toInt().coerceIn(0, 255); px[i] = (a shl 24) or 0xFFFFFF }
+                        val m = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+                        val o = java.io.ByteArrayOutputStream(); m.compress(Bitmap.CompressFormat.PNG, 100, o); m.recycle()
+                        return Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP)
+                    }
+                    val res = JSONObject().put("w", bmp.width).put("h", bmp.height).put("fg", png(buf, bmp.width, bmp.height))
+                    val lista = org.json.JSONArray()
+                    for (s in r.subjects) {
+                        val cm = s.confidenceMask ?: continue
+                        lista.put(JSONObject().put("x", s.startX).put("y", s.startY).put("w", s.width).put("h", s.height).put("m", png(cm, s.width, s.height)))
+                    }
+                    res.put("subjects", lista)
+                    bmp.recycle(); ss.close()
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})")
                 } catch (e: Exception) {
                     js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
                 }

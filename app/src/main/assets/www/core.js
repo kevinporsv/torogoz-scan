@@ -613,6 +613,7 @@
   S.FILTERS = [
     ['original', 'Original'],
     ['mejorado', 'Mejorado'],
+    ['vivo', 'Color vivo'],
     ['sombras', 'Sin sombras'],
     ['pizarra', 'Pizarra'],
     ['contraste', 'Alto contraste'],
@@ -719,21 +720,47 @@
     blur.delete();
   }
 
-  /** Iluminación de la foto: solo lo grande y suave. El cierre con un círculo grande rellena el
-      contenido oscuro pequeño (texto, fotos, sellos), así que eso NO se aclara; las sombras sí. */
-  function illumination(cv, L) {
+  /** Iluminación del papel. Se mide SOLO en el papel (claro y sin color) y se rellena hacia adentro de
+      las zonas de color o fotos con convolución normalizada a varias escalas. Así un botón rojo grande o
+      una foto no se toman por "sombra" y no se aclaran (antes se volvían rosados). */
+  function illumination(cv, L, chroma) {
     const s = Math.min(1, 400 / Math.max(L.cols, L.rows));
-    const sm = new cv.Mat();
+    const sm = new cv.Mat(), cs = new cv.Mat();
     cv.resize(L, sm, new cv.Size(0, 0), s, s, cv.INTER_AREA);
-    const k = Math.max(9, Math.floor(0.08 * Math.max(sm.cols, sm.rows)) | 1);
+    cv.resize(chroma, cs, new cv.Size(sm.cols, sm.rows), 0, 0, cv.INTER_AREA);
+    const w = sm.cols, h = sm.rows, n = w * h;
+    // brillo local máximo (cierre chico: borra el texto)
+    const k = Math.max(5, Math.floor(0.025 * Math.max(w, h)) | 1);
     const ker = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(k, k));
-    cv.morphologyEx(sm, sm, cv.MORPH_CLOSE, ker);
-    const med = new cv.Mat();
-    cv.medianBlur(sm, med, Math.min(15, (k >> 1) | 1));
-    cv.GaussianBlur(med, med, new cv.Size(0, 0), 1, 1, cv.BORDER_DEFAULT);
+    const clo = new cv.Mat(); cv.morphologyEx(sm, clo, cv.MORPH_CLOSE, ker);
+    const sd = sm.data, cd = cs.data, kd = clo.data;
+    const p95 = percentile(histogram(sd), n, 95);
+    const num = new cv.Mat(h, w, cv.CV_32F), den = new cv.Mat(h, w, cv.CV_32F);
+    const nd = num.data32F, dd = den.data32F;
+    let paper = 0;
+    for (let i = 0; i < n; i++) {
+      const ok = cd[i] < 24 && kd[i] > 0.4 * p95 ? 1 : 0;
+      dd[i] = ok; nd[i] = ok * kd[i]; paper += ok;
+    }
+    const out = new Float32Array(n).fill(-1);
+    if (paper > n * 0.03) {
+      const bn = new cv.Mat(), bd = new cv.Mat();
+      for (const sg of [1.5, 3, 6, 12, 24, 48, 96]) {
+        cv.GaussianBlur(num, bn, new cv.Size(0, 0), sg, sg, cv.BORDER_REFLECT);
+        cv.GaussianBlur(den, bd, new cv.Size(0, 0), sg, sg, cv.BORDER_REFLECT);
+        const a = bn.data32F, c = bd.data32F;
+        let left = 0;
+        for (let i = 0; i < n; i++) if (out[i] < 0) { if (c[i] > 0.12) out[i] = a[i] / c[i]; else left++; }
+        if (!left) break;
+      }
+      del(bn, bd);
+    }
+    const res = new cv.Mat(h, w, cv.CV_8UC1), rd = res.data;
+    for (let i = 0; i < n; i++) rd[i] = out[i] < 0 ? p95 : Math.min(255, Math.max(1, Math.round(out[i])));
+    cv.GaussianBlur(res, res, new cv.Size(0, 0), 1.2, 1.2, cv.BORDER_DEFAULT);
     const bg = new cv.Mat();
-    cv.resize(med, bg, new cv.Size(L.cols, L.rows), 0, 0, cv.INTER_LINEAR);
-    del(sm, ker, med);
+    cv.resize(res, bg, new cv.Size(L.cols, L.rows), 0, 0, cv.INTER_LINEAR);
+    del(sm, cs, ker, clo, num, den, res);
     return bg;
   }
 
@@ -744,10 +771,12 @@
     cv.cvtColor(rgb, lab, cv.COLOR_RGB2Lab);
     const W = lab.cols, H = lab.rows, N = W * H, d = lab.data;
     const L = new cv.Mat(H, W, cv.CV_8UC1), ld = L.data;
-    for (let i = 0; i < N; i++) ld[i] = d[3 * i];
+    const C = new cv.Mat(H, W, cv.CV_8UC1), chd = C.data;
+    for (let i = 0; i < N; i++) { ld[i] = d[3 * i]; const ca = Math.abs(d[3 * i + 1] - 128) + Math.abs(d[3 * i + 2] - 128); chd[i] = ca > 255 ? 255 : ca; }
 
     // 1) sombras e iluminación desigual
-    const bg = illumination(cv, L), bd = bg.data;
+    const bg = illumination(cv, L, C), bd = bg.data;
+    C.delete();
     const target = percentile(histogram(bd), N, 95);
     for (let i = 0; i < N; i++) {
       let g = target / (bd[i] || 1);
@@ -787,6 +816,20 @@
   S.applyFilter = function (cv, src, f) {
     const rgb = toRGB(cv, src);
     if (f === 'original') return rgb;
+    if (f === 'vivo') {
+      // fotos y documentos a color: contraste local (CLAHE) y color más vivo, sin blanquear nada
+      const lab = new cv.Mat(); cv.cvtColor(rgb, lab, cv.COLOR_RGB2Lab); rgb.delete();
+      const parts = new cv.MatVector(); cv.split(lab, parts);
+      const L = parts.get(0), A = parts.get(1), B = parts.get(2);
+      const cl = new cv.CLAHE(2.0, new cv.Size(8, 8)); cl.apply(L, L); cl.delete();
+      A.convertTo(A, -1, 1.22, -128 * 0.22); B.convertTo(B, -1, 1.22, -128 * 0.22);
+      const mv = new cv.MatVector(); mv.push_back(L); mv.push_back(A); mv.push_back(B);
+      cv.merge(mv, lab);
+      const out = new cv.Mat(); cv.cvtColor(lab, out, cv.COLOR_Lab2RGB);
+      del(lab, parts, L, A, B, mv);
+      sharpen(cv, out, 0.3);
+      return out;
+    }
 
     const g0 = toGray(cv, rgb);
     const sig = noiseLevel(cv, g0);
@@ -859,6 +902,95 @@
       m.convertTo(m, -1, alpha, b * 2.55 - (alpha - 1) * 128);
     }
     if (sh > 0) sharpen(cv, m, sh / 100 * 1.2);
+  };
+
+  /** Esquinas redondeadas (tarjetas, capturas, credenciales): el fondo que se ve en las puntas se
+      rellena con el color del borde de la hoja. Solo actúa si la punta es de otro color. */
+  S.fillCorners = function (cv, rgb) {
+    const W = rgb.cols, H = rgb.rows, d = rgb.data, ch = rgb.channels();
+    const r = Math.max(6, Math.round(Math.min(W, H) * 0.12));
+    if (r * 3 > Math.min(W, H)) return false;
+    const px = (x, y) => (y * W + x) * ch;
+    let changed = false;
+    for (const [fx, fy] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      const X = x => fx ? W - 1 - x : x, Y = y => fy ? H - 1 - y : y;
+      // color del borde de la hoja junto a la punta (fuera de la zona redondeada)
+      const s = [];
+      for (let t = r; t < 2 * r; t += 2) for (let k = 1; k <= 3; k++) { s.push(px(X(t), Y(k))); s.push(px(X(k), Y(t))); }
+      const med = c => { const v = s.map(i => d[i + c]).sort((a, b) => a - b); return v[v.length >> 1]; };
+      const ref = [med(0), med(1), med(2)];
+      let c0 = [0, 0, 0], n0 = 0;
+      for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) { const i = px(X(x), Y(y)); c0[0] += d[i]; c0[1] += d[i + 1]; c0[2] += d[i + 2]; n0++; }
+      c0 = c0.map(v => v / n0);
+      const dist = (i, c) => Math.hypot(d[i] - c[0], d[i + 1] - c[1], d[i + 2] - c[2]);
+      if (Math.hypot(c0[0] - ref[0], c0[1] - ref[1], c0[2] - ref[2]) < 35) continue;
+      // crece desde la punta por el color del fondo, sin pasar al color de la hoja
+      const seen = new Uint8Array(r * r), q = [0]; seen[0] = 1; const fill = [];
+      while (q.length) {
+        const p = q.pop(), x = p % r, y = (p - x) / r, i = px(X(x), Y(y));
+        if (dist(i, c0) > 45 || dist(i, ref) < 25) continue;
+        fill.push(i);
+        for (const [nx, ny] of [[x + 1, y], [x, y + 1], [x - 1, y], [x, y - 1]]) {
+          if (nx < 0 || ny < 0 || nx >= r || ny >= r) continue;
+          const k = ny * r + nx; if (!seen[k]) { seen[k] = 1; q.push(k); }
+        }
+      }
+      if (fill.length > r * r * 0.6) continue;     // no parece una punta redondeada
+      for (const i of fill) { d[i] = ref[0]; d[i + 1] = ref[1]; d[i + 2] = ref[2]; if (ch === 4) d[i + 3] = 255; }
+      changed = changed || fill.length > 0;
+    }
+    return changed;
+  };
+
+  /** Contorno de un objeto de cualquier forma (círculo, etiqueta, pieza): n puntos 0..1, o null. */
+  S.contour = function (cv, src, n = 24) {
+    const s = Math.min(1, 640 / Math.max(src.cols, src.rows));
+    const sm = new cv.Mat(); cv.resize(src, sm, new cv.Size(0, 0), s, s, cv.INTER_AREA);
+    const g = new cv.Mat(); cv.cvtColor(sm, g, sm.channels() === 4 ? cv.COLOR_RGBA2GRAY : cv.COLOR_RGB2GRAY);
+    cv.GaussianBlur(g, g, new cv.Size(5, 5), 0);
+    const e = new cv.Mat(); cv.Canny(g, e, 40, 120);
+    const k = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(7, 7));
+    cv.morphologyEx(e, e, cv.MORPH_CLOSE, k); cv.dilate(e, e, k);
+    const cs = new cv.MatVector(), hi = new cv.Mat();
+    cv.findContours(e, cs, hi, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_NONE);
+    let best = null, ba = sm.cols * sm.rows * 0.04;
+    for (let i = 0; i < cs.size(); i++) { const c = cs.get(i), a = cv.contourArea(c); if (a > ba && a < sm.cols * sm.rows * 0.97) { ba = a; best = Array.from(c.data32S); } c.delete(); }
+    const SW = sm.cols, SH = sm.rows;
+    del(sm, g, e, k, cs, hi);
+    if (!best) return null;
+    // remuestreo uniforme por el perímetro
+    const P = []; for (let i = 0; i < best.length; i += 2) P.push([best[i], best[i + 1]]);
+    const L = [0]; for (let i = 1; i <= P.length; i++) { const a = P[i - 1], b = P[i % P.length]; L.push(L[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+    const T = L[L.length - 1], out = [];
+    let j = 0;
+    for (let q = 0; q < n; q++) {
+      const t = T * q / n; while (L[j + 1] < t) j++;
+      const a = P[j], b = P[(j + 1) % P.length], f = (t - L[j]) / Math.max(1e-6, L[j + 1] - L[j]);
+      out.push((a[0] + (b[0] - a[0]) * f) / SW, (a[1] + (b[1] - a[1]) * f) / SH);
+    }
+    return out;
+  };
+
+  /** Recorte de forma libre: lo de afuera del contorno queda blanco. shape: [x,y,…] 0..1 */
+  S.shapeCrop = function (cv, src, shape) {
+    const W = src.cols, H = src.rows, xs = [], ys = [];
+    for (let i = 0; i < shape.length; i += 2) { xs.push(shape[i] * W); ys.push(shape[i + 1] * H); }
+    const x0 = Math.max(0, Math.floor(Math.min(...xs))), y0 = Math.max(0, Math.floor(Math.min(...ys)));
+    const x1 = Math.min(W, Math.ceil(Math.max(...xs))), y1 = Math.min(H, Math.ceil(Math.max(...ys)));
+    const w = Math.max(4, x1 - x0), h = Math.max(4, y1 - y0);
+    const roi = src.roi(new cv.Rect(x0, y0, Math.min(w, W - x0), Math.min(h, H - y0)));
+    const out = roi.clone(); roi.delete();
+    const mask = new cv.Mat(out.rows, out.cols, cv.CV_8U, new cv.Scalar(0));
+    const pts = cv.matFromArray(xs.length, 1, cv.CV_32SC2, xs.flatMap((x, i) => [Math.round(x - x0), Math.round(ys[i] - y0)]));
+    const pv = new cv.MatVector(); pv.push_back(pts);
+    cv.fillPoly(mask, pv, new cv.Scalar(255), cv.LINE_AA);
+    cv.GaussianBlur(mask, mask, new cv.Size(3, 3), 0);
+    // mezcla suave con blanco en el borde
+    const od = out.data, md = mask.data, ch = out.channels();
+    for (let i = 0; i < md.length; i++) { const a = md[i] / 255; if (a < 1) for (let c = 0; c < 3; c++) od[i * ch + c] = Math.round(od[i * ch + c] * a + 255 * (1 - a)); }
+    del(mask, pts, pv);
+    if (S.MAX_SIDE && Math.max(out.cols, out.rows) > S.MAX_SIDE) { const f = S.fit(cv, out, S.MAX_SIDE); out.delete(); return f; }
+    return out;
   };
 
   /** Voltea en espejo (horizontal). */
