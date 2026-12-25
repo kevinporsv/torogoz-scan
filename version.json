@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "1.4.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.4.0/torogoz.apk",
-  "notas": "1.4.0: carpetas, etiquetas, favoritos, orden, papelera, bloqueo con PIN o huella y copia de seguridad"
+  "versionCode": 7,
+  "versionName": "1.5.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.5.0/torogoz.apk",
+  "notas": "1.5.0: cámara en vivo con bordes y captura automática, modos DUI, pasaporte, libro y QR en vivo; corrige selector de PDF y respaldo"
 }
