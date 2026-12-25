@@ -910,6 +910,76 @@
     if (sh > 0) sharpen(cv, m, sh / 100 * 1.2);
   };
 
+  /* ---------- Datos dentro del texto: teléfonos, correos, enlaces, fechas, montos, tarjeta de presentación ---------- */
+  const MESES = { ene: 0, enero: 0, feb: 1, febrero: 1, mar: 2, marzo: 2, abr: 3, abril: 3, may: 4, mayo: 4, jun: 5, junio: 5, jul: 6, julio: 6, ago: 7, agosto: 7, sep: 8, sept: 8, septiembre: 8, setiembre: 8, oct: 9, octubre: 9, nov: 10, noviembre: 10, dic: 11, diciembre: 11,
+    jan: 0, january: 0, february: 1, march: 2, apr: 3, april: 3, june: 5, july: 6, aug: 7, august: 7, september: 8, october: 9, dec: 11, december: 11 };
+  function horaEn(s) {
+    const m = s.match(/(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|hrs?|h)\b/i) || s.match(/\b(\d{1,2}):(\d{2})\b/);
+    if (!m) return null;
+    let h = +m[1]; const mi = +(m[2] || 0), ap = (m[3] || '').toLowerCase().replace(/[\s.]/g, '');
+    if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0;
+    if (h > 23 || mi > 59) return null;
+    return [h, mi];
+  }
+  S.findData = function (text, now = new Date()) {
+    const t = String(text || ''), out = { phones: [], emails: [], urls: [], dates: [], money: [] };
+    const add = (arr, v, extra) => { if (!arr.some(x => x.value === v)) arr.push(Object.assign({ value: v }, extra || {})); };
+    for (const m of t.matchAll(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g)) add(out.emails, m[0].replace(/[.,;]+$/, ''));
+    for (const m of t.matchAll(/\b((?:https?:\/\/|www\.)[^\s<>"]+|[a-z0-9-]+\.(?:com|net|org|gob\.sv|edu\.sv|com\.sv|sv|io|app)(?:\/[^\s]*)?)/gi)) {
+      const v = m[0].replace(/[.,;)]+$/, ''); if (/@/.test(t.slice(Math.max(0, m.index - 40), m.index + v.length)) && !/^(https?:|www\.)/i.test(v)) continue;
+      add(out.urls, v, { url: /^https?:/i.test(v) ? v : 'https://' + v });
+    }
+    for (const m of t.matchAll(/(?:\+?\(?\d{1,3}\)?[\s.-]?)?(?:\d[\s.-]?){7,11}\d/g)) {
+      const raw = m[0].trim(), d = raw.replace(/\D/g, '');
+      if (d.length < 8 || d.length > 15) continue;
+      if (/\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}/.test(raw)) continue;                      // es una fecha
+      if (/^\d{8}-?\d$/.test(raw.replace(/\s/g, '')) && raw.includes('-')) continue;     // DUI
+      const local = d.length === 8 && /^[267]/.test(d), intl = raw.startsWith('+') || d.length >= 10;
+      if (!local && !intl) continue;
+      add(out.phones, raw, { tel: (raw.startsWith('+') ? '+' : '') + d, wa: d.length === 8 ? '503' + d : d });
+    }
+    // fechas: 25/12/2026, 25-12-26, 25 de diciembre (de 2026), dic 25, 2026-12-25
+    const push = (y, mo, da, idx, len) => {
+      if (mo < 0 || mo > 11 || da < 1 || da > 31) return;
+      if (y < 100) y += 2000;
+      const near = t.slice(idx, idx + len + 30), hm = horaEn(near);
+      const d = new Date(y, mo, da, hm ? hm[0] : 9, hm ? hm[1] : 0);
+      if (isNaN(d)) return;
+      add(out.dates, t.substr(idx, len) + (hm ? ' ' + near.slice(len).match(/^[^\n]*/)[0].trim().slice(0, 18) : ''), { ms: d.getTime(), allDay: !hm });
+    };
+    for (const m of t.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g)) push(+m[1], +m[2] - 1, +m[3], m.index, m[0].length);
+    for (const m of t.matchAll(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/g)) push(+m[3], +m[2] - 1, +m[1], m.index, m[0].length);
+    for (const m of t.matchAll(/\b(\d{1,2})\s+(?:de\s+)?([a-záéíóú]{3,10})\.?(?:\s+(?:de\s+|del\s+)?(\d{4}))?/gi)) {
+      const mo = MESES[m[2].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')]; if (mo === undefined) continue;
+      let y = m[3] ? +m[3] : now.getFullYear();
+      if (!m[3] && new Date(y, mo, +m[1]) < new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)) y++;
+      push(y, mo, +m[1], m.index, m[0].length);
+    }
+    for (const m of t.matchAll(/(?:\$|US\$|USD|€)\s?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\b\d+(?:\.\d{2})\s?(?:dólares|USD)\b/g)) add(out.money, m[0].trim());
+    return out;
+  };
+  /** Tarjeta de presentación → contacto (nombre, cargo, empresa, teléfono, correo, web). */
+  S.parseCard = function (text) {
+    const lines = String(text || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+    const d = S.findData(text);
+    const CARGO = /\b(gerente|director|directora|jefe|jefa|coordinador|coordinadora|supervisor|supervisora|ingenier[oa]|ing\.|lic\.|licenciad[oa]|abogad[oa]|doctor|doctora|dr\.|dra\.|arquitect[oa]|asesor|asesora|ejecutiv[oa]|vendedor|ventas|contador|contadora|técnico|tecnico|analista|consultor|consultora|presidente|ceo|manager|owner|propietari[oa]|representante|asistente|diseñador|diseñadora)\b/i;
+    const EMPRESA = /\b(s\.?\s?a\.?(\s?de\s?c\.?\s?v\.?)?|ltda|limitada|inc\.?|corp|corporaci[oó]n|company|cía|grupo|empresa|servicios|soluciones|tienda|distribuidora|consultores|studio|estudio|agencia)\b/i;
+    const isData = l => d.emails.some(x => l.includes(x.value)) || d.phones.some(x => l.includes(x.value)) || d.urls.some(x => l.includes(x.value)) || /\d{3,}/.test(l);
+    let name = '', title = '', company = '';
+    for (const l of lines) {
+      if (isData(l)) continue;
+      if (!title && CARGO.test(l)) { title = l; continue; }
+      if (!company && EMPRESA.test(l)) { company = l; continue; }
+    }
+    for (const l of lines) {
+      if (isData(l) || l === title || l === company) continue;
+      const w = l.split(/\s+/);
+      if (w.length >= 2 && w.length <= 5 && w.every(x => /^[A-ZÁÉÍÓÚÑ][a-záéíóúñ'.-]+$|^[A-ZÁÉÍÓÚÑ]{2,}$/.test(x))) { name = l; break; }
+    }
+    if (!company) company = lines.find(l => l !== name && l !== title && !isData(l) && /^[A-ZÁÉÍÓÚÑ0-9 &.-]{3,}$/.test(l)) || '';
+    return { name, title, company, phone: d.phones[0] ? d.phones[0].value : '', email: d.emails[0] ? d.emails[0].value : '', web: d.urls[0] ? d.urls[0].value : '' };
+  };
+
   /** Esquinas redondeadas (tarjetas, capturas, credenciales): el fondo que se ve en las puntas se
       rellena con el color del borde de la hoja. Solo actúa si la punta es de otro color. */
   S.fillCorners = function (cv, rgb) {

@@ -892,6 +892,16 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #shBody{flex:1;overflow:auto;padding:14px}
 #shTxt{width:100%;min-height:50vh;font:500 16px/1.55 Manrope,system-ui,sans-serif;padding:14px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--card);color:var(--ink);resize:vertical}
 .code{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--card)}
+.code.dat nav{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.code.dat nav button{min-width:0;padding:8px 6px;white-space:normal;line-height:1.2}
+#genActs.eq3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#genActs.eq3 button{min-width:0;max-width:none;padding:10px 4px;gap:6px}
+@media (max-width:380px){#genActs.eq3 .ic{display:none}}
+.ckl{min-height:48px;border-bottom:1px solid var(--line);font-size:15px;justify-content:flex-start;gap:12px}
+.ckl input[type=checkbox]{width:24px;height:24px;border-radius:7px;background:#fff;border:2px solid var(--line);order:-1}
+.ckl input[type=checkbox]::after{content:none}
+.ckl input[type=checkbox]:checked{background:var(--g2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/18px no-repeat;border-color:var(--g2)}
+.ckl input:checked+span{text-decoration:line-through;color:var(--soft)}
 .code b{display:block;font-size:13px;color:var(--soft);font-weight:600}
 .code p{margin:4px 0 10px;overflow-wrap:anywhere;font-size:17px}
 .code nav{display:flex;gap:8px;flex-wrap:wrap}
@@ -2078,7 +2088,7 @@ $('adjAll').onclick = () => {
 
 /* ---------- Editor de marcas ---------- */
 const MK = { ann: [], undo: [], tool: 'move', color: '#111111', size: 4, rectStyle: 'black', sel: -1, base: null, it: null, drag: null, view: { x: 0, y: 0, w: 1, h: 1, W: 1, H: 1 } };
-const TOOLS = [['move', 'Mover', 'move'], ['pen', 'Lápiz', 'pen'], ['hl', 'Resaltar', 'highlight'], ['text', 'Texto', 'text'], ['sig', 'Firma', 'sign'], ['stamp', 'Sello', 'stamp'], ['rect', 'Tapar', 'cover'], ['erase', 'Borrador', 'eraser']];
+const TOOLS = [['move', 'Mover', 'move'], ['pen', 'Lápiz', 'pen'], ['hl', 'Resaltar', 'highlight'], ['text', 'Texto', 'text'], ['ink', 'A mano', 'sign'], ['sig', 'Firma', 'sign'], ['stamp', 'Sello', 'stamp'], ['rect', 'Tapar', 'cover'], ['erase', 'Borrador', 'eraser']];
 const COLORS = ['#111111', '#1a3fb0', '#c62828', '#2e7d32', '#ffd400', '#ffffff'];
 const mkc = $('mkCv');
 $('rvMark').onclick = async () => {
@@ -2170,6 +2180,13 @@ function renderMkOpts() {
     b.onclick = () => { if (a) { pushUndo(); a.color = c; drawMark(); } else MK.color = c; renderMkOpts(); };
     box.append(b);
   }
+  if (t === 'ink' && !a) {
+    const n = MK.ann.filter(x => x.t === 'path' && x.kind === 'ink').length;
+    const cb = document.createElement('button'); cb.className = 'pri'; cb.innerHTML = ic('text', 's') + 'Convertir a texto'; cb.disabled = !n;
+    cb.style.cssText = 'font-size:14px;min-height:40px;padding:6px 12px;gap:6px'; cb.onclick = inkToText; box.append(cb);
+    const hn = document.createElement('span'); hn.className = 'note'; hn.style.color = '#b8c7bf'; hn.textContent = n ? '' : 'Escribe con el dedo y luego convierte';
+    if (!n) box.append(hn);
+  }
   if (['pen', 'hl', 'erase', 'text'].includes(t) && !a) {
     const r = document.createElement('input'); r.type = 'range'; r.min = 1; r.max = 10; r.value = MK.size; r.setAttribute('aria-label', 'Grosor o tamaño');
     r.oninput = () => { MK.size = +r.value; }; box.append(r);
@@ -2182,6 +2199,7 @@ function renderMkOpts() {
       sg.append(b);
     }
     box.append(sg);
+    if (!a && NAT && AndroidBridge.faces) { const fb = document.createElement('button'); fb.innerHTML = ic('contact', 's') + 'Tapar caras'; fb.style.cssText = 'font-size:14px;min-height:40px;padding:6px 12px;gap:6px'; fb.onclick = () => coverFaces(false); box.append(fb); }
   }
   if (a) {
     if (a.t === 'note') { const e = document.createElement('button'); e.innerHTML = ic('note', 's') + 'Editar nota'; e.style.cssText = 'font-size:14px;min-height:40px;padding:6px 12px;gap:6px'; e.onclick = () => askText(a.text, 'Nota', 'Guardar').then(v => { if (v) { pushUndo(); a.text = v; drawMark(); } }); box.append(e); }
@@ -2220,7 +2238,7 @@ mkc.addEventListener('pointerdown', e => {
   if (t === 'text') { askText('').then(v => { if (!v) return; pushUndo(); MK.ann.push({ t: 'text', x: p.x, y: p.y, s: 0.02 + MK.size * 0.006, color: MK.color, text: v }); MK.sel = MK.ann.length - 1; setToolKeepSel('move'); }); return; }
   pushUndo();
   if (t === 'rect') { MK.ann.push({ t: 'rect', x: p.x, y: p.y, w: 0, h: 0, style: MK.rectStyle }); MK.drag = { mode: 'rect', p }; return; }
-  const kind = t === 'hl' ? 'hl' : t === 'erase' ? 'erase' : 'pen';
+  const kind = t === 'hl' ? 'hl' : t === 'erase' ? 'erase' : t === 'ink' ? 'ink' : 'pen';
   const wd = kind === 'hl' ? 0.012 + MK.size * 0.004 : kind === 'erase' ? 0.01 + MK.size * 0.006 : 0.0015 + MK.size * 0.0012;
   MK.ann.push({ t: 'path', kind, color: MK.color, w: wd, pts: [p.x, p.y] });
   MK.drag = { mode: 'draw' };
@@ -2255,8 +2273,29 @@ const mkUp = () => {
   const D = MK.drag; MK.drag = null;
   if (D && D.mode === 'rect') { const a = MK.ann[MK.ann.length - 1]; if (a.w < 0.01 || a.h < 0.005) { MK.ann.pop(); MK.undo.pop(); } }
   drawMark();
+  if (D && MK.tool === 'ink') renderMkOpts();
 };
 mkc.addEventListener('pointerup', mkUp); mkc.addEventListener('pointercancel', mkUp);
+/** Escritura a mano → texto (el modelo del idioma se descarga la primera vez) */
+async function inkToText() {
+  const ink = MK.ann.filter(x => x.t === 'path' && x.kind === 'ink');
+  if (!ink.length) return;
+  if (!(NAT && AndroidBridge.inkText)) return toast('Disponible en la app del teléfono');
+  const { w, h } = MK.view;
+  let t = 0; const strokes = ink.map(a => { const pts = []; for (let k = 0; k < a.pts.length; k += 2) { pts.push([a.pts[k] * w, a.pts[k + 1] * h, t]); t += 12; } t += 300; return pts; });
+  busy('Leyendo tu letra…'); await frame();
+  window.nativeInkState = s => { if (s === 'download') $('busyTxt').textContent = 'Descargando el lector de letra a mano (solo la primera vez)…'; };
+  let txt = '';
+  try { txt = (await natCall('inkText', JSON.stringify(strokes), 'es')).trim(); } catch (e) { unbusy(); return toast('No se pudo leer: ' + e.message); }
+  unbusy();
+  if (!txt) return toast('No se entendió lo escrito. Prueba con letra más grande.');
+  let x1 = 1, y1 = 1, y2 = 0; for (const a of ink) for (let k = 0; k < a.pts.length; k += 2) { x1 = Math.min(x1, a.pts[k]); y1 = Math.min(y1, a.pts[k + 1]); y2 = Math.max(y2, a.pts[k + 1]); }
+  pushUndo();
+  MK.ann = MK.ann.filter(x => !(x.t === 'path' && x.kind === 'ink'));
+  MK.ann.push({ t: 'text', x: x1, y: y1, s: Math.max(0.035, Math.min(0.09, (y2 - y1) * h / w * 0.8)), color: ink[0].color || MK.color, text: txt });
+  MK.sel = MK.ann.length - 1; setToolKeepSel('move');
+  toast('Convertido: ' + txt.slice(0, 40));
+}
 function setToolKeepSel(t) { const s = MK.sel; setTool(t); MK.sel = s; renderMkOpts(); drawMark(); }
 addEventListener('resize', () => { if (!$('vMark').hidden) { layoutMark(); drawMark(); } });
 $('mkCancel').onclick = async () => {
@@ -2837,6 +2876,49 @@ function openSheet(title, note) {
 $('shClose').onclick = () => { $('sheet').hidden = true; if (SPK.on && AndroidBridge.stopSpeak) AndroidBridge.stopSpeak(); };
 $('shCopy').onclick = () => { const t = $('shTxt').value; if (!t.trim()) return toast('No hay texto para copiar.'); AndroidBridge.copyText(t); toast('Texto copiado'); };
 $('shShare').onclick = () => { const t = $('shTxt').value; if (!t.trim()) return toast('No hay texto para compartir.'); AndroidBridge.shareText(t); };
+/** Datos encontrados en el texto con su acción: llamar, escribir, abrir, agendar, guardar contacto, hacer lista */
+function renderData(text) {
+  const box = $('shCodes'), d = S.findData(text);
+  const card = (title, value, acts) => {
+    const el = document.createElement('div'); el.className = 'code dat';
+    const t = document.createElement('b'); t.textContent = title; const v = document.createElement('p'); v.textContent = value;
+    const nav = document.createElement('nav');
+    acts.forEach(([l, fn], i) => { const b = document.createElement('button'); b.textContent = l; if (!i) b.className = 'pri'; b.onclick = fn; nav.append(b); });
+    el.append(t, v, nav); box.append(el);
+  };
+  const copy = v => () => { AndroidBridge.copyText(v); toast('Copiado'); };
+  const c = S.parseCard(text);
+  if ((c.phone || c.email) && (c.name || c.company)) card('Tarjeta de presentación', [c.name, c.title, c.company, c.phone, c.email].filter(Boolean).join(' · '), [['Guardar contacto', () => AndroidBridge.addContact ? AndroidBridge.addContact(c.name, c.phone, c.email, c.company, c.title, c.web) : toast('Disponible en la app del teléfono')]]);
+  for (const p of d.phones.slice(0, 6)) card('Teléfono', p.value, [['Llamar', () => AndroidBridge.openUrl('tel:' + p.tel)], ['WhatsApp', () => AndroidBridge.openUrl('https://wa.me/' + p.wa)], ['Copiar', copy(p.value)]]);
+  for (const e of d.emails.slice(0, 6)) card('Correo', e.value, [['Escribir', () => AndroidBridge.openUrl('mailto:' + e.value)], ['Copiar', copy(e.value)]]);
+  for (const u of d.urls.slice(0, 6)) card('Enlace', u.value, [['Abrir', () => AndroidBridge.openUrl(u.url)], ['Copiar', copy(u.value)]]);
+  for (const f of d.dates.slice(0, 6)) {
+    const when = new Date(f.ms).toLocaleString('es-SV', f.allDay ? { dateStyle: 'full' } : { dateStyle: 'full', timeStyle: 'short' });
+    card('Fecha', `${f.value} → ${when}`, [['Agregar al calendario', async () => { const title = (await askText(curDoc ? curDoc.name : '', 'Nombre del evento', 'Agregar')).trim(); if (!title) return; AndroidBridge.addEvent ? AndroidBridge.addEvent(title, f.ms, !!f.allDay) : toast('Disponible en la app del teléfono'); }], ['Copiar', copy(f.value)]]);
+  }
+  for (const m of d.money.slice(0, 6)) card('Monto', m.value, [['Copiar', copy(m.value)]]);
+  const lines = text.split('\n').map(s => s.replace(/^[-•*·☐☑□✓✔\d.)\s]+/, '').trim()).filter(s => s && !/^— Página/.test(s));
+  if (lines.length >= 2) card('Lista', `${lines.length} renglones`, [['Hacer lista para marcar', () => openChecklist(lines)]]);
+}
+/* Lista de compras o pendientes a partir del texto */
+function openChecklist(lines) {
+  $('sheet').hidden = true;
+  const L = { items: lines.map(t => ({ t, on: false })) };
+  openGen('list'); $('genTitle').textContent = 'Lista';
+  const draw = () => {
+    const box = $('genForm'); box.textContent = '';
+    L.items.forEach((x, i) => {
+      const r = document.createElement('label'); r.className = 'chk ckl'; r.innerHTML = `<input type="checkbox" ${x.on ? 'checked' : ''}><span></span>`;
+      r.querySelector('span').textContent = x.t; r.querySelector('input').onchange = e => { x.on = e.target.checked; draw(); };
+      box.append(r);
+    });
+    $('genStat').textContent = ''; $('genTitle').textContent = `Lista · ${L.items.filter(x => x.on).length} de ${L.items.length}`;
+  };
+  const asText = () => L.items.map(x => (x.on ? '☑ ' : '☐ ') + x.t).join('\n');
+  genActs([['Agregar', 'plus', async () => { const v = (await askText('', 'Nuevo renglón', 'Agregar')).trim(); if (v) { L.items.push({ t: v, on: false }); draw(); } }], ['Copiar', 'copy', () => { AndroidBridge.copyText(asText()); toast('Lista copiada'); }], ['Compartir', 'share', () => AndroidBridge.shareText(asText())]]);
+  $('genActs').classList.add('eq3');
+  draw();
+}
 function renderCodes(codes) {
   const box = $('shCodes'); box.textContent = '';
   for (const c of codes || []) {
@@ -2890,6 +2972,7 @@ $('docText').onclick = async () => {
   const all = parts.join('\n\n');
   openSheet('Texto del documento', all.replace(/— Página \d+ —|\(sin texto\)/g, '').trim() ? 'Puedes corregir el texto aquí antes de copiarlo o compartirlo.' : 'No se encontró texto en este documento.');
   renderCodes(codes);
+  renderData(all);
   $('shTxt').value = all;
 };
 
@@ -3842,6 +3925,9 @@ $('idIn').addEventListener('change', async e => {
       try {
         const mc = (await nativeSegment(c)).mask;
         ID.mask = await sdPostMask(c, mc); ID.base = autoFrame(ID.mask, c.width, c.height);
+        // con la cara detectada el encuadre es más exacto (cabeza centrada y a la altura correcta)
+        const fs = await findFaces(c);
+        if (fs.length) { const f = fs.reduce((a, b) => a.w * a.h > b.w * b.h ? a : b); ID.base = { top: (f.y - f.h * 0.38) * c.height, headH: f.h * 1.38 * c.height, headW: f.w * c.width, cx: (f.x + f.w / 2) * c.width }; }
         $('idNote').textContent = ID.base ? 'Fondo cambiado. Ajusta con los controles si hace falta.' : 'No se encontró a la persona: ajusta el recorte a mano.';
       } catch (err) {
         $('idNote').textContent = /waiting|download|descarg/i.test(err.message) ? 'Google Play está descargando la herramienta para quitar el fondo. Prueba otra vez en un minuto (con internet).' : 'No se pudo quitar el fondo: ' + err.message;
@@ -5283,6 +5369,13 @@ function sdPush(it, entry) {
   while (it.undo.length > 1 && (it.undo.length > 12 || tot > full * 1.5)) { const x = it.undo.shift(); tot -= x.data.width * x.data.height; }
 }
 /** Varita: quita el pedazo tocado (crece por color parecido dentro del recorte) */
+/** Llama a un método nativo que responde por nativeSeg / nativeSegError */
+function natCall(fn, ...args) { return new Promise((res, rej) => { const id = 'n' + (++segSeq); segWait.set(id, { res, rej }); try { AndroidBridge[fn](id, ...args); } catch (e) { segWait.delete(id); rej(e); } }); }
+/** Caras en una imagen (canvas): [{x, y, w, h}] de 0 a 1 */
+async function findFaces(c) {
+  if (!(NAT && AndroidBridge.faces)) return [];
+  try { const small = scaledCanvas(c, c.width, c.height, 1600); const b64 = await toB64(await toBlob(small, 'image/jpeg', 0.92), 1600); return JSON.parse(await natCall('faces', b64)).map(([x, y, w, h]) => ({ x, y, w, h })); } catch (e) { return []; }
+}
 /** Selección con un toque del teléfono (MediaPipe): máscara del objeto tocado al tamaño de la foto, o null */
 async function nativeTap(c, x, y) {
   if (!(NAT && AndroidBridge.tapSegment)) return null;
@@ -5933,7 +6026,19 @@ async function itOpenMark() {
   const c = await itCanvas(PT.files[0], 1800); unbusy();
   const b = document.createElement('canvas'); b.width = c.width; b.height = c.height; b.getContext('2d').drawImage(c, 0, 0);
   await openMarkEditor(b, PT.ann[0] || [], ann => { PT.ann[0] = ann; PT.dirty = true; itPreview(); }, PT.tool === 'iblur' ? [['move', 'Mover', 'move'], ['rect', 'Tapar', 'cover']] : null);
-  if (PT.tool === 'iblur') { MK.rectStyle = 'blur'; setTool('rect'); }
+  if (PT.tool === 'iblur') { MK.rectStyle = 'blur'; setTool('rect'); if (!(PT.ann[0] && PT.ann[0].length)) coverFaces(true); }
+}
+/** Tapa (pixela) todas las caras que encuentra en la imagen del editor de marcas */
+async function coverFaces(auto) {
+  if (!(NAT && AndroidBridge.faces)) { if (!auto) toast('Disponible en la app del teléfono'); return; }
+  busy('Buscando caras…'); await frame();
+  const fs = await findFaces(MK.base); unbusy();
+  if (!fs.length) { if (!auto) toast('No se encontraron caras.'); return; }
+  pushUndo();
+  const style = MK.rectStyle === 'black' || MK.rectStyle === 'white' ? MK.rectStyle : 'blur';
+  for (const f of fs) { const px = f.w * 0.15, py = f.h * 0.2; MK.ann.push({ t: 'rect', x: Math.max(0, f.x - px), y: Math.max(0, f.y - py), w: Math.min(1, f.w + 2 * px), h: Math.min(1, f.h + 2 * py), style }); }
+  drawMark(); renderMkOpts();
+  toast(fs.length === 1 ? '1 cara tapada' : `${fs.length} caras tapadas`);
 }
 function itCropUI(src) {
   const box = $('toolPages'); box.textContent = '';
@@ -6294,6 +6399,7 @@ function genActs(list) {
 }
 $('genBack').onclick = () => { $('vGen').hidden = true; };
 function openGen(k) {
+  $('genActs').classList.remove('eq3');
   GEN.k = k; $('genPrev').textContent = ''; $('genForm').textContent = ''; $('genActs').textContent = ''; $('genStat').textContent = '';
   $('genTitle').textContent = { qr: 'Crear QR', bar: 'Código de barras', labels: 'Etiquetas en lote', check: 'Verificar EAN/UPC', hist: 'Historial', contres: 'Escaneo continuo' }[k];
   $('vGen').hidden = false;
