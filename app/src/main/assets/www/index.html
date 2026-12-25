@@ -2735,7 +2735,7 @@ $('rvCrop').onclick = async () => {
 const backToReview = () => { show('vReview'); requestAnimationFrame(() => { const b = $('slides'); b.scrollLeft = cur * b.clientWidth; renderAround(); }); };
 $('cropBack').onclick = () => { if (MS.editing) { MS.editing = false; show('vHome'); $('vUtil').hidden = !MS.utilWas; $('vMeas').hidden = false; requestAnimationFrame(() => { msLayout(); msDraw(); }); return; } backToReview(); };
 $('bCropOk').onclick = () => {
-  if (MS.editing) { MS.editing = false; MS.quad = pts.slice(0, 8); MS.lines = []; show('vHome'); $('vUtil').hidden = !MS.utilWas; $('vMeas').hidden = false; requestAnimationFrame(() => { msLayout(); msHomog(); msDraw(); }); return; }
+  if (MS.editing) { MS.editing = false; MS.quad = pts.slice(0, 8); MS.lines = []; MS.polys = []; MS.poly = []; show('vHome'); $('vUtil').hidden = !MS.utilWas; $('vMeas').hidden = false; requestAnimationFrame(() => { msLayout(); msHomog(); msDraw(); }); return; }
   if (!validQuad()) { toast('Las esquinas no forman un cuadrilátero válido.'); return; }
   const it = batch.items[cur];
   const sh = free ? free.slice() : null;
@@ -5921,24 +5921,41 @@ $('lvlCal').onclick = () => { LVL.off = LVL.last.slice(); store.set('lvlOff', LV
 $('lvlReset').onclick = () => { LVL.off = [0, 0]; store.set('lvlOff', LVL.off); toast('Calibración quitada'); };
 
 /* ---- Medir en una foto con una referencia de tamaño conocido ---- */
-const MS_REFS = [['carta', 'Hoja carta', 215.9, 279.4], ['a4', 'Hoja A4', 210, 297], ['card', 'Tarjeta o DUI', 85.6, 53.98], ['oficio', 'Hoja oficio', 215.9, 330.2], ['custom', 'Otra medida', 0, 0]];
-const MS = { img: null, quad: null, ref: store.get('msRef', 'carta'), custom: store.get('msCustom', [100, 100]), H: null, lines: [], cur: null, unit: store.get('msUnit', 'cm'), view: null };
+const MS_REFS = [['carta', 'Hoja carta', 215.9, 279.4], ['a4', 'Hoja A4', 210, 297], ['oficio', 'Hoja oficio', 215.9, 330.2], ['card', 'Tarjeta o DUI', 85.6, 53.98], ['custom', 'Otra cosa rectangular', 0, 0]];
+const MS = { img: null, quad: null, detected: null, ref: null, custom: store.get('msCustom', [100, 100]), refLine: null, refLen: 0, H: null, lines: [], polys: [], poly: [], cur: null, mode: 'dist', step: '', unit: store.get('msUnit', 'cm'), view: null };
 $('msIn').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  busy('Buscando la referencia…'); await frame();
+  busy('Abriendo la foto…'); await frame();
   try {
     const bmp = await openBitmap(f); MS.img = scaledCanvas(bmp, bmp.width, bmp.height, 2400); bmp.close && bmp.close();
-    MS.lines = []; MS.cur = null; MS.quad = null;
-    if (await needCV()) { const m = cv.imread(MS.img); const p = S.detect(cv, m); m.delete(); if (p) MS.quad = p.slice(0, 8); }
+    Object.assign(MS, { lines: [], polys: [], poly: [], cur: null, quad: null, detected: null, ref: null, refLine: null, H: null, step: '', mode: 'dist' });
+    if (await needCV()) { const m = cv.imread(MS.img); const p = S.detect(cv, m); m.delete(); if (p) MS.detected = p.slice(0, 8); }
   } catch (er) { unbusy(); return toast('No se pudo abrir la foto.'); }
   unbusy();
-  $('vMeas').hidden = false; msRefUi(); requestAnimationFrame(() => { msLayout(); msHomog(); msDraw(); });
-  if (!MS.quad) { toast('No se encontró la hoja o tarjeta. Marca sus 4 esquinas.'); msEditRef(); }
+  $('vMeas').hidden = false; msModeUi(); requestAnimationFrame(() => { msLayout(); msDraw(); msAskRef(); });
 });
-function msRefUi() {
-  const box = $('msRef'); box.textContent = ''; box.className = 'chips';
-  for (const [k, l] of MS_REFS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = l; b.setAttribute('aria-pressed', String(MS.ref === k)); b.onclick = async () => { if (k === 'custom') { const v = (await askText(MS.custom.join(' x '), 'Medida de la referencia en mm (ancho x alto)', 'Usar')).trim(); const m = v.match(/(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)/); if (!m) return toast('Escribe algo como 100 x 150'); MS.custom = [parseFloat(m[1].replace(',', '.')), parseFloat(m[2].replace(',', '.'))]; store.set('msCustom', MS.custom); } MS.ref = k; store.set('msRef', k); msRefUi(); msHomog(); msDraw(); }; box.append(b); }
-  $('msUnit').querySelector('span') ? $('msUnit').querySelector('span').textContent = MS.unit : ($('msUnit').lastChild.textContent = MS.unit);
+/* la referencia la elige la persona: nunca se supone que un rectángulo cualquiera es una hoja */
+async function msAskRef() {
+  const opts = MS_REFS.map(([v, l, w, h]) => ({ v, label: w ? `${l} (${(w / 10).toLocaleString('es-SV')} × ${(h / 10).toLocaleString('es-SV')} cm)` : l + ' (escribes su ancho y alto)' }))
+    .concat([{ v: 'line', label: 'Una medida que conozco (trazas una línea y escribes cuánto mide)' }]);
+  const v = await pickOption('¿Qué hay en la foto de tamaño conocido?', 'Para medir hace falta algo cuya medida sepas, sobre la misma superficie que vas a medir (piso, pared, mesa).', opts);
+  if (!v) { if (!MS.H) $('msInfo').textContent = 'Elige una referencia para poder medir.'; return; }
+  if (v === 'custom') {
+    const t = (await askText(MS.custom.map(x => x / 10).join(' x '), 'Ancho x alto en cm (por ejemplo 60 x 60)', 'Usar')).trim();
+    const m = t.match(/(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)/); if (!m) { toast('Escribe algo como 60 x 60'); return msAskRef(); }
+    MS.custom = [parseFloat(m[1].replace(',', '.')) * 10, parseFloat(m[2].replace(',', '.')) * 10]; store.set('msCustom', MS.custom);
+  }
+  MS.ref = v; MS.lines = []; MS.polys = []; MS.poly = [];
+  if (v === 'line') { MS.quad = null; MS.H = null; MS.refLine = null; MS.step = 'refline'; msDraw(); return; }
+  MS.refLine = null; MS.step = '';
+  if (MS.detected) { MS.quad = MS.detected.slice(); msHomog(); msDraw(); toast('Revisa que el contorno verde quede justo sobre la referencia. Si no, toca «Referencia».'); }
+  else { toast('Marca las 4 esquinas de la referencia.'); msEditRef(); }
+}
+function msModeUi() {
+  const box = $('msRef'); box.textContent = '';
+  for (const [k, l] of [['dist', 'Distancia'], ['area', 'Área']]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = l; b.setAttribute('aria-pressed', String(MS.mode === k)); b.onclick = () => { MS.mode = k; MS.poly = []; msModeUi(); msDraw(); }; box.append(b); }
+  const r = document.createElement('button'); r.type = 'button'; r.textContent = 'Cambiar referencia'; r.onclick = msAskRef; box.append(r);
+  const sp = $('msUnit').querySelector('span'); if (sp) sp.textContent = MS.unit; else $('msUnit').lastChild.textContent = MS.unit;
 }
 function msLayout() {
   const st = $('msStage'), d = window.devicePixelRatio || 1, W = st.clientWidth, H = st.clientHeight, s = Math.min(W / MS.img.width, H / MS.img.height);
@@ -5946,47 +5963,98 @@ function msLayout() {
   c.style.width = w + 'px'; c.style.height = hh + 'px'; c.style.left = (W - w) / 2 + 'px'; c.style.top = (H - hh) / 2 + 'px';
   c.width = Math.round(w * d); c.height = Math.round(hh * d); MS.view = { s, d, w, hh };
 }
-/* homografía foto → milímetros sobre el plano de la referencia */
+/* foto → milímetros: con 4 esquinas se corrige la perspectiva; con una línea conocida, solo la escala */
 function msHomog() {
-  MS.H = null; if (!MS.quad || !cv) return;
+  MS.H = null;
+  if (MS.ref === 'line') { if (!MS.refLine || !MS.refLen) return; const px = Math.hypot(MS.refLine[2] - MS.refLine[0], MS.refLine[3] - MS.refLine[1]); const k = MS.refLen / px; MS.H = [k, 0, 0, 0, k, 0, 0, 0, 1]; return; }
+  if (!MS.quad || !cv) return;
   let [rw, rh] = MS.ref === 'custom' ? MS.custom : MS_REFS.find(r => r[0] === MS.ref).slice(2);
   const q = MS.quad, P = i => [q[2 * i] * MS.img.width, q[2 * i + 1] * MS.img.height];
   const side = (a, b) => Math.hypot(P(a)[0] - P(b)[0], P(a)[1] - P(b)[1]);
   const top = (side(0, 1) + side(3, 2)) / 2, left = (side(0, 3) + side(1, 2)) / 2;
-  if ((top > left) !== (rw > rh)) [rw, rh] = [rh, rw];   // la hoja puede estar acostada
+  if ((top > left) !== (rw > rh)) [rw, rh] = [rh, rw];   // la referencia puede estar acostada
   const a = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 1, 2, 3].flatMap(P)), b = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, rw, 0, rw, rh, 0, rh]);
   const M = cv.getPerspectiveTransform(a, b); MS.H = Array.from(M.data64F); a.delete(); b.delete(); M.delete();
 }
 const msMM = (x, y) => { const h = MS.H, w = h[6] * x + h[7] * y + h[8]; return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w]; };
 function msDist(l) { const a = msMM(l[0], l[1]), b = msMM(l[2], l[3]); return Math.hypot(a[0] - b[0], a[1] - b[1]); }
 function msFmt(mm) { const u = MS.unit; return u === 'cm' ? (mm / 10).toFixed(mm < 100 ? 2 : 1) + ' cm' : u === 'm' ? (mm / 1000).toFixed(3) + ' m' : u === 'in' ? (mm / 25.4).toFixed(2) + ' pulg' : mm.toFixed(0) + ' mm'; }
+function msArea(poly) {
+  const P = poly.map(([x, y]) => msMM(x, y)); let a = 0, per = 0;
+  for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; per += Math.hypot(q[0] - p[0], q[1] - p[1]); }
+  return [Math.abs(a) / 2, per];
+}
+function msFmtA(mm2) {
+  const u = MS.unit;
+  if (u === 'in') return (mm2 / 645.16).toFixed(1) + ' pulg²';
+  if (u === 'mm') return mm2.toFixed(0) + ' mm²';
+  if (u === 'm' || mm2 >= 1e6) return (mm2 / 1e6).toFixed(mm2 >= 1e7 ? 2 : 3) + ' m²';
+  return (mm2 / 100).toFixed(mm2 < 1e4 ? 2 : 1) + ' cm²';
+}
+function msLabel(g, t, x, y, s) {
+  const fs = 16 / s; g.font = `800 ${fs}px Manrope, system-ui, sans-serif`; const tw = g.measureText(t).width;
+  g.fillStyle = '#000000c0'; g.fillRect(x - tw / 2 - 6 / s, y - fs, tw + 12 / s, fs * 1.5); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y - fs * 0.25); g.textAlign = 'start';
+}
 function msDraw() {
   const c = $('msCv'), g = c.getContext('2d'), { s, d } = MS.view; g.setTransform(d * s, 0, 0, d * s, 0, 0);
   g.drawImage(MS.img, 0, 0);
-  const lw = 3 / s;
+  const lw = 3 / s, dot = (x, y, col) => { g.beginPath(); g.arc(x, y, 7 / s, 0, 7); g.fillStyle = col; g.fill(); g.lineWidth = 2 / s; g.strokeStyle = '#000'; g.stroke(); };
   if (MS.quad) { g.beginPath(); for (let i = 0; i < 4; i++) { const x = MS.quad[2 * i] * MS.img.width, y = MS.quad[2 * i + 1] * MS.img.height; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); g.lineWidth = lw; g.strokeStyle = '#00d27a'; g.setLineDash([10 / s, 6 / s]); g.stroke(); g.setLineDash([]); }
-  const all = MS.cur ? MS.lines.concat([MS.cur]) : MS.lines;
+  const rl = MS.step === 'refline' && MS.cur ? MS.cur : MS.refLine;
+  if (rl) { g.lineWidth = lw; g.strokeStyle = '#00d27a'; g.beginPath(); g.moveTo(rl[0], rl[1]); g.lineTo(rl[2], rl[3]); g.stroke(); dot(rl[0], rl[1], '#00d27a'); dot(rl[2], rl[3], '#00d27a'); if (MS.refLen && rl === MS.refLine) msLabel(g, 'Referencia ' + msFmt(MS.refLen), (rl[0] + rl[2]) / 2, (rl[1] + rl[3]) / 2, s); }
+  for (const P of MS.polys.concat(MS.poly.length ? [MS.poly] : [])) {
+    const closed = P !== MS.poly;
+    g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (closed) g.closePath();
+    if (closed) { g.fillStyle = '#ffd40040'; g.fill(); }
+    g.lineWidth = lw; g.strokeStyle = '#ffd400'; g.stroke();
+    P.forEach(([x, y], i) => dot(x, y, i === 0 && !closed ? '#fff' : '#ffd400'));
+    if (MS.H && P.length >= 3) { const [a, per] = msArea(P); const cx = P.reduce((t, p) => t + p[0], 0) / P.length, cy = P.reduce((t, p) => t + p[1], 0) / P.length; msLabel(g, msFmtA(a), cx, cy, s); if (closed) msLabel(g, 'Perímetro ' + msFmt(per), cx, cy + 24 / s, s); }
+  }
+  const all = MS.mode === 'dist' && MS.step !== 'refline' && MS.cur ? MS.lines.concat([MS.cur]) : MS.lines;
   for (const l of all) {
     g.lineWidth = lw; g.strokeStyle = '#ffd400'; g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(l[2], l[3]); g.stroke();
-    for (const [x, y] of [[l[0], l[1]], [l[2], l[3]]]) { g.beginPath(); g.arc(x, y, 7 / s, 0, 7); g.fillStyle = '#ffd400'; g.fill(); g.lineWidth = 2 / s; g.strokeStyle = '#000'; g.stroke(); }
-    if (MS.H) {
-      const t = msFmt(msDist(l)), fs = 16 / s, mx = (l[0] + l[2]) / 2, my = (l[1] + l[3]) / 2;
-      g.font = `800 ${fs}px Manrope, system-ui, sans-serif`; const tw = g.measureText(t).width;
-      g.fillStyle = '#000000c0'; g.fillRect(mx - tw / 2 - 6 / s, my - fs, tw + 12 / s, fs * 1.5); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, mx, my - fs * 0.25); g.textAlign = 'start';
-    }
+    dot(l[0], l[1], '#ffd400'); dot(l[2], l[3], '#ffd400');
+    if (MS.H) msLabel(g, msFmt(msDist(l)), (l[0] + l[2]) / 2, (l[1] + l[3]) / 2, s);
   }
-  $('msInfo').textContent = !MS.quad ? 'Marca las 4 esquinas de la referencia con «Referencia».' : MS.lines.length ? `${MS.lines.length} ${MS.lines.length === 1 ? 'medida' : 'medidas'}. La medida es exacta sobre el mismo plano que la referencia.` : 'Toca dos puntos para medir entre ellos (sobre el mismo plano que la referencia).';
+  $('msInfo').textContent = MS.step === 'refline' ? 'Traza una línea sobre algo cuya medida conoces (un azulejo, una puerta, una regla).'
+    : !MS.H ? 'Elige una referencia para poder medir.'
+    : MS.mode === 'area' ? (MS.poly.length ? (MS.poly.length < 3 ? 'Sigue tocando las esquinas.' : 'Toca el primer punto (blanco) para cerrar la figura.') : 'Toca las esquinas de lo que quieres medir; al final toca el primer punto.')
+    : (MS.lines.length ? 'Exacto sobre la misma superficie que la referencia.' : 'Arrastra de un punto a otro para medir.');
 }
 const msPt = e => { const r = $('msCv').getBoundingClientRect(); return [(e.clientX - r.left) / r.width * MS.img.width, (e.clientY - r.top) / r.height * MS.img.height]; };
-$('msCv').addEventListener('pointerdown', e => { if (!MS.quad) return; e.preventDefault(); $('msCv').setPointerCapture(e.pointerId); const p = msPt(e); MS.cur = [p[0], p[1], p[0], p[1]]; msDraw(); });
+$('msCv').addEventListener('pointerdown', e => {
+  if (!MS.img) return; e.preventDefault();
+  const p = msPt(e);
+  if (MS.step === 'refline' || (MS.H && MS.mode === 'dist')) { $('msCv').setPointerCapture(e.pointerId); MS.cur = [p[0], p[1], p[0], p[1]]; msDraw(); return; }
+  if (MS.H && MS.mode === 'area') {
+    const tol = 22 / MS.view.s;
+    if (MS.poly.length >= 3 && Math.hypot(p[0] - MS.poly[0][0], p[1] - MS.poly[0][1]) < tol) { MS.polys.push(MS.poly); MS.poly = []; }
+    else MS.poly.push(p);
+    msDraw(); return;
+  }
+  if (!MS.H) msAskRef();
+});
 $('msCv').addEventListener('pointermove', e => { if (!MS.cur) return; const p = msPt(e); MS.cur[2] = p[0]; MS.cur[3] = p[1]; msDraw(); });
-const msUp = () => { if (!MS.cur) return; if (Math.hypot(MS.cur[2] - MS.cur[0], MS.cur[3] - MS.cur[1]) > 8) MS.lines.push(MS.cur); MS.cur = null; msDraw(); };
+const msUp = async () => {
+  if (!MS.cur) return; const l = MS.cur; MS.cur = null;
+  if (Math.hypot(l[2] - l[0], l[3] - l[1]) <= 8) return msDraw();
+  if (MS.step === 'refline') {
+    MS.refLine = l; msDraw();
+    const t = (await askText('', '¿Cuánto mide esa línea en la realidad? (en cm)', 'Usar')).replace(',', '.').trim();
+    const v = parseFloat(t);
+    if (!(v > 0)) { MS.refLine = null; msDraw(); return toast('Escribe la medida en centímetros, por ejemplo 90'); }
+    MS.refLen = v * 10; MS.step = ''; msHomog(); msDraw();
+    toast('Listo. Es exacto si la foto está tomada de frente y lo que mides está a la misma distancia que tu referencia. Para más exactitud usa una hoja o tarjeta.');
+    return;
+  }
+  MS.lines.push(l); msDraw();
+};
 $('msCv').addEventListener('pointerup', msUp); $('msCv').addEventListener('pointercancel', msUp);
 pinchZoom($('msStage'), { el: $('msCv'), max: 6, pan1: () => false, cancel: () => { MS.cur = null; msDraw(); } });
-$('msUndo').onclick = () => { MS.lines.pop(); msDraw(); };
+$('msUndo').onclick = () => { if (MS.mode === 'area') { if (MS.poly.length) MS.poly.pop(); else MS.polys.pop(); } else MS.lines.pop(); msDraw(); };
 $('msClose').onclick = () => { $('vMeas').hidden = true; MS.img = null; };
-$('msUnit').onclick = () => { const us = ['cm', 'mm', 'm', 'in']; MS.unit = us[(us.indexOf(MS.unit) + 1) % us.length]; store.set('msUnit', MS.unit); msRefUi(); msDraw(); };
-$('msEdges').onclick = msEditRef;
+$('msUnit').onclick = () => { const us = ['cm', 'mm', 'm', 'in']; MS.unit = us[(us.indexOf(MS.unit) + 1) % us.length]; store.set('msUnit', MS.unit); msModeUi(); msDraw(); };
+$('msEdges').onclick = () => { if (MS.ref === 'line') { MS.step = 'refline'; MS.refLine = null; MS.H = null; msDraw(); } else if (MS.ref) msEditRef(); else msAskRef(); };
 $('msShare').onclick = async () => {
   if (!MS.img) return;
   // foto a tamaño completo con las medidas dibujadas
