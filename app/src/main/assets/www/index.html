@@ -241,7 +241,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
   <div class="row"><span>Contraste</span><input type="range" id="adjC" min="-50" max="50" step="1"><output id="adjCo"></output></div>
   <div class="row"><span>Nitidez</span><input type="range" id="adjS" min="0" max="100" step="5"><output id="adjSo"></output></div>
   <div class="tg">
-    <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-frame"/></svg><span>Rellenar esquinas redondeadas</span><input type="checkbox" id="adjCorner" role="switch"></label>
+    <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-frame"/></svg><span>Limpiar orillas y esquinas redondeadas</span><input type="checkbox" id="adjCorner" role="switch"></label>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-mirror"/></svg><span>Voltear (espejo)</span><input type="checkbox" id="adjMirror" role="switch"></label>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-eraser"/></svg><span>Quitar tinta azul o roja</span><input type="checkbox" id="adjInk" role="switch"></label>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-book"/></svg><span>Alisar página de libro (renglones curvos)</span><input type="checkbox" id="adjBook" role="switch"></label>
@@ -1766,7 +1766,7 @@ async function warpedRot(it, maxSide) {
   const m = await srcMat(it, maxSide);
   let w = it.shape && it.shape.length >= 6 ? S.shapeCrop(cv, m, it.shape) : S.warp(cv, m, it.pts);
   m.delete();
-  if (!it.shape && it.corners !== false) { try { S.fillCorners(cv, w); } catch (e) {} }
+  if (!it.shape && it.corners !== false) { try { S.cleanEdges(cv, w); S.fillCorners(cv, w); } catch (e) {} }
   if (it.mirror) S.mirror(cv, w);
   if (it.noInk) { const x = S.removeInk(cv, w); w.delete(); w = x; }
   if (it.fixBook || it.noFing || it.noGlare) {
@@ -1789,6 +1789,8 @@ function finishMat(it, w) {
     if (o3.cols === b3.cols && o3.rows === b3.rows) { cv.addWeighted(b3, 1 - a / 100, o3, a / 100, 0, o3); b3.delete(); out = o3; }
     else { b3.delete(); out = o3; }
   }
+  // ya sin sombras, el papel queda claro: se limpia otra vez lo que se coló del fondo en las orillas
+  if (it.filter !== 'original' && it.filter !== 'vivo' && !it.shape && it.corners !== false) { try { S.cleanEdges(cv, out); S.fillCorners(cv, out); } catch (e) {} }
   S.adjust(cv, out, it.adj);
   return out;
 }

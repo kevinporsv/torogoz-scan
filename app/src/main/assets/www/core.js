@@ -797,8 +797,10 @@
     for (let i = 0; i < N; i += 3) if (ld[i] > p70) { sa += d[3 * i + 1]; sb += d[3 * i + 2]; c++; }
     const da = c ? (sa / c - 128) * o.wb : 0, db = c ? (sb / c - 128) * o.wb : 0;
 
+    const wk = o.white ? 0.62 * 255 : 0;  // desde aquí el papel se lleva suave a blanco puro
     for (let i = 0; i < N; i++) {
       let v = (ld[i] - lo) * gain;
+      if (o.white && v > wk) v = wk + (v - wk) * (255 - wk) / (238 - wk);
       d[3 * i] = v < 0 ? 0 : v > 255 ? 255 : v;
       let a = (d[3 * i + 1] - da - 128) * o.sat + 128, b = (d[3 * i + 2] - db - 128) * o.sat + 128;
       d[3 * i + 1] = a < 0 ? 0 : a > 255 ? 255 : a;
@@ -840,11 +842,11 @@
       const base = denoise(cv, rgb, sig);
       rgb.delete();
       const opts = {
-        mejorado: { shadow: 0.85, sat: 1.15, wb: 0.6, maxGain: 2.5, sharpen: noisy ? 0.2 : 0.4 },
-        sombras: { shadow: 1.0, sat: 1.0, wb: 0.4, maxGain: 2.0, sharpen: noisy ? 0 : 0.2 },
+        mejorado: { shadow: 1.0, sat: 1.15, wb: 0.7, maxGain: 2.5, white: true, sharpen: noisy ? 0.2 : 0.4 },
+        sombras: { shadow: 1.0, sat: 1.0, wb: 0.6, maxGain: 2.0, white: true, sharpen: noisy ? 0 : 0.2 },
         pizarra: { shadow: 1.0, sat: 1.7, wb: 0.9, maxGain: 3.0, sharpen: noisy ? 0.2 : 0.5 },
-        contraste: { shadow: 0.95, sat: 1.1, wb: 0.6, maxGain: 3.0, sharpen: noisy ? 0.3 : 0.6 },
-        grises: { shadow: 1.0, sat: 0, wb: 0, maxGain: 2.5, sharpen: noisy ? 0.2 : 0.4 },
+        contraste: { shadow: 1.0, sat: 1.1, wb: 0.7, maxGain: 3.0, white: true, sharpen: noisy ? 0.3 : 0.6 },
+        grises: { shadow: 1.0, sat: 0, wb: 0, maxGain: 2.5, white: true, sharpen: noisy ? 0.2 : 0.4 },
         tinta: { shadow: 1.0, sat: 0, wb: 0, maxGain: 3.0, sharpen: noisy ? 0.3 : 0.6 }
       }[f] || { shadow: 0.85, sat: 1.15, wb: 0.6, maxGain: 2.5, sharpen: 0.4 };
       const out = enhance(cv, base, opts);
@@ -912,6 +914,7 @@
       rellena con el color del borde de la hoja. Solo actúa si la punta es de otro color. */
   S.fillCorners = function (cv, rgb) {
     const W = rgb.cols, H = rgb.rows, d = rgb.data, ch = rgb.channels();
+    if (ch < 3) return false;
     const r = Math.max(6, Math.round(Math.min(W, H) * 0.12));
     if (r * 3 > Math.min(W, H)) return false;
     const px = (x, y) => (y * W + x) * ch;
@@ -944,6 +947,40 @@
       changed = changed || fill.length > 0;
     }
     return changed;
+  };
+
+  /** Orillas oscuras que se colaron del fondo (mesa) en un recorte un poco flojo: se rellenan con el
+      color del papel. Solo franjas angostas pegadas al borde, de otro color que el papel. */
+  S.cleanEdges = function (cv, rgb) {
+    const W = rgb.cols, H = rgb.rows, d = rgb.data, ch = rgb.channels();
+    const band = Math.max(4, Math.round(Math.min(W, H) * 0.065));
+    const px = (x, y) => (y * W + x) * ch;
+    let n = 0;
+    for (let side = 0; side < 4; side++) {
+      const len = side % 2 ? H : W;
+      // punto del lado: t a lo largo, k hacia adentro
+      const at = (t, k) => side === 0 ? px(t, k) : side === 1 ? px(W - 1 - k, t) : side === 2 ? px(t, H - 1 - k) : px(k, t);
+      // color del papel de este lado (un poco hacia adentro)
+      const s0 = [], s1 = [], s2 = [];
+      const g3 = ch >= 3;
+      for (let t = 0; t < len; t += 3) { const i = at(t, Math.round(band * 1.6)); s0.push(d[i]); s1.push(g3 ? d[i + 1] : d[i]); s2.push(g3 ? d[i + 2] : d[i]); }
+      const med = a => a.sort((x, y) => x - y)[a.length >> 1];
+      const ref = [med(s0), med(s1), med(s2)], refL = ref[0] + ref[1] + ref[2];
+      if (refL < 3 * 120) continue;                       // el papel de este lado no es claro: no se toca
+      const run = new Int16Array(len); let dark = 0;
+      for (let t = 0; t < len; t++) {
+        let s = 0, e = at(t, 0), eL = (g3 ? d[e] + d[e + 1] + d[e + 2] : 3 * d[e]);
+        while (s < 3 && refL - eL < 3 * 45) { s++; e = at(t, s); eL = (g3 ? d[e] + d[e + 1] + d[e + 2] : 3 * d[e]); }   // 1–2 px claros en la orilla no la salvan
+        if (refL - eL < 3 * 45) continue;                  // la orilla no es más oscura que el papel
+        let k = s;
+        while (k < band) { const i = at(t, k), L = g3 ? d[i] + d[i + 1] + d[i + 2] : 3 * d[i]; if (refL - L < 3 * 30 || Math.abs(L - eL) > 3 * 50) break; k++; }
+        if (k >= band) continue;                           // no termina dentro de la franja: es contenido
+        run[t] = k; if (k) dark++;
+      }
+      if (dark < len * 0.08) continue;                     // un puntito suelto no es una orilla
+      for (let t = 0; t < len; t++) for (let k = 0; k < run[t] + (run[t] ? 1 : 0) && k < band; k++) { const i = at(t, k); d[i] = ref[0]; if (g3) { d[i + 1] = ref[1]; d[i + 2] = ref[2]; } n++; }
+    }
+    return n > 0;
   };
 
   /** Contorno de un objeto de cualquier forma (círculo, etiqueta, pieza): n puntos 0..1, o null. */
