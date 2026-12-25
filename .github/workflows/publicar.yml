@@ -68,6 +68,11 @@ jobs:
             git push
           fi
 
+      - name: Modelo de selección con un toque (MediaPipe, Apache 2.0)
+        run: |
+          mkdir -p app/src/main/assets/models
+          curl -fsSL -o app/src/main/assets/models/magic_touch.tflite https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite
+          ls -lh app/src/main/assets/models
       - name: Compilar
         if: steps.v.outputs.existe != '1'
         run: |

@@ -66,6 +66,7 @@ import java.net.URL
  *  - actualizarse sola desde GitHub (version.json + APK del release), como Validador Etiquetas
  */
 class MainActivity : FragmentActivity() {
+    @Volatile private var toque: com.google.mediapipe.tasks.vision.interactivesegmenter.InteractiveSegmenter? = null
 
     private lateinit var web: WebView
     private var fileCallback: ValueCallback<Array<Uri>>? = null
@@ -571,11 +572,58 @@ class MainActivity : FragmentActivity() {
                         return Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP)
                     }
                     val res = JSONObject().put("w", bmp.width).put("h", bmp.height).put("fg", png(buf, bmp.width, bmp.height))
+                    // modelo de personas (incluido en la app): sirve para cortar adornos y piso pegados a la gente
+                    try {
+                        val sf = com.google.mlkit.vision.segmentation.Segmentation.getClient(
+                            com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions.Builder()
+                                .setDetectorMode(com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build())
+                        val pm = Tasks.await(sf.process(InputImage.fromBitmap(bmp, 0)))
+                        val pb = pm.buffer; pb.rewind()
+                        res.put("person", png(pb.asFloatBuffer(), pm.width, pm.height)).put("pw", pm.width).put("ph", pm.height)
+                        sf.close()
+                    } catch (e: Throwable) { }
                     val lista = org.json.JSONArray()
                     res.put("subjects", lista)
                     bmp.recycle(); ss.close()
                     js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})")
                 } catch (e: Throwable) {   // también falta de memoria: se avisa en vez de cerrar la app
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+
+        /** Selección con un toque (MediaPipe): devuelve la máscara del objeto que está en (x, y), 0..1. */
+        @JavascriptInterface fun tapSegment(id: String, b64: String, x: Float, y: Float) {
+            hilo.execute {
+                try {
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalArgumentException("imagen no válida")
+                    val seg = toque ?: com.google.mediapipe.tasks.vision.interactivesegmenter.InteractiveSegmenter.createFromOptions(this@MainActivity,
+                        com.google.mediapipe.tasks.vision.interactivesegmenter.InteractiveSegmenter.InteractiveSegmenterOptions.builder()
+                            .setBaseOptions(com.google.mediapipe.tasks.core.BaseOptions.builder().setModelAssetPath("models/magic_touch.tflite").build())
+                            .setOutputConfidenceMasks(true).setOutputCategoryMask(false).build()).also { toque = it }
+                    val img = com.google.mediapipe.framework.image.BitmapImageBuilder(bmp).build()
+                    val roi = com.google.mediapipe.tasks.vision.interactivesegmenter.InteractiveSegmenter.RegionOfInterest.create(
+                        com.google.mediapipe.tasks.components.containers.NormalizedKeypoint.create(x, y))
+                    val r = seg.segment(img, roi)
+                    val masks = r.confidenceMasks().orElseThrow { IllegalStateException("sin máscara") }
+                    // la máscara del objeto es la que tiene valor alto en el punto tocado
+                    var best: java.nio.FloatBuffer? = null; var bw = 0; var bh = 0; var bv = -1f
+                    for (m in masks) {
+                        val fb = com.google.mediapipe.framework.image.ByteBufferExtractor.extract(m).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer()
+                        val px = (x * (m.width - 1)).toInt().coerceIn(0, m.width - 1); val py = (y * (m.height - 1)).toInt().coerceIn(0, m.height - 1)
+                        val v = fb.get(py * m.width + px)
+                        if (v > bv) { bv = v; best = fb; bw = m.width; bh = m.height }
+                    }
+                    val fb = best ?: throw IllegalStateException("sin máscara")
+                    val inv = bv < 0.5f
+                    fb.rewind()
+                    val px = IntArray(bw * bh)
+                    for (i in px.indices) { var v = fb.get(); if (inv) v = 1f - v; val a = (v * 255f).toInt().coerceIn(0, 255); px[i] = (a shl 24) or 0xFFFFFF }
+                    val mb = Bitmap.createBitmap(px, bw, bh, Bitmap.Config.ARGB_8888)
+                    val o = java.io.ByteArrayOutputStream(); mb.compress(Bitmap.CompressFormat.PNG, 100, o); mb.recycle(); bmp.recycle()
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP))})")
+                } catch (e: Throwable) {
                     js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
                 }
             }

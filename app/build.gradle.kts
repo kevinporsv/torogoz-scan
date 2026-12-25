@@ -11,8 +11,8 @@ android {
         applicationId = "com.torogozstudio.scan"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.13.3"
+        versionCode = 21
+        versionName = "1.14.0"
         // Solo procesadores de celulares: ML Kit trae librerías nativas y así el APK pesa menos
         ndk { abiFilters += listOf("arm64-v8a") } // solo teléfonos de 64 bits: APK más liviano
     }
@@ -56,7 +56,7 @@ android {
     }
     androidResources {
         // opencv.js ya es grande y comprimirlo no ayuda; así carga más rápido
-        noCompress += listOf("js")
+        noCompress += listOf("js", "tflite")
     }
 }
 
@@ -73,6 +73,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    implementation("com.google.mediapipe:tasks-vision:0.10.21")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.mlkit:language-id:17.0.6")
 }

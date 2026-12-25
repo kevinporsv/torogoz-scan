@@ -117,7 +117,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
     </div>
     <div class="tools4">
       <button class="tile" id="pdfHub" type="button"><svg class="ic" aria-hidden="true"><use href="#i-pdf"/></svg><span>Herramientas PDF</span></button>
-      <label class="tile" for="qrCam" id="qrLbl" hidden><svg class="ic" aria-hidden="true"><use href="#i-qr"/></svg><span>Leer QR</span></label><button class="tile" id="codeHub" type="button"><svg class="ic" aria-hidden="true"><use href="#i-qr"/></svg><span>Códigos e inventario</span></button>
+      <label class="tile" for="qrCam" id="qrLbl" hidden><svg class="ic" aria-hidden="true"><use href="#i-qr"/></svg><span>Leer QR</span></label><button class="tile" id="codeHub" type="button"><svg class="ic" aria-hidden="true"><use href="#i-qr"/></svg><span>QR y códigos de barras</span></button>
       <button class="tile" id="docHub" type="button"><svg class="ic" aria-hidden="true"><use href="#i-card"/></svg><span>Trámites y Excel</span></button>
       <button class="tile" id="imgHub" type="button"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><span>Editar fotos</span></button>
     </div>
@@ -315,10 +315,9 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 
 <!-- ============ QR Y CÓDIGOS DE BARRAS ============ -->
 <section id="vCode" class="full lightfull" hidden>
-<div class="bar"><button id="codeClose" class="ib" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2>Códigos e inventario</h2></div>
+<div class="bar"><button id="codeClose" class="ib" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2>QR y códigos de barras</h2></div>
 <div class="fbody">
-<h3 class="pgh" style="margin-top:0">Leer</h3><div class="ptg"><button class="ptile" data-code="cam"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg><b>Leer con la cámara</b><small>QR y códigos de barras</small></button><button class="ptile" data-code="photo"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><b>Leer de una foto</b><small>O de una captura</small></button><button class="ptile" data-code="cont"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><b>Escaneo continuo</b><small>Lista y conteo a Excel</small></button><button class="ptile" data-code="hist"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><b>Historial</b><small>Lo que has leído</small></button></div>
-<h3 class="pgh">Inventario</h3><div class="ptg"><button class="ptile" data-code="cmp"><svg class="ic" aria-hidden="true"><use href="#i-compare"/></svg><b>Comparar con lo esperado</b><small>Faltantes y sobrantes</small></button><button class="ptile" data-code="loc"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg><b>Conteo con ubicación</b><small>Cantidad y góndola</small></button></div>
+<h3 class="pgh" style="margin-top:0">Leer</h3><div class="ptg"><button class="ptile" data-code="cam"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg><b>Leer con la cámara</b><small>QR y códigos de barras</small></button><button class="ptile" data-code="photo"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><b>Leer de una foto</b><small>O de una captura</small></button><button class="ptile" data-code="cont"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><b>Escaneo continuo</b><small>Varios seguidos, en lista</small></button><button class="ptile" data-code="hist"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><b>Historial</b><small>Lo que has leído</small></button></div>
 <h3 class="pgh">Crear</h3><div class="ptg"><button class="ptile" data-code="qr"><svg class="ic" aria-hidden="true"><use href="#i-qr"/></svg><b>Crear QR</b><small>Enlace, Wi‑Fi, contacto…</small></button><button class="ptile" data-code="bar"><svg class="ic" aria-hidden="true"><use href="#i-barcode"/></svg><b>Código de barras</b><small>EAN, UPC, Code 128…</small></button><button class="ptile" data-code="labels"><svg class="ic" aria-hidden="true"><use href="#i-label"/></svg><b>Etiquetas en lote</b><small>Lista o Excel a PDF</small></button><button class="ptile" data-code="check"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><b>Verificar EAN/UPC</b><small>Dígito verificador</small></button></div>
 </div>
 </section>
@@ -390,10 +389,13 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .sdrow span{font-size:13px;font-weight:700;color:var(--soft)}
 .sdrow input[type=range]{width:100%;accent-color:var(--g2);height:36px}
 #sdOpts .seg button{min-height:44px;padding:4px 2px}
-#sdOpts .seg.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#sdOpts .seg.g3{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#sdOpts .seg.g3x{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 #sdOpts .seg .two-l b{font-size:12.5px;white-space:nowrap}
 #sdOpts .seg .two-l small{font-size:10.5px;white-space:nowrap}
 .sdlab{font-size:13px;font-weight:700;color:var(--soft);text-align:center;margin:0}
+.sdwide{width:100%;min-height:44px;gap:8px;font-size:14px;font-weight:700}
+.sdwide[aria-pressed=true]{background:var(--g2);color:#fff;border-color:var(--g2)}
 .sdsubj{display:flex;gap:8px;align-items:center;overflow-x:auto;scrollbar-width:none}
 .sdsubj span{font-size:13px;font-weight:700;color:var(--soft);margin-right:2px}
 .sdsubj button{flex:none;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;font-weight:800}
@@ -4666,8 +4668,8 @@ $('toolGo').onclick = async () => {
 /* ---------- Estudio de fotos: quitar fondo, fondos, sombra, tamaños, borrador mágico ---------- */
 const SD = { items: [], i: 0, tab: 'bg', bg: store.get('sdBg', '#ffffff'), bgImg: null, shadow: store.get('sdSh', 'soft'), shOp: 45, fmt: store.get('sdFmt', '1:1'), margin: 10, adj: { b: 0, c: 0, s: 0 }, tool: 'wand', brush: 28, view: null };
 const SD_BGS = [['transparent', 'Transparente'], ['#ffffff', 'Blanco'], ['#111111', 'Negro'], ['#eceff1', 'Gris claro'], ['#f4ede1', 'Crema'], ['#dbeafb', 'Celeste'], ['#fbe1e7', 'Rosa'], ['#dcf3e6', 'Menta'],
-  ['grad1', 'Degradado gris'], ['grad2', 'Degradado cálido'], ['blur', 'Original desenfocado'], ['orig', 'Sin quitar el fondo'], ['img', 'Tu imagen']];
-const SD_FMTS = [['orig', 'Original', 'Igual'], ['1:1', '1:1', 'Tienda'], ['4:5', '4:5', 'Instagram'], ['3:4', '3:4', 'Catálogo'], ['9:16', '9:16', 'Historia'], ['16:9', '16:9', 'Portada']];
+  ['grad1', 'Degradado gris'], ['grad2', 'Degradado cálido'], ['portrait', 'Modo retrato'], ['gray', 'Color solo en la persona'], ['blur', 'Original desenfocado'], ['orig', 'Sin quitar el fondo'], ['img', 'Tu imagen']];
+const SD_FMTS = [['orig', 'Original', 'Igual'], ['1:1', '1:1', 'Tienda'], ['4:5', '4:5', 'Instagram'], ['3:4', '3:4', 'Catálogo'], ['9:16', '9:16', 'Historia'], ['16:9', '16:9', 'Portada'], ['2:3', '2:3', 'Póster'], ['sticker', 'Sticker', 'WhatsApp']];
 const sdCv = $('sdCv');
 const sdCur = () => SD.items[SD.i];
 function sdNote(t) { $('sdNote').hidden = !t; $('sdNote').textContent = t || ''; }
@@ -4687,7 +4689,7 @@ async function sdRefineMask(work, mask) {
     const ma = K(cv.imread(mc)); mc.width = mc.height = 0;
     const ch = new cv.MatVector(); cv.split(ma, ch); const a8 = K(ch.get(3)); for (let i = 0; i < 3; i++) ch.get(i).delete(); ch.delete(); D(ma);
     const p = K(new cv.Mat()); a8.convertTo(p, cv.CV_32F, 1 / 255); D(a8);
-    const r = Math.max(3, Math.round(Math.max(w, hh) / 300)), ks = new cv.Size(2 * r + 1, 2 * r + 1), eps = 0.0008;
+    const r = Math.max(2, Math.round(Math.max(w, hh) / 480)), ks = new cv.Size(2 * r + 1, 2 * r + 1), eps = 0.0005;
     const box = s => { const d = K(new cv.Mat()); cv.boxFilter(s, d, cv.CV_32F, ks); return d; };
     const mulBox = (x, y) => { const t = K(new cv.Mat()); cv.multiply(x, y, t); const d = box(t); D(t); return d; };
     const mI = box(I), mP = box(p);
@@ -4702,7 +4704,7 @@ async function sdRefineMask(work, mask) {
     // curva suave: lo casi transparente desaparece y lo casi opaco queda sólido (sin halo ni bordes lavados)
     const out = new ImageData(w, hh), qd = mA.data32F, od = out.data;
     for (let k = 0; k < w * hh; k++) {
-      let v = (qd[k] - 0.18) / 0.64; v = v < 0 ? 0 : v > 1 ? 1 : v; v = v * v * (3 - 2 * v);
+      let v = (qd[k] - 0.32) / 0.36; v = v < 0 ? 0 : v > 1 ? 1 : v; v = v * v * (3 - 2 * v);   // transición corta: borde nítido
       od[4 * k] = od[4 * k + 1] = od[4 * k + 2] = 255; od[4 * k + 3] = Math.round(v * 255);
     }
     D(mA);
@@ -4769,8 +4771,8 @@ async function nativeSegment(c) {
   const small = scaledCanvas(c, c.width, c.height, 1280);
   const raw = await new Promise((res, rej) => { const id = 's' + (++segSeq); segWait.set(id, { res, rej }); toBlob(small, 'image/jpeg', 0.92).then(b => toB64(b, 1280)).then(x => AndroidBridge.segment(id, x)); });
   const png = async b64 => createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
-  let fgB64 = raw, subs = [];
-  if (raw[0] === '{') { const j = JSON.parse(raw); fgB64 = j.fg; subs = j.subjects || []; }
+  let fgB64 = raw, subs = [], person = null;
+  if (raw[0] === '{') { const j = JSON.parse(raw); fgB64 = j.fg; subs = j.subjects || []; if (j.person) { try { person = await png(j.person); } catch (e) {} } }
   const subj = [];
   for (const s of subs) { try { subj.push({ img: await png(s.m), x: s.x, y: s.y, w: s.w, h: s.h, on: true }); } catch (e) {} }
   // los "objetos" muy chicos al lado de los grandes casi siempre son pedazos del fondo
@@ -4781,7 +4783,30 @@ async function nativeSegment(c) {
   const g = mc.getContext('2d'); g.imageSmoothingQuality = 'high';
   if (subj.length && subj.some(s => !s.on)) sdDrawSubj(g, subj, k);
   else g.drawImage(await png(fgB64), 0, 0, c.width, c.height);
-  return { mask: mc, subj, k };
+  return { mask: mc, subj, k, person };
+}
+/** Fotos de personas: deja solo lo que el modelo de personas también ve como persona (con un margen),
+    así se cortan adornos, piso o muebles pegados a la gente. Si no hay personas, no cambia nada. */
+function sdPersonGate(mask, person, force) {
+  const s = Math.min(1, 640 / Math.max(mask.width, mask.height)), w = Math.max(1, Math.round(mask.width * s)), hh = Math.max(1, Math.round(mask.height * s));
+  const pc = document.createElement('canvas'); pc.width = w; pc.height = hh; const pg = pc.getContext('2d');
+  pg.imageSmoothingQuality = 'high'; pg.drawImage(person, 0, 0, w, hh);
+  const P = pg.getImageData(0, 0, w, hh);
+  const mc = document.createElement('canvas'); mc.width = w; mc.height = hh; const mg = mc.getContext('2d'); mg.drawImage(mask, 0, 0, w, hh);
+  const M = mg.getImageData(0, 0, w, hh).data;
+  let pa = 0, ma = 0, both = 0;
+  for (let i = 3; i < M.length; i += 4) { const p = P.data[i] > 128, m = M[i] > 128; if (p) pa++; if (m) ma++; if (p && m) both++; }
+  if (!ma || (!force && both < ma * 0.5) || pa < 50) return false;          // no hay (suficientes) personas
+  // margen: el modelo de personas es más tosco en el borde; el detalle fino lo pone la otra máscara
+  const r = Math.max(2, Math.round(Math.max(w, hh) * 0.012));
+  const g2 = document.createElement('canvas'); g2.width = w; g2.height = hh; const gg = g2.getContext('2d');
+  gg.filter = `blur(${r}px)`; gg.drawImage(pc, 0, 0);
+  const G = gg.getImageData(0, 0, w, hh);
+  for (let i = 3; i < G.data.length; i += 4) { let v = (G.data[i] / 255 - 0.12) / 0.3; v = v < 0 ? 0 : v > 1 ? 1 : v; G.data[i] = Math.round(v * 255); G.data[i - 1] = G.data[i - 2] = G.data[i - 3] = 255; }
+  gg.filter = 'none'; gg.putImageData(G, 0, 0);
+  const g = mask.getContext('2d'); g.save(); g.globalCompositeOperation = 'destination-in'; g.imageSmoothingQuality = 'high'; g.drawImage(g2, 0, 0, mask.width, mask.height); g.restore();
+  pc.width = mc.width = g2.width = 0;
+  return true;
 }
 function sdDrawSubj(g, subj, k) {
   g.save(); g.globalCompositeOperation = 'lighten';
@@ -4793,7 +4818,7 @@ async function sdSegment(c) {
   if (NAT && AndroidBridge.segment) {
     try {
       const r = await nativeSegment(c);
-      return { mask: await sdPostMask(c, r.mask), subj: r.subj, k: r.k };
+      return { mask: await sdPostMask(c, r.mask), subj: r.subj, k: r.k, person: r.person };
     } catch (e) { if (/waiting|download|descarg/i.test(e.message)) return { err: 'Google Play está descargando la herramienta para quitar el fondo. Prueba otra vez en un minuto (con internet).' }; }
   }
   if (!(await needCV())) return { err: 'No se pudo cargar el motor de imagen.' };
@@ -4870,7 +4895,7 @@ async function sdPrepare(it) {
   it.busy = true; if (it === sdCur()) { sdNote('Quitando el fondo…'); }
   const r = await sdSegment(it.work);
   it.busy = false;
-  if (r.mask) { it.mask = r.mask; it.subj = r.subj || null; it.subjK = r.k; it.bbox = sdBBox(r.mask); if (!it.bbox) { it.err = 'No se encontró un objeto o persona en la foto.'; it.mask = null; } }
+  if (r.mask) { it.mask = r.mask; it.person = r.person || null; it.subj = r.subj || null; it.subjK = r.k; it.bbox = sdBBox(r.mask); if (!it.bbox) { it.err = 'No se encontró un objeto o persona en la foto.'; it.mask = null; } }
   else it.err = r.err;
   if (it === sdCur()) { sdNote(it.err || ''); if (it.err) setTimeout(() => { if (sdCur() === it) sdNote(''); }, 4000); sdRender(); }
 }
@@ -4902,10 +4927,15 @@ const sdRatio = f => { const [a, b] = f.split(':').map(Number); return a / b; };
 /** Arma la foto final (o la vista previa) */
 function sdCompose(it, maxSide) {
   const W0 = it.work.width, H0 = it.work.height;
-  const cut = !!it.mask && SD.bg !== 'orig';
+  const sticker = SD.fmt === 'sticker' && !!it.mask;
+  const keep = !sticker && (SD.bg === 'portrait' || SD.bg === 'gray');   // mismo encuadre que la foto
+  const cut = !!it.mask && (SD.bg !== 'orig' || sticker);
   const b = cut && it.bbox ? it.bbox : { x: 0, y: 0, w: W0, h: H0 };
   let OW = W0, OH = H0, ox = 0, oy = 0;
-  if (cut && SD.fmt !== 'orig') {
+  if (sticker) {
+    const m = 0.07, s = Math.max(b.w, b.h) / (1 - 2 * m);
+    OW = OH = s; ox = (s - b.w) / 2 - b.x; oy = (s - b.h) / 2 - b.y;
+  } else if (cut && !keep && SD.fmt !== 'orig') {
     const r = sdRatio(SD.fmt), m = Math.min(0.4, SD.margin / 100);
     OW = Math.max(b.w / (1 - 2 * m), b.h / (1 - 2 * m) * r); OH = OW / r;
     ox = (OW - b.w) / 2 - b.x;
@@ -4916,7 +4946,17 @@ function sdCompose(it, maxSide) {
   const out = document.createElement('canvas'); out.width = Math.max(1, Math.round(OW * k)); out.height = Math.max(1, Math.round(OH * k));
   const g = out.getContext('2d'); g.imageSmoothingQuality = 'high';
   const filt = `brightness(${1 + SD.adj.b / 100}) contrast(${1 + SD.adj.c / 100}) saturate(${1 + SD.adj.s / 100})`;
-  if (!cut) { g.filter = filt; g.drawImage(it.work, 0, 0, out.width, out.height); return out; }
+  if (!cut) {
+    if (SD.lightFg && it.mask) {
+      // luz solo en la persona u objeto: el fondo queda como estaba
+      g.drawImage(it.work, 0, 0, out.width, out.height);
+      const cc = document.createElement('canvas'); cc.width = out.width; cc.height = out.height; const cg = cc.getContext('2d');
+      cg.filter = filt; cg.drawImage(it.work, 0, 0, out.width, out.height); cg.filter = 'none';
+      cg.globalCompositeOperation = 'destination-in'; cg.drawImage(it.mask, 0, 0, out.width, out.height);
+      g.drawImage(cc, 0, 0); return out;
+    }
+    g.filter = filt; g.drawImage(it.work, 0, 0, out.width, out.height); return out;
+  }
   const cover = (img, blurPx) => {
     const s = Math.max(out.width / img.width, out.height / img.height) * (blurPx ? 1.08 : 1);
     g.save(); if (blurPx) g.filter = `blur(${blurPx}px)`;
@@ -4926,7 +4966,14 @@ function sdCompose(it, maxSide) {
     const gr = g.createLinearGradient(0, 0, 0, out.height);
     if (SD.bg === 'grad1') { gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#d9dee2'); } else { gr.addColorStop(0, '#fff7ec'); gr.addColorStop(1, '#f0d9c0'); }
     g.fillStyle = gr; g.fillRect(0, 0, out.width, out.height);
-  } else if (SD.bg === 'blur') cover(it.work, Math.max(6, Math.round(out.width * 0.025)));
+  } else if (sticker) { /* transparente */ }
+  else if (keep) {
+    // modo retrato: el fondo original desenfocado · color solo en la persona: el fondo en blanco y negro
+    g.save(); g.filter = (SD.bg === 'gray' ? 'grayscale(1)' : `blur(${Math.max(4, Math.round(out.width * 0.012))}px)`) + (SD.lightFg ? '' : ' ' + filt);
+    if (SD.bg === 'portrait') { const p = Math.round(out.width * 0.03); g.drawImage(it.work, -p, -p, out.width + 2 * p, out.height + 2 * p); } else g.drawImage(it.work, 0, 0, out.width, out.height);
+    g.restore();
+  }
+  else if (SD.bg === 'blur') cover(it.work, Math.max(6, Math.round(out.width * 0.025)));
   else if (SD.bg === 'img' && SD.bgImg) cover(SD.bgImg);
   else if (SD.bg !== 'transparent' && SD.bg !== 'img') { g.fillStyle = SD.bg; g.fillRect(0, 0, out.width, out.height); }
   // objeto recortado
@@ -4935,6 +4982,18 @@ function sdCompose(it, maxSide) {
   const cg = cc.getContext('2d'); cg.imageSmoothingQuality = 'high';
   cg.drawImage(sdFg(it), 0, 0, cw, ch); cg.globalCompositeOperation = 'destination-in'; cg.drawImage(it.mask, 0, 0, cw, ch);
   const X = ox * k, Y = oy * k, op = SD.shOp / 100;
+  if (sticker) {
+    // borde blanco alrededor, como los stickers
+    const t = Math.max(3, Math.round(out.width * 0.025));
+    const sc = document.createElement('canvas'); sc.width = cw; sc.height = ch; const sg = sc.getContext('2d');
+    sg.drawImage(cc, 0, 0); sg.globalCompositeOperation = 'source-in'; sg.fillStyle = '#fff'; sg.fillRect(0, 0, cw, ch);
+    for (let a = 0; a < 24; a++) { const r = a / 24 * Math.PI * 2; g.drawImage(sc, X + Math.cos(r) * t, Y + Math.sin(r) * t); }
+    g.drawImage(sc, X, Y);
+    g.save(); g.globalAlpha = 0.25; g.filter = `blur(${Math.max(2, t / 2)}px)`; g.globalCompositeOperation = 'destination-over'; g.drawImage(sc, X, Y + t * 0.6); g.restore();
+    g.filter = filt; g.drawImage(cc, X, Y);
+    return out;
+  }
+  if (keep) { g.filter = filt; g.drawImage(cc, X, Y); return out; }
   if (SD.shadow === 'soft') {
     const sc = document.createElement('canvas'); sc.width = cw; sc.height = ch; const sg = sc.getContext('2d');
     sg.drawImage(cc, 0, 0); sg.globalCompositeOperation = 'source-in'; sg.fillStyle = '#000'; sg.fillRect(0, 0, cw, ch);
@@ -4952,7 +5011,7 @@ function sdRetouchView(it, maxSide) {
   const W0 = it.work.width, H0 = it.work.height, k = Math.min(1, maxSide / Math.max(W0, H0));
   const out = document.createElement('canvas'); out.width = Math.round(W0 * k); out.height = Math.round(H0 * k);
   const g = out.getContext('2d');
-  if (SD.tool === 'erase' || !it.mask) g.drawImage(it.work, 0, 0, out.width, out.height);
+  if (SD.tool === 'erase' || SD.tool === 'rmp' || !it.mask) g.drawImage(it.work, 0, 0, out.width, out.height);
   else {
     g.globalAlpha = 0.28; g.drawImage(it.work, 0, 0, out.width, out.height); g.globalAlpha = 1;
     const cc = document.createElement('canvas'); cc.width = out.width; cc.height = out.height; const cg = cc.getContext('2d');
@@ -5000,6 +5059,7 @@ function sdOpts() {
       if (v === 'transparent') b.style.background = 'repeating-conic-gradient(#d5dad8 0 25%, #fff 0 50%) 50%/12px 12px';
       else if (v === 'grad1') b.style.background = 'linear-gradient(#fff,#cfd5d9)';
       else if (v === 'grad2') b.style.background = 'linear-gradient(#fff7ec,#e9cba9)';
+      else if (v === 'portrait' || v === 'gray') { const u = it && it.thumb; b.style.background = u ? `center/cover url(${u})` : 'var(--mist)'; b.style.filter = v === 'gray' ? 'grayscale(1)' : 'blur(1.2px)'; }
       else if (v === 'blur' || v === 'orig') { const u = it && it.thumb; b.style.background = u ? `center/cover url(${u})` : 'var(--mist)'; if (v === 'blur') b.style.filter = 'blur(.6px) saturate(.8)'; if (v === 'orig') b.innerHTML = ''; }
       else if (v === 'img') { b.innerHTML = ic('plus', 's'); b.style.background = SD.bgImgUrl ? `center/cover url(${SD.bgImgUrl})` : 'var(--card)'; }
       else b.style.background = v;
@@ -5016,15 +5076,21 @@ function sdOpts() {
     seg(SD_FMTS, SD.fmt, v => { SD.fmt = v; store.set('sdFmt', v); }, true); box.lastChild.classList.add('g3');
     if (SD.fmt !== 'orig') range('Margen', 'margin', 0, 30, SD.margin, v => { SD.margin = v; sdRender(); });
   } else if (SD.tab === 'fix') {
-    seg([['wand', 'Tocar'], ['cut', 'Quitar'], ['keep', 'Recuperar'], ['erase', 'Borrador']], SD.tool, v => { SD.tool = v; });
-    box.lastChild.style.cssText = 'display:grid;grid-template-columns:repeat(4,minmax(0,1fr))';
+    seg([['wand', 'Quitar', 'tocando'], ['wadd', 'Agregar', 'tocando'], ['rmp', 'Quitar', 'persona'], ['cut', 'Pincel', 'quitar'], ['keep', 'Pincel', 'recuperar'], ['erase', 'Borrador', 'mágico']], SD.tool, v => { SD.tool = v; }, true);
+    box.lastChild.classList.add('g3x');
     const r = document.createElement('div'); r.className = 'sdrow';
     r.innerHTML = `<span>Pincel</span><div style="display:flex;gap:8px;align-items:center"><input type="range" min="8" max="90" value="${SD.brush}" aria-label="Tamaño del pincel" style="flex:1;min-width:0"><button type="button" id="sdUndo" class="ib" aria-label="Deshacer" title="Deshacer" style="width:44px;padding:0;flex:none">${ic('undo')}</button><button type="button" id="sdRedo" class="ib" aria-label="Rehacer" title="Rehacer" style="width:44px;padding:0;flex:none">${ic('undo', 'flipx')}</button></div>`;
     r.querySelector('input').oninput = e => SD.brush = +e.target.value; box.append(r);
-    if (SD.tool === 'wand') r.querySelector('input').disabled = true;
+    if (SD.tool === 'wand' || SD.tool === 'wadd' || SD.tool === 'rmp') r.querySelector('input').disabled = true;
     $('sdUndo').disabled = !(it && it.undo && it.undo.length);
     $('sdRedo').disabled = !(it && it.redo && it.redo.length);
     $('sdUndo').onclick = sdUndo; $('sdRedo').onclick = sdRedo;
+    if (it && it.person && it.mask) {
+      const rp = document.createElement('button'); rp.type = 'button'; rp.className = 'sdwide'; rp.setAttribute('aria-pressed', String(!!it.onlyPeople));
+      rp.innerHTML = ic('contact', 's') + '<span>Solo personas</span>';
+      rp.onclick = () => sdOnlyPeople(!it.onlyPeople);
+      box.append(rp);
+    }
     if (it && it.subj && it.subj.length > 1) {
       const row = document.createElement('div'); row.className = 'sdsubj';
       row.innerHTML = '<span>Objetos</span>';
@@ -5032,9 +5098,10 @@ function sdOpts() {
       box.append(row);
     }
     const p = document.createElement('p'); p.className = 'sdlab';
-    p.textContent = SD.tool === 'wand' ? 'Toca un pedazo que sobra (adornos, restos del fondo) y se quita solo' : SD.tool === 'erase' ? 'Borrador mágico: pinta lo que quieras borrar de la foto' : SD.tool === 'cut' ? 'Pinta lo que sobra del recorte' : 'Pinta lo que el recorte dejó fuera';
+    p.textContent = SD.tool === 'wadd' ? 'Toca lo que quedó fuera y quieres conservar (por ejemplo, un adorno)' : SD.tool === 'rmp' ? 'Toca a la persona que quieres quitar de la foto' : SD.tool === 'wand' ? 'Toca un pedazo que sobra (adornos, restos del fondo) y se quita solo' : SD.tool === 'erase' ? 'Borrador mágico: pinta lo que quieras borrar de la foto' : SD.tool === 'cut' ? 'Pinta lo que sobra del recorte' : 'Pinta lo que el recorte dejó fuera';
     box.insertBefore(p, box.firstChild);
   } else if (SD.tab === 'light') {
+    if (it && it.mask) seg([[false, 'Toda la foto'], [true, 'Solo persona u objeto']], !!SD.lightFg, v => { SD.lightFg = v; });
     range('Brillo', 'b', -40, 40, SD.adj.b, v => { SD.adj.b = v; sdRender(); });
     range('Contraste', 'c', -40, 40, SD.adj.c, v => { SD.adj.c = v; sdRender(); });
     range('Color', 's', -60, 60, SD.adj.s, v => { SD.adj.s = v; sdRender(); });
@@ -5091,6 +5158,15 @@ $('sdSave').onclick = async () => {
     const it = SD.items[n];
     $('busyTxt').textContent = SD.items.length > 1 ? `Foto ${n + 1} de ${SD.items.length}…` : 'Guardando en alta calidad…'; await frame();
     if (!it.mask && !it.err) await sdPrepare(it);
+    if (SD.fmt === 'sticker' && it.mask) {
+      // WhatsApp: 512 × 512, WebP transparente de menos de 100 KB
+      const big = sdCompose(it, 1024), s = document.createElement('canvas'); s.width = s.height = 512;
+      const sg = s.getContext('2d'); sg.imageSmoothingQuality = 'high'; sg.drawImage(big, 0, 0, 512, 512); big.width = big.height = 0;
+      let q = 0.92, bl = await toBlob(s, 'image/webp', q);
+      while (bl.size > 100 * 1024 && q > 0.4) { q -= 0.1; bl = await toBlob(s, 'image/webp', q); }
+      out.push({ filename: `${it.name} (sticker).webp`, data: bl });
+      continue;
+    }
     const c = sdCompose(it, 3000);
     const png = SD.bg === 'transparent' && it.mask;
     out.push({ filename: `${it.name} (estudio).${png ? 'png' : 'jpg'}`, data: await toBlob(c, png ? 'image/png' : 'image/jpeg', png ? undefined : 0.93) });
@@ -5107,7 +5183,8 @@ function sdToWork(e) {
 }
 sdCv.addEventListener('pointerdown', e => {
   if (SD.tab !== 'fix') return;
-  if (SD.tool === 'wand') { const it = sdCur(); if (!it || !it.mask) return toast('Primero hay que quitar el fondo.'); e.preventDefault(); sdWand(sdToWork(e)); return; }
+  if (SD.tool === 'wand' || SD.tool === 'wadd') { const it = sdCur(); if (!it || !it.mask) return toast('Primero hay que quitar el fondo.'); e.preventDefault(); sdWand(sdToWork(e), SD.tool === 'wadd'); return; }
+  if (SD.tool === 'rmp') { e.preventDefault(); sdRemovePerson(sdToWork(e)); return; }
   const it = sdCur(); if (!it || (SD.tool !== 'erase' && !it.mask)) { if (SD.tool !== 'erase') toast('Primero hay que quitar el fondo.'); return; }
   sdCv.setPointerCapture(e.pointerId); e.preventDefault();
   const r = sdCv.getBoundingClientRect();
@@ -5154,12 +5231,17 @@ const sdUp = async () => {
 sdCv.addEventListener('pointerup', sdUp); sdCv.addEventListener('pointercancel', sdUp);
 function sdSwap(from, to) {
   const it = sdCur(), u = it && it[from] && it[from].pop(); if (!u) return;
+  const top = it[from][it[from].length - 1];
+  if (u.grp && top && top.grp === u.grp) { it[from].push(u); sdSwap1(from, to); sdSwap1(from, to); sdOpts(); sdRender(); return; }
+  it[from].push(u); sdSwap1(from, to); sdOpts(); sdRender();
+}
+function sdSwap1(from, to) {
+  const it = sdCur(), u = it && it[from] && it[from].pop(); if (!u) return;
   const cnv = u.kind === 'work' ? it.work : it.mask, g = cnv.getContext('2d');
-  (it[to] = it[to] || []).push({ kind: u.kind, x: u.x, y: u.y, data: g.getImageData(u.x, u.y, u.data.width, u.data.height), on: it.subj && it.subj.map(s => s.on) });
+  (it[to] = it[to] || []).push({ kind: u.kind, x: u.x, y: u.y, grp: u.grp, data: g.getImageData(u.x, u.y, u.data.width, u.data.height), on: it.subj && it.subj.map(s => s.on) });
   g.putImageData(u.data, u.x, u.y); it.fg = null;
   if (u.on && it.subj) u.on.forEach((v, n) => { if (it.subj[n]) it.subj[n].on = v; });
   if (u.kind === 'mask') it.bbox = sdBBox(it.mask) || it.bbox;
-  sdOpts(); sdRender();
 }
 const sdUndo = () => sdSwap('undo', 'redo'), sdRedo = () => sdSwap('redo', 'undo');
 /** Guarda el estado para deshacer (límite por memoria: unas 3 fotos completas) */
@@ -5171,8 +5253,35 @@ function sdPush(it, entry) {
   while (it.undo.length > 1 && (it.undo.length > 12 || tot > full * 1.5)) { const x = it.undo.shift(); tot -= x.data.width * x.data.height; }
 }
 /** Varita: quita el pedazo tocado (crece por color parecido dentro del recorte) */
-async function sdWand([x, y]) {
+/** Selección con un toque del teléfono (MediaPipe): máscara del objeto tocado al tamaño de la foto, o null */
+async function nativeTap(c, x, y) {
+  if (!(NAT && AndroidBridge.tapSegment)) return null;
+  try {
+    const small = scaledCanvas(c, c.width, c.height, 1024);
+    const b64 = await new Promise((res, rej) => { const id = 't' + (++segSeq); segWait.set(id, { res, rej }); toBlob(small, 'image/jpeg', 0.92).then(b => toB64(b, 1024)).then(d => AndroidBridge.tapSegment(id, d, x / c.width, y / c.height)); });
+    const m = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
+    const mc = document.createElement('canvas'); mc.width = c.width; mc.height = c.height;
+    const g = mc.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(m, 0, 0, c.width, c.height);
+    return mc;
+  } catch (e) { return null; }
+}
+async function sdWand([x, y], add) {
   const it = sdCur(); if (!(await needCV())) return;
+  // 1) en el teléfono: el modelo de selección con un toque reconoce el objeto entero
+  if (NAT && AndroidBridge.tapSegment) {
+    busy(add ? 'Agregando…' : 'Quitando…'); await frame();
+    const obj = await nativeTap(it.work, x, y);
+    if (obj) {
+      const W = it.work.width, H = it.work.height, g = it.mask.getContext('2d');
+      const ref = await sdRefineMask(it.work, obj);
+      sdPush(it, { kind: 'mask', x: 0, y: 0, data: g.getImageData(0, 0, W, H) });
+      g.save(); g.globalCompositeOperation = add ? 'lighten' : 'destination-out'; g.drawImage(ref, 0, 0); g.restore();
+      ref.width = obj.width = 0;
+      it.bbox = sdBBox(it.mask) || it.bbox; it.fg = null;
+      unbusy(); sdOpts(); sdRender(); return;
+    }
+    unbusy();
+  }
   busy('Quitando…'); await frame();
   try {
     const W = it.work.width, H = it.work.height;
@@ -5181,11 +5290,13 @@ async function sdWand([x, y]) {
     const A = mc.getContext('2d').getImageData(0, 0, w, hh).data;
     const rgba = cv.imread(sc), lab = new cv.Mat(); cv.cvtColor(rgba, rgba, cv.COLOR_RGBA2RGB); cv.cvtColor(rgba, lab, cv.COLOR_RGB2Lab); rgba.delete();
     const L = lab.data, sx = Math.round(x * f), sy = Math.round(y * f);
-    if (sx < 0 || sy < 0 || sx >= w || sy >= hh || A[(sy * w + sx) * 4 + 3] < 100) { lab.delete(); unbusy(); return toast('Toca sobre lo que quedó en el recorte.'); }
+    if (sx < 0 || sy < 0 || sx >= w || sy >= hh) { lab.delete(); unbusy(); return; }
+    if (!add && A[(sy * w + sx) * 4 + 3] < 100) { lab.delete(); unbusy(); return toast('Toca sobre lo que quedó en el recorte.'); }
+    if (add && A[(sy * w + sx) * 4 + 3] > 200) { lab.delete(); unbusy(); return toast('Eso ya está en el recorte. Toca lo que quedó fuera.'); }
     lab.delete();
     let inside = 0; for (let i = 3; i < A.length; i += 4) if (A[i] > 100) inside++;
     // grabCut en una zona alrededor del toque: lo tocado se toma como fondo y aprende sus colores
-    const side = Math.round(Math.max(w, hh) * 0.32), x0 = Math.max(0, Math.min(w - side, sx - (side >> 1))), y0 = Math.max(0, Math.min(hh - side, sy - (side >> 1)));
+    const side = Math.round(Math.max(w, hh) * (add ? 0.7 : 0.32)), x0 = Math.max(0, Math.min(w - side, sx - (side >> 1))), y0 = Math.max(0, Math.min(hh - side, sy - (side >> 1)));
     const rw = Math.min(side, w - x0), rh = Math.min(side, hh - y0);
     const full = cv.imread(sc); cv.cvtColor(full, full, cv.COLOR_RGBA2RGB);
     const roi = full.roi(new cv.Rect(x0, y0, rw, rh)), img3 = roi.clone(); roi.delete(); full.delete();
@@ -5195,14 +5306,14 @@ async function sdWand([x, y]) {
     for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
       const i = y * rw + x, a = A[((y + y0) * w + x + x0) * 4 + 3];
       const near = (x + x0 - sx) ** 2 + (y + y0 - sy) ** 2 < rad * rad;
-      G[i] = near ? 0 : a > 127 ? 3 : 0; if (a > 127) inRoi++;
+      G[i] = add ? (near || a > 127 ? 1 : 2) : (near ? 0 : a > 127 ? 3 : 0); if (a > 127) inRoi++;
     }
     const bgd = new cv.Mat(), fgd = new cv.Mat();
     cv.grabCut(img3, gm, new cv.Rect(0, 0, rw, rh), bgd, fgd, 4, cv.GC_INIT_WITH_MASK);
     img3.delete(); bgd.delete(); fgd.delete();
     // lo que era recorte y ahora es fondo, unido al toque
     const cand = new cv.Mat(rh, rw, cv.CV_8U, new cv.Scalar(0)), C = cand.data;
-    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) { const i = y * rw + x; C[i] = A[((y + y0) * w + x + x0) * 4 + 3] > 60 && (G[i] === 0 || G[i] === 2) ? 255 : 0; }
+    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) { const i = y * rw + x, a = A[((y + y0) * w + x + x0) * 4 + 3]; C[i] = add ? (a < 128 && (G[i] === 1 || G[i] === 3) ? 255 : 0) : (a > 60 && (G[i] === 0 || G[i] === 2) ? 255 : 0); }
     gm.delete();
     const lb = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat();
     const ncc = cv.connectedComponentsWithStats(cand, lb, st, ce, 8, cv.CV_32S), L32 = lb.data32S;
@@ -5212,9 +5323,10 @@ async function sdWand([x, y]) {
     const reg = new Uint8Array(w * hh); let n = 0;
     for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) { const i = y * rw + x; if (C[i] && keep[L32[i]]) { reg[(y + y0) * w + x + x0] = 1; n++; } }
     // el disco tocado también sale (si estaba en el recorte)
-    for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) { const xx = sx + x, yy = sy + y; if (xx >= 0 && yy >= 0 && xx < w && yy < hh && x * x + y * y < rad * rad && A[(yy * w + xx) * 4 + 3] > 60 && !reg[yy * w + xx]) { reg[yy * w + xx] = 1; n++; } }
+    if (!add) for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) { const xx = sx + x, yy = sy + y; if (xx >= 0 && yy >= 0 && xx < w && yy < hh && x * x + y * y < rad * rad && A[(yy * w + xx) * 4 + 3] > 60 && !reg[yy * w + xx]) { reg[yy * w + xx] = 1; n++; } }
     lb.delete(); st.delete(); ce.delete(); cand.delete();
-    if (n > inside * 0.35 || n > inRoi * 0.85) { unbusy(); return toast('Esa parte se parece mucho a lo que se queda. Usa «Quitar» y pinta.'); }
+    if (!add && (n > inside * 0.35 || n > inRoi * 0.85)) { unbusy(); return toast('Esa parte se parece mucho a lo que se queda. Usa «Pincel quitar».'); }
+    if (add && n < 20) { unbusy(); return toast('No se distinguió esa parte del fondo. Usa «Pincel recuperar».'); }
     // cierra los huecos del pedazo (adornos con brillos) y lo quita con borde suave
     const rm = cv.matFromArray(hh, w, cv.CV_8U, Array.from(reg, v => v * 255));
     const kk = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(7, 7));
@@ -5223,9 +5335,78 @@ async function sdWand([x, y]) {
     const t = document.createElement('canvas'); t.width = w; t.height = hh; t.getContext('2d').putImageData(img, 0, 0);
     const g = it.mask.getContext('2d');
     sdPush(it, { kind: 'mask', x: 0, y: 0, data: g.getImageData(0, 0, W, H) });
-    g.save(); g.globalCompositeOperation = 'destination-out'; g.filter = 'blur(1px)'; g.drawImage(t, 0, 0, W, H); g.restore();
+    g.save(); g.globalCompositeOperation = add ? 'source-over' : 'destination-out'; g.filter = 'blur(1px)'; g.drawImage(t, 0, 0, W, H); g.restore();
     it.bbox = sdBBox(it.mask) || it.bbox; it.fg = null;
-  } catch (e) { toast('No se pudo quitar esa parte.'); }
+  } catch (e) { toast(add ? 'No se pudo agregar esa parte.' : 'No se pudo quitar esa parte.'); }
+  unbusy(); sdOpts(); sdRender();
+}
+/** Solo personas: corta lo que no es persona (adornos, piso, muebles). Se puede volver atrás. */
+async function sdOnlyPeople(on) {
+  const it = sdCur(); if (!it || !it.mask || !it.person) return;
+  busy(on ? 'Dejando solo a las personas…' : 'Volviendo a todo…'); await frame();
+  const g = it.mask.getContext('2d'), W = it.work.width, H = it.work.height;
+  if (on) {
+    it.maskAll = document.createElement('canvas'); it.maskAll.width = W; it.maskAll.height = H; it.maskAll.getContext('2d').drawImage(it.mask, 0, 0);
+    const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H; tmp.getContext('2d').drawImage(it.mask, 0, 0);
+    if (!sdPersonGate(tmp, it.person, true)) { unbusy(); tmp.width = 0; return toast('No se encontraron personas en esta foto.'); }
+    sdPush(it, { kind: 'mask', x: 0, y: 0, data: g.getImageData(0, 0, W, H) });
+    const m = await sdRefineMask(it.work, tmp);
+    g.clearRect(0, 0, W, H); g.drawImage(m, 0, 0); tmp.width = 0;
+  } else if (it.maskAll) {
+    sdPush(it, { kind: 'mask', x: 0, y: 0, data: g.getImageData(0, 0, W, H) });
+    g.clearRect(0, 0, W, H); g.drawImage(it.maskAll, 0, 0); it.maskAll.width = 0; it.maskAll = null;
+  }
+  it.onlyPeople = on; it.bbox = sdBBox(it.mask) || it.bbox; it.fg = null;
+  unbusy(); sdOpts(); sdRender();
+}
+/** Quita a la persona tocada: sale del recorte y su lugar se rellena con lo de alrededor */
+async function sdRemovePerson([x, y]) {
+  const it = sdCur(); if (!it || !it.person) return;
+  if (!(await needCV())) return;
+  busy('Quitando a la persona…'); await frame();
+  try {
+    const W = it.work.width, H = it.work.height, s = Math.min(1, 640 / Math.max(W, H)), w = Math.round(W * s), hh = Math.round(H * s);
+    const pc = document.createElement('canvas'); pc.width = w; pc.height = hh; pc.getContext('2d').drawImage(it.person, 0, 0, w, hh);
+    const P = pc.getContext('2d').getImageData(0, 0, w, hh).data;
+    const bin = new cv.Mat(hh, w, cv.CV_8U); for (let i = 0; i < w * hh; i++) bin.data[i] = P[4 * i + 3] > 110 ? 255 : 0;
+    const lb = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat();
+    cv.connectedComponentsWithStats(bin, lb, st, ce, 8, cv.CV_32S);
+    const L = lb.data32S, sx = Math.round(x * s), sy = Math.round(y * s);
+    let id = 0;
+    for (let r = 0; r <= 12 && !id; r += 2) for (let dy = -r; dy <= r && !id; dy++) for (let dx = -r; dx <= r && !id; dx++) { const xx = sx + dx, yy = sy + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < hh && L[yy * w + xx]) id = L[yy * w + xx]; }
+    if (!id) { bin.delete(); lb.delete(); st.delete(); ce.delete(); unbusy(); return toast('Toca justo sobre la persona.'); }
+    const reg = new cv.Mat(hh, w, cv.CV_8U); for (let i = 0; i < w * hh; i++) reg.data[i] = L[i] === id ? 255 : 0;
+    const k = Math.max(3, Math.round(Math.max(w, hh) * 0.018)) | 1, ker = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(k, k));
+    cv.dilate(reg, reg, ker);
+    const bx = st.intAt(id, cv.CC_STAT_LEFT), by = st.intAt(id, cv.CC_STAT_TOP), bw = st.intAt(id, cv.CC_STAT_WIDTH), bh = st.intAt(id, cv.CC_STAT_HEIGHT);
+    bin.delete(); lb.delete(); st.delete(); ce.delete(); ker.delete();
+    // zona a rellenar (en la foto de trabajo), con margen
+    const pad = k * 2, X0 = Math.max(0, Math.floor((bx - pad) / s)), Y0 = Math.max(0, Math.floor((by - pad) / s));
+    const X1 = Math.min(W, Math.ceil((bx + bw + pad) / s)), Y1 = Math.min(H, Math.ceil((by + bh + pad) / s)), rw = X1 - X0, rh = Y1 - Y0;
+    const rc = document.createElement('canvas'); rc.width = w; rc.height = hh;
+    const img = new ImageData(w, hh); for (let i = 0; i < w * hh; i++) { img.data[4 * i] = img.data[4 * i + 1] = img.data[4 * i + 2] = 255; img.data[4 * i + 3] = reg.data[i]; }
+    reg.delete(); rc.getContext('2d').putImageData(img, 0, 0);
+    const wg = it.work.getContext('2d'), mg = it.mask.getContext('2d'), grp = Date.now();
+    sdPush(it, { kind: 'work', x: X0, y: Y0, data: wg.getImageData(X0, Y0, rw, rh), grp });
+    sdPush(it, { kind: 'mask', x: 0, y: 0, data: mg.getImageData(0, 0, W, H), grp });
+    // relleno: se trabaja a tamaño reducido (rápido y sin agotar memoria) y se pega solo dentro de la zona
+    const f = Math.min(1, 700 / Math.max(rw, rh)), tw = Math.max(4, Math.round(rw * f)), th = Math.max(4, Math.round(rh * f));
+    const tc = document.createElement('canvas'); tc.width = tw; tc.height = th; const tg = tc.getContext('2d'); tg.imageSmoothingQuality = 'high';
+    tg.drawImage(it.work, X0, Y0, rw, rh, 0, 0, tw, th);
+    const mc2 = document.createElement('canvas'); mc2.width = tw; mc2.height = th; mc2.getContext('2d').drawImage(rc, X0 * s, Y0 * s, rw * s, rh * s, 0, 0, tw, th);
+    const src = cv.imread(tc); cv.cvtColor(src, src, cv.COLOR_RGBA2RGB);
+    const mm = cv.imread(mc2), m1 = new cv.Mat(), ch = new cv.MatVector(); cv.split(mm, ch); const a = ch.get(3); cv.threshold(a, m1, 40, 255, cv.THRESH_BINARY);
+    const dst = new cv.Mat(); cv.inpaint(src, m1, dst, 7, cv.INPAINT_TELEA);
+    const back = new cv.Mat(); cv.cvtColor(dst, back, cv.COLOR_RGB2RGBA);
+    tg.putImageData(new ImageData(new Uint8ClampedArray(back.data), tw, th), 0, 0);
+    [src, mm, m1, a, dst, back].forEach(m => m.delete()); for (let i = 0; i < 3; i++) ch.get(i).delete(); ch.delete();
+    const fill = document.createElement('canvas'); fill.width = rw; fill.height = rh; const fg = fill.getContext('2d'); fg.imageSmoothingQuality = 'high';
+    fg.drawImage(tc, 0, 0, rw, rh); fg.globalCompositeOperation = 'destination-in'; fg.filter = 'blur(2px)'; fg.drawImage(rc, X0 * s, Y0 * s, rw * s, rh * s, 0, 0, rw, rh);
+    wg.drawImage(fill, X0, Y0);
+    mg.save(); mg.globalCompositeOperation = 'destination-out'; mg.filter = 'blur(1px)'; mg.drawImage(rc, 0, 0, W, H); mg.restore();
+    it.bbox = sdBBox(it.mask) || it.bbox; it.fg = null;
+    tc.width = mc2.width = fill.width = rc.width = pc.width = 0;
+  } catch (e) { toast('No se pudo quitar a esa persona.'); }
   unbusy(); sdOpts(); sdRender();
 }
 /** Muestra u oculta una de las personas u objetos que encontró ML Kit */
@@ -5244,7 +5425,7 @@ async function sdToggleSubj(n) {
   unbusy(); sdOpts(); sdRender();
 }
 addEventListener('resize', () => { if (!$('vStudio').hidden) sdRender(); });
-const SDZ = pinchZoom($('sdStage'), { el: sdCv, max: 6, dbl: () => SD.tab !== 'fix', pan1: () => SD.tab !== 'fix' || SD.tool === 'wand', cancel: () => { if (SD.stroke) { SD.stroke = null; sdRender(); } } });
+const SDZ = pinchZoom($('sdStage'), { el: sdCv, max: 6, dbl: () => SD.tab !== 'fix', pan1: () => SD.tab !== 'fix', cancel: () => { if (SD.stroke) { SD.stroke = null; sdRender(); } } });
 window.__dbgSD = SD;
 
 /* ---------- Herramientas PDF 1.10: formularios, notas, encabezado, varias por hoja, escaneos, firma digital ---------- */
@@ -6537,7 +6718,8 @@ async function stitchTool() {
     } catch (e) { unbusy(); toast('No se pudieron unir: ' + (e.message || e)); }
   });
 }
-/* ---------- Inventario: conteo con ubicación y comparar con lo esperado ---------- */
+/* ---------- (Antes: inventario. Se quitó de la interfaz: la app es de uso general) ---------- */
+store.set('contLoc', ''); store.set('contQty', false);
 const CMP = { exp: null, name: '', cols: null, raw: null, listId: null, pending: false };
 const codeKey = s => String(s ?? '').trim().replace(/^0+(?=\d{6,})/, ''); // 0750… y 750… son el mismo EAN
 function guessCols(head) {
