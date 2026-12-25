@@ -59,7 +59,7 @@ button:disabled{opacity:.45;cursor:default}
     <h1>Documenta</h1>
     <p>Escanea hojas en alta calidad: bordes automáticos, filtros limpios y PDF sin marcas de agua.</p>
     <div class="acts">
-      <label class="btn" for="cam">
+      <label class="btn" for="cam" id="camLbl">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
         Tomar foto
       </label>
@@ -72,7 +72,7 @@ button:disabled{opacity:.45;cursor:default}
       <label class="btn" for="pdfIn">Importar PDF</label>
     </div>
     <div class="qrrow" id="qrRow" hidden>
-      <label class="btn" for="qrCam">Leer QR con la cámara</label>
+      <label class="btn" for="qrCam" id="qrLbl">Leer QR con la cámara</label>
       <label class="btn" for="qrGal">QR de una foto</label>
     </div>
     <div id="st"><i></i><span id="stTxt">Preparando el motor de imagen…</span></div>
@@ -91,7 +91,7 @@ button:disabled{opacity:.45;cursor:default}
   </div>
   <div id="docs"></div>
   <div class="feat">
-    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Texto (OCR) sin internet</span><span>PDF con texto buscable</span><span>Lector de QR y códigos</span><span>Firmas y sellos</span><span>Tapar datos</span><span>Marca de agua</span><span>Quitar tinta azul o roja</span><span>Varias hojas en una foto</span><span>PDF con contraseña</span><span>Tamaño máximo del PDF</span><span>Importar, unir y dividir PDF</span><span>Imágenes JPG e imagen larga</span><span>Imprimir y enviar por correo</span><span>Carpetas y etiquetas</span><span>Favoritos</span><span>Papelera</span><span>Bloqueo con PIN o huella</span><span>Copia de seguridad</span><span>Todo en tu teléfono</span>
+    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Texto (OCR) sin internet</span><span>PDF con texto buscable</span><span>Lector de QR y códigos</span><span>Firmas y sellos</span><span>Tapar datos</span><span>Marca de agua</span><span>Quitar tinta azul o roja</span><span>Varias hojas en una foto</span><span>PDF con contraseña</span><span>Tamaño máximo del PDF</span><span>Importar, unir y dividir PDF</span><span>Imágenes JPG e imagen larga</span><span>Imprimir y enviar por correo</span><span>Cámara con captura automática</span><span>Modo DUI y tarjetas</span><span>Modo pasaporte</span><span>Modo libro: dos páginas de una vez</span><span>QR en vivo</span><span>Carpetas y etiquetas</span><span>Favoritos</span><span>Papelera</span><span>Bloqueo con PIN o huella</span><span>Copia de seguridad</span><span>Todo en tu teléfono</span>
   </div>
   <button id="setBtn" class="wide" style="margin-top:20px">Bloqueo y copia de seguridad</button>
   <p id="verLine" class="note" hidden style="margin-top:22px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="verTxt"></span><button id="updCheck" style="min-height:40px;padding:6px 12px;font-size:14px">Buscar actualización</button></p>
@@ -195,6 +195,45 @@ button:disabled{opacity:.45;cursor:default}
 </div>
 </section>
 
+<!-- ============ CÁMARA EN VIVO ============ -->
+<section id="vCam" class="full" hidden>
+<style>
+#vCam{background:#000}
+#camStage{flex:1;position:relative;overflow:hidden}
+#camVid,#camOv{position:absolute;inset:0;width:100%;height:100%}
+#camVid{object-fit:contain;background:#000}
+#camFlash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+#camHint{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#0b0b10b3;color:#fff;padding:8px 14px;border-radius:999px;font-size:15px;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis}
+#vCam .bar button{background:#ffffff1f;color:#fff;border-color:#ffffff40;font-size:14px;padding:8px 12px;min-height:40px}
+#vCam .bar button[aria-pressed=true]{background:#fff;color:#0b0b10}
+#camModes{display:flex;gap:4px;overflow-x:auto;padding:8px 10px 2px;scrollbar-width:none;justify-content:safe center}
+#camModes button{flex:none;background:transparent;border:0;color:#ffffffb0;font-size:14px;font-weight:600;padding:8px 10px;min-height:40px;border-radius:999px}
+#camModes button[aria-pressed=true]{color:#0b0b10;background:#ffd400}
+#camBottom{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:10px 18px 16px;gap:10px}
+#camShot{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #000;padding:0;min-height:0}
+#camShot:active{transform:scale(.94)}
+#camShot.auto{background:#00d27a}
+#camThumb{justify-self:start;width:54px;height:54px;border-radius:10px;border:2px solid #fff;background:#222 center/cover no-repeat;position:relative;padding:0;min-height:0}
+#camThumb span{position:absolute;right:-8px;top:-8px;background:#00a862;color:#fff;font-size:13px;font-weight:700;border-radius:999px;min-width:24px;height:24px;display:grid;place-items:center;padding:0 6px}
+#camDone{justify-self:end;background:#00a862;color:#fff;border:0;font-weight:700;min-height:48px;padding:8px 16px}
+#camSys{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:#0b0b10b3;color:#fff;border:0;font-size:13px;min-height:36px;padding:6px 12px;border-radius:999px}
+</style>
+<div class="bar"><button id="camClose">Cerrar</button><h2 id="camTitle" style="flex:1">Escanear</h2><button id="camTorch" hidden aria-pressed="false">Flash</button><button id="camAuto" aria-pressed="true">Auto</button></div>
+<div id="camStage">
+  <video id="camVid" playsinline muted autoplay></video>
+  <canvas id="camOv"></canvas>
+  <div id="camFlash"></div>
+  <div id="camHint">Abriendo la cámara…</div>
+  <label id="camSys" for="cam">Usar la cámara del teléfono</label>
+</div>
+<div id="camModes" role="tablist" aria-label="Modo de captura"></div>
+<div id="camBottom">
+  <button id="camThumb" aria-label="Fotos tomadas" hidden><span id="camN">0</span></button>
+  <button id="camShot" aria-label="Tomar foto"></button>
+  <button id="camDone" hidden>Listo</button>
+</div>
+</section>
+
 <!-- ============ MARCAR: firma, texto, lápiz, resaltador, tapar, sellos, borrador ============ -->
 <section id="vMark" class="full" hidden>
 <style>
@@ -294,7 +333,7 @@ button:disabled{opacity:.45;cursor:default}
   </div>
   <div id="pages"></div>
   <div class="addrow">
-    <label class="btn" for="cam2">+ Tomar foto</label>
+    <label class="btn" for="cam2" id="camLbl2">+ Tomar foto</label>
     <label class="btn" for="gal2">+ Desde galería</label>
     <label class="btn" for="pdfIn2">+ Desde PDF</label>
   </div>
@@ -564,6 +603,7 @@ if (window.AndroidBridge) {
     if (vis('stDlg')) return click('stNo');
     if (vis('sigDlg')) { document.getElementById('sigDlg').hidden = true; return true; }
     if (vis('vMark')) return click('mkCancel');
+    if (vis('vCam')) return click('camClose');
     if (vis('adjPanel')) return click('adjClose');
     if (vis('vCrop')) return click('cropBack');
     if (vis('vReview')) return click('rvCancel');
@@ -922,7 +962,7 @@ function bindInput(id, keepDoc) {
 }
 bindInput('cam', false); bindInput('gal', false); bindInput('cam2', true); bindInput('gal2', true);
 
-async function processFiles(files) {
+async function processFiles(files, opts = {}) {
   if (!(await needCV())) return;
   const items = [];
   for (let i = 0; i < files.length; i++) {
@@ -942,6 +982,14 @@ async function processFiles(files) {
       const flat = S.lastFlat; // la foto ya es la hoja completa: se usa entera
       const more = S.lastMore || []; // otras hojas en la misma foto
       m.delete();
+      if (opts.book && opts.book[i]) {
+        // Libro abierto: se separa en página izquierda y derecha por el lomo
+        const p = auto || FULL();
+        const L = [p[0], p[1], p[8], p[9], p[12], p[13], p[6], p[7]], R = [p[8], p[9], p[2], p[3], p[4], p[5], p[12], p[13]];
+        items.push(newItem({ src, auto: L.concat(S.midsFor(L)), pts: L.concat(S.midsFor(L)) }));
+        items.push(newItem({ src, auto: R.concat(S.midsFor(R)), pts: R.concat(S.midsFor(R)) }));
+        continue;
+      }
       items.push(newItem({ src, auto, flat, more, pts: (auto || FULL()).slice() }));
     } catch (e) {
       toast(`No se pudo abrir la foto ${i + 1}: ${e.message || e}`);
@@ -2437,6 +2485,236 @@ $('pct').addEventListener('input', e => { layout.pct = +e.target.value; store.se
 
 $('pdfMax').onclick = () => exportPdf(false);
 $('pdfLight').onclick = () => exportPdf(true);
+
+/* ---------- Cámara en vivo: bordes, captura automática, modos ---------- */
+const LIVE_OK = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+const CAM_MODES = [
+  { k: 'doc', label: 'Documento', title: 'Escanear', hint: 'Apunta al documento' },
+  { k: 'card', label: 'DUI y tarjetas', title: 'DUI o tarjeta', hint: 'Frente: centra la tarjeta en el recuadro', ratio: 85.6 / 53.98, steps: ['Frente', 'Reverso'] },
+  { k: 'pass', label: 'Pasaporte', title: 'Pasaporte', hint: 'Abre el pasaporte en la página de la foto', ratio: 125 / 88 },
+  { k: 'book', label: 'Libro', title: 'Libro', hint: 'Abre el libro y encuadra las dos páginas' },
+  { k: 'qr', label: 'QR', title: 'Leer QR o código', hint: 'Apunta al código' }
+];
+/** Huella de la escena (40×30 en gris) para saber si cambió la página después de una foto. */
+function camSig() {
+  const f = camFrame(40); if (!f) return null;
+  const d = f.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, f.width, f.height).data;
+  const g = new Uint8Array(d.length / 4); for (let i = 0; i < g.length; i++) g[i] = (d[4 * i] + 2 * d[4 * i + 1] + d[4 * i + 2]) >> 2;
+  return g;
+}
+const sigDiff = (a, b) => { if (!a || !b || a.length !== b.length) return 255; let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
+const CAM = { armed: true, shotSig: null, stream: null, track: null, ic: null, mode: 'doc', shots: [], timer: null, busy: false, last: null, stable: 0, cool: 0, keepDoc: false, torch: false, qrBusy: false, cardStep: 0 };
+const camAuto = () => store.get('camAuto', true);
+function camHint(t) { $('camHint').textContent = t; }
+function camModeBtns() {
+  const box = $('camModes'); box.textContent = '';
+  for (const m of CAM_MODES) {
+    if (m.k === 'qr' && !NAT && !('BarcodeDetector' in window)) continue;
+    const b = document.createElement('button'); b.textContent = m.label; b.setAttribute('role', 'tab');
+    b.setAttribute('aria-pressed', String(m.k === CAM.mode));
+    b.onclick = () => camSetMode(m.k); box.append(b);
+  }
+}
+function camSetMode(k) {
+  if (CAM.shots.length && (k === 'card' || CAM.mode === 'card') && k !== CAM.mode) toast('Las fotos que ya tomaste se conservan');
+  CAM.mode = k; CAM.stable = 0; CAM.last = null; CAM.cardStep = 0; CAM.armed = true;
+  const m = CAM_MODES.find(x => x.k === k);
+  $('camTitle').textContent = m.title; camHint(m.hint);
+  $('camShot').hidden = k === 'qr'; $('camAuto').hidden = k === 'qr';
+  camModeBtns(); camDraw(null);
+}
+async function openCam(keepDoc, mode) {
+  if (!LIVE_OK) { $(keepDoc ? 'cam2' : 'cam').click(); return; }
+  CAM.keepDoc = keepDoc; CAM.shots = []; camThumb();
+  $('vCam').hidden = false;
+  $('camAuto').setAttribute('aria-pressed', String(camAuto()));
+  $('camShot').classList.toggle('auto', camAuto());
+  camSetMode(mode || 'doc');
+  camHint('Abriendo la cámara…');
+  await camStart();
+}
+async function camStart() {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 3072 } } });
+    if ($('vCam').hidden) { s.getTracks().forEach(t => t.stop()); return; }
+    CAM.stream = s; CAM.track = s.getVideoTracks()[0];
+    $('camVid').srcObject = s;
+    await $('camVid').play().catch(() => {});
+    try { CAM.ic = window.ImageCapture ? new ImageCapture(CAM.track) : null; } catch (e) { CAM.ic = null; }
+    let caps = {}; try { caps = CAM.track.getCapabilities ? CAM.track.getCapabilities() : {}; } catch (e) {}
+    $('camTorch').hidden = !caps.torch; CAM.torch = false; $('camTorch').setAttribute('aria-pressed', 'false');
+    try { if (caps.focusMode && caps.focusMode.includes('continuous')) await CAM.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+    camHint(CAM_MODES.find(x => x.k === CAM.mode).hint);
+    clearInterval(CAM.timer); CAM.timer = setInterval(camTick, 280);
+  } catch (e) {
+    camHint('No se pudo abrir la cámara');
+    toast(e && e.name === 'NotAllowedError' ? 'Documenta no tiene permiso de cámara. Actívalo en Ajustes del teléfono, o usa la cámara del teléfono.' : 'No se pudo abrir la cámara: ' + (e.message || e));
+  }
+}
+function camStop() {
+  clearInterval(CAM.timer); CAM.timer = null;
+  if (CAM.stream) CAM.stream.getTracks().forEach(t => t.stop());
+  CAM.stream = CAM.track = CAM.ic = null;
+  $('camVid').srcObject = null;
+}
+function camRect() {
+  const v = $('camVid'), st = $('camStage');
+  const W = st.clientWidth, H = st.clientHeight, vw = v.videoWidth || 1, vh = v.videoHeight || 1;
+  const s = Math.min(W / vw, H / vh);
+  return { x: (W - vw * s) / 2, y: (H - vh * s) / 2, w: vw * s, h: vh * s, W, H };
+}
+function camGuide(r, ratio) {
+  // recuadro guía centrado con la proporción del documento
+  let w = r.w * 0.86, hh = w / ratio;
+  if (hh > r.h * 0.8) { hh = r.h * 0.8; w = hh * ratio; }
+  return { x: r.x + (r.w - w) / 2, y: r.y + (r.h - hh) / 2, w, h: hh };
+}
+function camDraw(pts, good) {
+  const c = $('camOv'), d = window.devicePixelRatio || 1, r = camRect();
+  c.width = r.W * d; c.height = r.H * d;
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.W, r.H);
+  const m = CAM_MODES.find(x => x.k === CAM.mode);
+  if (m.ratio) {
+    const q = camGuide(r, m.ratio);
+    g.fillStyle = '#0008'; g.fillRect(0, 0, r.W, r.H); g.clearRect(q.x, q.y, q.w, q.h);
+    g.strokeStyle = '#fff'; g.lineWidth = 3; g.strokeRect(q.x, q.y, q.w, q.h);
+    if (m.k === 'pass') { g.setLineDash([8, 6]); g.beginPath(); g.moveTo(q.x, q.y + q.h * 0.62); g.lineTo(q.x + q.w, q.y + q.h * 0.62); g.stroke(); g.setLineDash([]); }
+  }
+  if (m.k === 'qr') {
+    const s = Math.min(r.w, r.h) * 0.62, x = r.x + (r.w - s) / 2, y = r.y + (r.h - s) / 2, k = s / 5;
+    g.strokeStyle = '#ffd400'; g.lineWidth = 5; g.lineCap = 'round';
+    for (const [ax, ay, dx, dy] of [[x, y, 1, 1], [x + s, y, -1, 1], [x + s, y + s, -1, -1], [x, y + s, 1, -1]]) { g.beginPath(); g.moveTo(ax + dx * k, ay); g.lineTo(ax, ay); g.lineTo(ax, ay + dy * k); g.stroke(); }
+  }
+  if (!pts) return;
+  const P = i => [r.x + pts[2 * i] * r.w, r.y + pts[2 * i + 1] * r.h];
+  g.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const [ax, ay] = P(i), [bx, by] = P((i + 1) % 4), mx = r.x + pts[8 + 2 * i] * r.w, my = r.y + pts[9 + 2 * i] * r.h;
+    if (!i) g.moveTo(ax, ay);
+    g.quadraticCurveTo(2 * mx - (ax + bx) / 2, 2 * my - (ay + by) / 2, bx, by);
+  }
+  g.closePath();
+  g.fillStyle = good ? '#00d27a40' : '#00a86226'; g.fill();
+  g.strokeStyle = good ? '#00d27a' : '#7ef0b8'; g.lineWidth = 4; g.lineJoin = 'round'; g.stroke();
+  if (CAM.mode === 'book') { const [tx, ty] = [r.x + pts[8] * r.w, r.y + pts[9] * r.h], [bx, by] = [r.x + pts[12] * r.w, r.y + pts[13] * r.h]; g.setLineDash([10, 8]); g.beginPath(); g.moveTo(tx, ty); g.lineTo(bx, by); g.stroke(); g.setLineDash([]); }
+}
+function camFrame(maxSide) {
+  const v = $('camVid'); if (!v.videoWidth) return null;
+  return scaledCanvas(v, v.videoWidth, v.videoHeight, maxSide);
+}
+async function camTick() {
+  if (CAM.busy || $('vCam').hidden || !CAM.stream || document.hidden) return;
+  if (CAM.mode === 'qr') return camQr();
+  if (!cv) return;
+  CAM.busy = true;
+  try {
+    const f = camFrame(480); if (!f) return;
+    const m = cv.imread(f); f.width = f.height = 0;
+    let pts = S.detect(cv, m); m.delete();
+    const mode = CAM_MODES.find(x => x.k === CAM.mode);
+    // con recuadro guía: se acepta solo si cae dentro del recuadro
+    if (pts && mode.ratio) {
+      const r = camRect(), q = camGuide(r, mode.ratio);
+      const xs = [0, 2, 4, 6].map(i => r.x + pts[i] * r.w), ys = [1, 3, 5, 7].map(i => r.y + pts[i] * r.h);
+      const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+      if (bw < q.w * 0.55 || bw > q.w * 1.2 || bh > q.h * 1.35) pts = null;
+    }
+    const moved = pts && CAM.last ? Math.max(...pts.slice(0, 8).map((v, i) => Math.abs(v - CAM.last[i]))) : 1;
+    CAM.stable = pts && moved < 0.02 ? CAM.stable + 1 : 0;
+    CAM.last = pts;
+    const ready = CAM.stable >= 3;
+    camDraw(pts, ready);
+    if (Date.now() < CAM.cool) return;
+    // después de una foto, la siguiente automática espera a que cambies la hoja o la quites
+    if (!CAM.armed && (!pts || sigDiff(camSig(), CAM.shotSig) > 14)) CAM.armed = true;
+    if (!CAM.armed && pts) { camHint(CAM.mode === 'card' ? `${mode.steps[CAM.cardStep]}: dale vuelta a la tarjeta` : 'Cambia de hoja para la siguiente foto, o toca «Listo»'); return; }
+    if (!pts) camHint(mode.k === 'card' ? `${mode.steps[CAM.cardStep]}: centra la tarjeta en el recuadro` : mode.k === 'pass' ? mode.hint : 'Buscando el documento…');
+    else if (!ready) camHint(camAuto() ? 'Mantén quieto el teléfono…' : 'Listo: toca el botón para tomar la foto');
+    else if (camAuto()) { CAM.stable = 0; camCapture(); }
+  } catch (e) { /* un cuadro malo no detiene la cámara */ }
+  finally { CAM.busy = false; }
+}
+async function camQr() {
+  if (CAM.qrBusy) return;
+  CAM.qrBusy = true;
+  try {
+    const f = camFrame(1280); if (!f) return;
+    let codes = [];
+    if (NAT) codes = (await nativeScan('codes', (await toB64(await toBlob(f, 'image/jpeg', 0.85), 1280)))).codes || [];
+    else if ('BarcodeDetector' in window) codes = (await new BarcodeDetector().detect(f)).map(c => ({ type: c.format.toUpperCase(), value: c.rawValue }));
+    f.width = f.height = 0;
+    if (codes.length && CAM.mode === 'qr' && !$('vCam').hidden) {
+      if (navigator.vibrate) navigator.vibrate(60);
+      camClose(false);
+      openSheet(codes.length === 1 ? codes[0].type : 'Códigos encontrados', '');
+      renderCodes(codes); $('shTxt').hidden = true; $('shActs').hidden = true;
+    }
+  } catch (e) {} finally { CAM.qrBusy = false; }
+}
+async function camCapture() {
+  if (CAM.capturing || !CAM.stream) return;
+  CAM.capturing = true;
+  const fl = $('camFlash'); fl.style.opacity = '0.85'; setTimeout(() => fl.style.opacity = '0', 120);
+  try {
+    let blob = null;
+    if (CAM.ic) { try { blob = await CAM.ic.takePhoto(); } catch (e) { blob = null; } }
+    if (!blob || blob.size < 20000) { const f = camFrame(S.MAX_SIDE); blob = await toBlob(f, 'image/jpeg', 0.95); f.width = f.height = 0; }
+    CAM.shots.push({ blob, book: CAM.mode === 'book' });
+    CAM.armed = false; CAM.shotSig = camSig();
+    if (navigator.vibrate) navigator.vibrate(40);
+    camThumb();
+    CAM.cool = Date.now() + 1800; CAM.stable = 0; CAM.last = null;
+    const m = CAM_MODES.find(x => x.k === CAM.mode);
+    if (m.k === 'card') {
+      CAM.cardStep++;
+      if (CAM.cardStep >= m.steps.length) { camHint('Listo: frente y reverso'); setTimeout(() => camFinish(), 500); }
+      else camHint(`${m.steps[CAM.cardStep]}: dale vuelta a la tarjeta`);
+    } else camHint(`Foto ${CAM.shots.length} lista · sigue con la siguiente o toca «Listo»`);
+  } catch (e) { toast('No se pudo tomar la foto: ' + (e.message || e)); }
+  finally { CAM.capturing = false; }
+}
+function camThumb() {
+  const n = CAM.shots.length;
+  $('camThumb').hidden = !n; $('camDone').hidden = !n;
+  $('camN').textContent = n; $('camDone').textContent = `Listo (${n})`;
+  if (n) { const u = URL.createObjectURL(CAM.shots[n - 1].blob); const old = $('camThumb').dataset.u; if (old) URL.revokeObjectURL(old); $('camThumb').dataset.u = u; $('camThumb').style.backgroundImage = `url("${u}")`; }
+}
+async function camClose(ask1 = true) {
+  if (ask1 && CAM.shots.length && !(await ask(`¿Descartar ${CAM.shots.length === 1 ? 'la foto tomada' : `las ${CAM.shots.length} fotos tomadas`}?`, 'Descartar'))) return;
+  camStop(); CAM.shots = []; $('vCam').hidden = true;
+}
+async function camFinish() {
+  if (!CAM.shots.length) return;
+  const shots = CAM.shots.slice();
+  camStop(); CAM.shots = []; $('vCam').hidden = true;
+  if (!CAM.keepDoc) curDoc = null;
+  const files = shots.map((s, i) => new File([s.blob], `camara_${i + 1}.jpg`, { type: 'image/jpeg' }));
+  processFiles(files, { book: shots.map(s => s.book) });
+}
+$('camShot').onclick = () => camCapture();
+$('camDone').onclick = () => camFinish();
+$('camThumb').onclick = () => camFinish();
+$('camClose').onclick = () => camClose(true);
+$('camAuto').onclick = () => { const v = !camAuto(); store.set('camAuto', v); $('camAuto').setAttribute('aria-pressed', String(v)); $('camShot').classList.toggle('auto', v); toast(v ? 'Captura automática activada' : 'Captura automática desactivada: usa el botón'); };
+$('camTorch').onclick = async () => {
+  CAM.torch = !CAM.torch;
+  try { await CAM.track.applyConstraints({ advanced: [{ torch: CAM.torch }] }); } catch (e) { CAM.torch = false; }
+  $('camTorch').setAttribute('aria-pressed', String(CAM.torch));
+};
+$('camSys').addEventListener('click', () => { camStop(); $('vCam').hidden = true; CAM.shots = []; if (CAM.keepDoc) { $('cam2').click(); } }, true);
+$('camSys').addEventListener('click', e => { if (CAM.keepDoc) e.preventDefault(); });
+document.addEventListener('visibilitychange', () => {
+  if ($('vCam').hidden) return;
+  if (document.hidden) { clearInterval(CAM.timer); if (CAM.stream) CAM.stream.getTracks().forEach(t => t.stop()); CAM.stream = null; }
+  else camStart();
+});
+addEventListener('resize', () => { if (!$('vCam').hidden) camDraw(CAM.last); });
+if (LIVE_OK) {
+  const hook = (id, fn) => $(id).addEventListener('click', e => { e.preventDefault(); fn(); });
+  hook('camLbl', () => openCam(false));
+  hook('camLbl2', () => openCam(true));
+  if (NAT) hook('qrLbl', () => openCam(false, 'qr'));
+}
 
 /* ---------- Bloqueo con PIN o huella ---------- */
 let LOCK = store.get('lock', null); // {salt, hash, len, bio}

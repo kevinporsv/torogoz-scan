@@ -88,6 +88,16 @@ class MainActivity : FragmentActivity() {
         deliver(if (uri == null) null else arrayOf(uri))
     }
 
+    // Permiso de cámara: para el visor en vivo (getUserMedia) y para la cámara del sistema
+    private var alPermitir: ((Boolean) -> Unit)? = null
+    private val pedirCamara = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val f = alPermitir; alPermitir = null; f?.invoke(ok)
+    }
+    private fun conCamara(accion: (Boolean) -> Unit) {
+        if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) accion(true)
+        else { alPermitir = accion; pedirCamara.launch(android.Manifest.permission.CAMERA) }
+    }
+
     private fun deliver(result: Array<Uri>?) {
         fileCallback?.onReceiveValue(result)
         fileCallback = null
@@ -127,7 +137,7 @@ class MainActivity : FragmentActivity() {
             allowFileAccess = false
             allowContentAccess = true
             cacheMode = WebSettings.LOAD_DEFAULT
-            mediaPlaybackRequiresUserGesture = true
+            mediaPlaybackRequiresUserGesture = false
         }
         web.addJavascriptInterface(Bridge(), "AndroidBridge")
 
@@ -145,6 +155,14 @@ class MainActivity : FragmentActivity() {
         }
 
         web.webChromeClient = object : WebChromeClient() {
+            // Visor en vivo: la página pide la cámara con getUserMedia
+            override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+                runOnUiThread {
+                    if (!request.resources.contains(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)) { request.deny(); return@runOnUiThread }
+                    conCamara { ok -> if (ok) request.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else request.deny() }
+                }
+            }
+
             override fun onShowFileChooser(
                 webView: WebView,
                 filePathCallback: ValueCallback<Array<Uri>>,
@@ -152,19 +170,34 @@ class MainActivity : FragmentActivity() {
             ): Boolean {
                 fileCallback?.onReceiveValue(null) // por si quedó una pendiente
                 fileCallback = filePathCallback
+                val tipos = params.acceptTypes.filter { it.isNotBlank() }
+                val mime = when {
+                    tipos.any { it.contains("pdf") } -> "application/pdf"
+                    tipos.any { it.contains("zip") } -> "*/*"   // los .zip llegan con tipos distintos según la app
+                    else -> "image/*"
+                }
                 return try {
-                    if (params.isCaptureEnabled) {
+                    if (params.isCaptureEnabled && mime == "image/*") {
                         // Cámara del teléfono: la foto se guarda completa, sin reducir
-                        val dir = File(cacheDir, "camera").apply { mkdirs() }
-                        dir.listFiles()?.forEach { it.delete() }
-                        val file = File(dir, "foto_${System.currentTimeMillis()}.jpg")
-                        val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
-                        cameraUri = uri
-                        takePicture.launch(uri)
+                        conCamara { ok ->
+                            if (!ok) {
+                                deliver(null)
+                                Toast.makeText(this@MainActivity, "Documenta necesita permiso de cámara para tomar fotos", Toast.LENGTH_LONG).show()
+                                return@conCamara
+                            }
+                            try {
+                                val dir = File(cacheDir, "camera").apply { mkdirs() }
+                                dir.listFiles()?.forEach { it.delete() }
+                                val file = File(dir, "foto_${System.currentTimeMillis()}.jpg")
+                                val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
+                                cameraUri = uri
+                                takePicture.launch(uri)
+                            } catch (e: Exception) { deliver(null) }
+                        }
                     } else if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
-                        pickMany.launch("image/*")
+                        pickMany.launch(mime)
                     } else {
-                        pickOne.launch("image/*")
+                        pickOne.launch(mime)
                     }
                     true
                 } catch (e: Exception) {

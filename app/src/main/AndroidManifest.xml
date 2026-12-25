@@ -3,6 +3,8 @@
 
     <!-- Internet solo para buscar actualizaciones (y las fuentes); el escáner funciona sin conexión -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Actualizarse sola desde GitHub, como Validador Etiquetas -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Android 12+: actualizarse sin preguntar (después de la primera actualización) -->
