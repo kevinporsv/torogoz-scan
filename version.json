@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "1.3.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.3.0/torogoz.apk",
-  "notas": "1.3.0: PDF con contraseña, tamaño máximo, importar/unir/dividir PDF, JPG e imagen larga, imprimir y correo"
+  "versionCode": 6,
+  "versionName": "1.4.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.4.0/torogoz.apk",
+  "notas": "1.4.0: carpetas, etiquetas, favoritos, orden, papelera, bloqueo con PIN o huella y copia de seguridad"
 }
