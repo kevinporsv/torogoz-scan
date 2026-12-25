@@ -46,6 +46,11 @@ button:disabled{opacity:.45;cursor:default}
 .doc span{font-size:14px;color:var(--soft)}
 .doc div{text-align:left;min-width:0}
 .empty{padding:32px 12px;text-align:center;color:var(--soft);border:2px dashed var(--line);border-radius:16px}
+.qrrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.qrrow .btn{background:#ffffff26;color:#fff;border:1px solid #ffffff55;font-size:15px;min-height:48px}
+#q{width:100%;font:16px Inter,system-ui,sans-serif;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:10px 0 4px;min-height:48px}
+.doc .snip{display:block;font-size:14px;color:var(--soft);margin-top:4px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.doc .snip mark{background:#ffe16b;color:#0b0b10;border-radius:3px;padding:0 2px}
 .feat{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 .feat span{background:var(--mist);color:var(--g2);font-size:14px;font-weight:500;padding:6px 10px;border-radius:999px}
 </style>
@@ -63,20 +68,27 @@ button:disabled{opacity:.45;cursor:default}
         Galería
       </label>
     </div>
+    <div class="qrrow" id="qrRow" hidden>
+      <label class="btn" for="qrCam">Leer QR con la cámara</label>
+      <label class="btn" for="qrGal">QR de una foto</label>
+    </div>
     <div id="st"><i></i><span id="stTxt">Preparando el motor de imagen…</span></div>
   </div>
 </header>
 <div class="wrap">
   <h2 style="font-size:24px;margin-top:8px">Mis documentos</h2>
   <p id="memNote" class="note" hidden>Este navegador no permite guardar datos: tus escaneos se perderán al cerrar la página. Exporta el PDF antes de salir.</p>
+  <input id="q" type="search" placeholder="Buscar en tus documentos: nombre o texto" autocomplete="off" aria-label="Buscar en tus documentos" hidden>
   <div id="docs"></div>
   <div class="feat">
-    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Nombre automático con Claude</span><span>Todo en tu teléfono</span>
+    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Texto (OCR) sin internet</span><span>PDF con texto buscable</span><span>Lector de QR y códigos</span><span>Todo en tu teléfono</span>
   </div>
   <p id="verLine" class="note" hidden style="margin-top:22px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="verTxt"></span><button id="updCheck" style="min-height:40px;padding:6px 12px;font-size:14px">Buscar actualización</button></p>
 </div>
 <input type="file" id="cam" accept="image/*" capture="environment" hidden>
 <input type="file" id="gal" accept="image/*" multiple hidden>
+<input type="file" id="qrCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="qrGal" accept="image/*" hidden>
 </section>
 
 <!-- ============ AJUSTAR BORDES ============ -->
@@ -179,6 +191,9 @@ button:disabled{opacity:.45;cursor:default}
 .exp .two button{flex-direction:column;gap:2px;min-height:64px}
 .exp .two small{font-weight:400;font-size:13px;opacity:.85}
 .danger{color:#d93a3a;margin-top:18px;width:100%}
+.wide{width:100%;margin:0 0 8px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:500;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--g2);margin:0}
 .opt{margin-top:12px}
 .opt b{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
 .seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:6px}
@@ -208,6 +223,8 @@ button:disabled{opacity:.45;cursor:default}
     <label class="btn" for="cam2">+ Tomar foto</label>
     <label class="btn" for="gal2">+ Desde galería</label>
   </div>
+  <button id="docText" class="wide" hidden>Ver y copiar el texto del documento</button>
+  <p id="ocrStat" class="note" hidden></p>
   <div class="exp">
     <h2>Exportar PDF</h2>
     <div class="opt" id="optPer"><b>Escaneos por hoja</b><div class="seg" id="segPer"></div></div>
@@ -215,6 +232,7 @@ button:disabled{opacity:.45;cursor:default}
     <div class="opt" id="optScale"><b>Tamaño de la imagen en la hoja</b><div class="seg" id="segScale"></div>
       <div id="optPct"><input type="range" id="pct" min="20" max="100" step="5" aria-label="Tamaño en porcentaje"><output id="pctOut"></output></div>
     </div>
+    <label class="chk" id="ocrPdfRow" hidden><input type="checkbox" id="ocrPdf"> Texto buscable: el PDF se puede buscar y copiar</label>
     <div id="prev" aria-label="Vista previa de las hojas"></div>
     <p id="layHint" class="note"></p>
     <div class="two">
@@ -245,6 +263,27 @@ button:disabled{opacity:.45;cursor:default}
   <button id="updLater" style="background:transparent;color:#fff;border-color:#ffffff55">Después</button>
   <button id="updNow" class="pri">Actualizar</button>
 </div>
+<section id="sheet" hidden>
+<style>
+#sheet{position:fixed;inset:0;z-index:22;background:var(--bg);display:flex;flex-direction:column}
+#sheet .top{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}
+#sheet h2{font-size:20px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shBody{flex:1;overflow:auto;padding:14px}
+#shTxt{width:100%;min-height:50vh;font:16px/1.5 Inter,system-ui,sans-serif;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);resize:vertical}
+.code{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--card)}
+.code b{display:block;font-size:13px;color:var(--soft);font-weight:600}
+.code p{margin:4px 0 10px;overflow-wrap:anywhere;font-size:17px}
+.code nav{display:flex;gap:8px;flex-wrap:wrap}
+#sheet .acts2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 14px;border-top:1px solid var(--line)}
+</style>
+<div class="top"><h2 id="shTitle">Texto</h2><button id="shClose">Cerrar</button></div>
+<div id="shBody">
+  <p id="shNote" class="note" style="margin:0 0 10px"></p>
+  <div id="shCodes"></div>
+  <textarea id="shTxt" aria-label="Texto reconocido" spellcheck="false"></textarea>
+</div>
+<div class="acts2" id="shActs"><button id="shCopy" class="pri">Copiar</button><button id="shShare">Compartir</button></div>
+</section>
 <div id="busy" hidden><i></i><span id="busyTxt">Procesando…</span></div>
 <div id="toast" role="status" hidden></div>
 <div id="modal" hidden><div><p id="mTxt"></p><nav><button id="mNo">Cancelar</button><button id="mYes" class="pri">Aceptar</button></nav></div></div>
@@ -273,6 +312,7 @@ if (window.AndroidBridge) {
     const vis = id => { const e = document.getElementById(id); return e && !e.hidden; };
     const click = id => { document.getElementById(id).click(); return true; };
     if (vis('modal')) return click('mNo');
+    if (vis('sheet')) return click('shClose');
     if (vis('vCrop')) return click('cropBack');
     if (vis('vReview')) return click('rvCancel');
     if (vis('vDoc')) return click('dBack');
@@ -410,11 +450,46 @@ let batch = null, cur = 0;
 const FULL = () => { const c = [0, 0, 1, 0, 1, 1, 0, 1]; return c.concat(S.midsFor(c)); };
 
 /* ---------- Inicio ---------- */
+// Búsqueda sin acentos ni mayúsculas, conservando la posición de cada letra para el fragmento
+const fold = s => [...String(s)].map(ch => (ch.normalize('NFD')[0] || ch).toLowerCase()).join('');
+let searchCache = null; // docId → texto de todas sus páginas
+async function docTexts() {
+  if (searchCache) return searchCache;
+  const map = new Map();
+  for (const p of await db.all('pages')) if (p.ocr && p.ocr.text) map.set(p.docId, (map.get(p.docId) || '') + '\n' + p.ocr.text);
+  return (searchCache = map);
+}
+function snippet(text, q) {
+  const f = fold(text), i = f.indexOf(q);
+  if (i < 0) return null;
+  const a = Math.max(0, i - 40), b = Math.min(text.length, i + q.length + 60);
+  const span = document.createElement('span'); span.className = 'snip';
+  const m = document.createElement('mark'); m.textContent = text.slice(i, i + q.length);
+  span.append((a > 0 ? '…' : '') + text.slice(a, i).replace(/\s+/g, ' '), m, text.slice(i + q.length, b).replace(/\s+/g, ' ') + (b < text.length ? '…' : ''));
+  return span;
+}
 async function renderHome() {
   const box = $('docs');
-  const docs = (await db.all('docs')).sort((a, b) => b.created - a.created);
+  let docs = (await db.all('docs')).sort((a, b) => b.created - a.created);
   urls.splice(0).forEach(u => URL.revokeObjectURL(u));
+  $('q').hidden = docs.length < 2 && !$('q').value;
+  const q = fold($('q').value.trim());
+  const snips = new Map();
+  if (q) {
+    const texts = await docTexts();
+    docs = docs.filter(d => {
+      if (fold(d.name).includes(q)) return true;
+      const sn = snippet(texts.get(d.id) || '', q);
+      if (sn) { snips.set(d.id, sn); return true; }
+      return false;
+    });
+  }
   box.textContent = '';
+  if (q && !docs.length) {
+    const e = document.createElement('div'); e.className = 'empty';
+    e.textContent = 'Ningún documento tiene ese nombre o texto.';
+    box.append(e); return;
+  }
   if (!docs.length) {
     const e = document.createElement('div');
     e.className = 'empty';
@@ -432,7 +507,9 @@ async function renderHome() {
     const nm = document.createElement('b'); nm.textContent = d.name;
     const inf = document.createElement('span'); const n = d.pages.length;
     inf.textContent = `${n} ${n === 1 ? 'página' : 'páginas'} · ${fmtDate(d.created)}`;
-    t.append(nm, inf); b.append(t);
+    t.append(nm, inf);
+    if (snips.has(d.id)) t.append(snips.get(d.id));
+    b.append(t);
     b.onclick = () => openDoc(d.id);
     box.append(b);
   }
@@ -660,6 +737,7 @@ $('rvSave').onclick = async () => {
   toast(todo.length === 1 ? 'Página guardada' : `${todo.length} páginas guardadas`);
   for (const it of batch.items) if (it.prev) it.prev.width = it.prev.height = 0;
   batch = null; $('slides').textContent = '';
+  searchCache = null;
   await openDoc(curDoc.id);
   if (isNew && store.get('autoName', true) && !curDoc.named) recognize(true);
 };
@@ -825,6 +903,9 @@ async function renderPages() {
   const n = list.length;
   $('dCount').textContent = `${n} ${n === 1 ? 'escaneo' : 'escaneos'} · creado ${fmtDate(curDoc.created)}`;
   pageDims = list.map(p => ({ id: p.id, w: p.w, h: p.h, thumb: p.thumb }));
+  $('docText').hidden = !NAT || !n;
+  $('ocrPdfRow').hidden = !NAT;
+  if (NAT) ocrQueue();
   renderLayout();
   list.forEach((p, i) => {
     const f = document.createElement('figure'); f.className = 'pg'; f.style.margin = '0';
@@ -845,7 +926,8 @@ async function renderPages() {
     const mk = (txt, label, fn, dis) => { const b = document.createElement('button'); b.textContent = txt; b.setAttribute('aria-label', label); b.title = label; b.disabled = !!dis; b.onclick = fn; ctl.append(b); };
     mk('←', 'Mover a la izquierda', () => movePage(i, -1), i === 0);
     mk('→', 'Mover a la derecha', () => movePage(i, 1), i === n - 1);
-    mk('↻', 'Girar', () => rotatePage(p));
+    if (NAT) mk('Aa', 'Ver y copiar el texto', () => showPageText(p.id, i + 1));
+    else mk('↻', 'Girar', () => rotatePage(p));
     mk('×', 'Eliminar página', () => deletePage(p));
     f.append(im, ctl); box.append(f);
   });
@@ -868,6 +950,7 @@ async function rotatePage(p) {
     p.thumb = await toBlob(scaledCanvas(c, c.width, c.height, 360), 'image/jpeg', 0.8);
     [p.w, p.h] = [c.width, c.height];
     p.rot = ((p.rot || 0) + 1) % 4; // así la edición posterior conserva el giro
+    p.ocr = null;                    // el texto se vuelve a leer con la página girada
     await db.put('pages', p);
   } catch (e) { toast('No se pudo girar la página'); }
   unbusy(); renderPages();
@@ -975,6 +1058,146 @@ function showRecog(text, undo, onUndo) {
 }
 $('bRecog').onclick = () => recognize(false);
 
+/* ---------- Texto (OCR) y códigos: ML Kit en el teléfono, sin internet ---------- */
+const NAT = !!(window.AndroidBridge && typeof AndroidBridge.ocr === 'function');
+const waiting = new Map();
+let seq = 0;
+window.nativeOcr = (id, res) => { const w = waiting.get(id); if (w) { waiting.delete(id); w.res(res || {}); } };
+window.nativeOcrError = (id, msg) => { const w = waiting.get(id); if (w) { waiting.delete(id); w.rej(new Error(msg)); } };
+async function toB64(blob, maxSide) {
+  const bmp = await openBitmap(blob);
+  const c = scaledCanvas(bmp, bmp.width, bmp.height, maxSide);
+  bmp.close && bmp.close();
+  const buf = new Uint8Array(await (await toBlob(c, 'image/jpeg', 0.92)).arrayBuffer());
+  c.width = c.height = 0;
+  let s = '';
+  for (let j = 0; j < buf.length; j += 32768) s += String.fromCharCode.apply(null, buf.subarray(j, j + 32768));
+  return btoa(s);
+}
+function nativeScan(kind, b64) {
+  return new Promise((res, rej) => { const id = 'o' + (++seq); waiting.set(id, { res, rej }); AndroidBridge[kind](id, b64); });
+}
+/** Lee el texto de una página guardada y lo guarda con ella. */
+async function ocrPage(id) {
+  const p = await db.get('pages', id);
+  if (!p || !p.blob) return null;
+  const size = p.blob.size;
+  const r = await nativeScan('ocr', await toB64(p.blob, 2400));
+  const fresh = await db.get('pages', id);
+  if (!fresh || fresh.blob.size !== size) return null; // la página cambió mientras se leía
+  fresh.ocr = { v: 1, text: String(r.text || ''), lines: Array.isArray(r.lines) ? r.lines : [], codes: Array.isArray(r.codes) ? r.codes : [] };
+  await db.put('pages', fresh);
+  searchCache = null;
+  return fresh.ocr;
+}
+/** Cola en segundo plano: lee el texto de las páginas que aún no lo tienen (primero las del documento abierto). */
+let ocrRunning = false;
+async function ocrQueue() {
+  if (!NAT || ocrRunning) return;
+  ocrRunning = true;
+  try {
+    for (;;) {
+      const all = (await db.all('pages')).filter(p => p.blob && !p.ocr);
+      if (!all.length) break;
+      const mine = curDoc ? all.filter(p => curDoc.pages.includes(p.id)) : [];
+      const p = mine[0] || all[0];
+      if (mine.length && !$('vDoc').hidden) { $('ocrStat').hidden = false; $('ocrStat').textContent = `Leyendo el texto de las páginas… faltan ${mine.length}`; }
+      try { await ocrPage(p.id); }
+      catch (e) { const f = await db.get('pages', p.id); if (f) { f.ocr = { v: 1, text: '', lines: [], codes: [], error: String(e.message || e) }; await db.put('pages', f); } }
+      await new Promise(r => setTimeout(r, 150));
+    }
+  } finally {
+    ocrRunning = false;
+    $('ocrStat').hidden = true;
+  }
+}
+
+/* Hoja de texto / códigos */
+function openSheet(title, note) {
+  $('shTitle').textContent = title; $('shNote').textContent = note || '';
+  $('shCodes').textContent = ''; $('shTxt').value = ''; $('shTxt').hidden = false; $('shActs').hidden = false;
+  $('sheet').hidden = false;
+}
+$('shClose').onclick = () => { $('sheet').hidden = true; };
+$('shCopy').onclick = () => { const t = $('shTxt').value; if (!t.trim()) return toast('No hay texto para copiar.'); AndroidBridge.copyText(t); toast('Texto copiado'); };
+$('shShare').onclick = () => { const t = $('shTxt').value; if (!t.trim()) return toast('No hay texto para compartir.'); AndroidBridge.shareText(t); };
+function renderCodes(codes) {
+  const box = $('shCodes'); box.textContent = '';
+  for (const c of codes || []) {
+    const d = document.createElement('div'); d.className = 'code';
+    const t = document.createElement('b'); t.textContent = c.type || 'Código';
+    const v = document.createElement('p'); v.textContent = c.value;
+    const nav = document.createElement('nav');
+    const btn = (label, fn, pri) => { const b = document.createElement('button'); b.textContent = label; if (pri) b.className = 'pri'; b.onclick = fn; nav.append(b); };
+    const url = c.url || (/^https?:\/\//i.test(c.value) ? c.value : '');
+    if (url) btn('Abrir enlace', () => AndroidBridge.openUrl(url), true);
+    btn('Copiar', () => { AndroidBridge.copyText(c.value); toast('Copiado'); }, !url);
+    btn('Compartir', () => AndroidBridge.shareText(c.value));
+    d.append(t, v, nav); box.append(d);
+  }
+}
+async function showPageText(id, n) {
+  let p = await db.get('pages', id);
+  if (!p) return;
+  let o = p.ocr;
+  if (!o || o.error) {
+    busy('Leyendo el texto…'); await frame();
+    try { o = await ocrPage(id); } catch (e) { unbusy(); return toast('No se pudo leer el texto: ' + (e.message || e)); }
+    unbusy();
+  }
+  o = o || { text: '', codes: [] };
+  const codes = o.codes || [];
+  openSheet(`Texto de la página ${n}`, o.text.trim()
+    ? 'Puedes corregir el texto aquí antes de copiarlo o compartirlo.'
+    : 'No se encontró texto en esta página.' + (codes.length ? '' : ' Si la foto está borrosa o muy chica, vuelve a escanearla más de cerca.'));
+  renderCodes(codes);
+  $('shTxt').value = o.text;
+  $('shTxt').hidden = !o.text.trim();
+}
+$('docText').onclick = async () => {
+  const ids = curDoc.pages.slice();
+  const parts = [], codes = [];
+  for (let i = 0; i < ids.length; i++) {
+    let p = await db.get('pages', ids[i]);
+    if (!p) continue;
+    if (!p.ocr || p.ocr.error) {
+      busy(`Leyendo el texto de la página ${i + 1} de ${ids.length}…`); await frame();
+      try { await ocrPage(p.id); } catch (e) {}
+      p = await db.get('pages', ids[i]);
+    }
+    const t = p && p.ocr ? p.ocr.text.trim() : '';
+    if (p && p.ocr) codes.push(...(p.ocr.codes || []));
+    parts.push(ids.length > 1 ? `— Página ${i + 1} —\n${t || '(sin texto)'}` : t);
+  }
+  unbusy();
+  const all = parts.join('\n\n');
+  openSheet('Texto del documento', all.replace(/— Página \d+ —|\(sin texto\)/g, '').trim() ? 'Puedes corregir el texto aquí antes de copiarlo o compartirlo.' : 'No se encontró texto en este documento.');
+  renderCodes(codes);
+  $('shTxt').value = all;
+};
+
+/* Lector de QR y códigos de barras (de una foto o la cámara) */
+async function readCodes(file) {
+  busy('Buscando códigos…'); await frame();
+  let r;
+  try { r = await nativeScan('codes', await toB64(file, 2400)); }
+  catch (e) { unbusy(); return toast('No se pudo leer la imagen: ' + (e.message || e)); }
+  unbusy();
+  const codes = r.codes || [];
+  openSheet(codes.length === 1 ? codes[0].type : 'Códigos encontrados',
+    codes.length ? '' : 'No se encontró ningún código. Acerca la cámara, que el código salga nítido y bien iluminado.');
+  renderCodes(codes);
+  $('shTxt').hidden = true; $('shActs').hidden = true;
+}
+for (const id of ['qrCam', 'qrGal']) $(id).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) readCodes(f); });
+$('q').addEventListener('input', () => renderHome());
+if (NAT) {
+  $('qrRow').hidden = false;
+  $('ocrPdf').checked = store.get('ocrPdf', true);
+  $('ocrPdf').onchange = e => store.set('ocrPdf', e.target.checked);
+  setTimeout(ocrQueue, 4000); // completa el texto de lo escaneado antes
+}
+
 /* ---------- PDF ---------- */
 let dl = null;
 const dlP = (async () => {
@@ -1021,9 +1244,15 @@ async function exportPdf(light) {
       if (!p) continue;
       $('busyTxt').textContent = `Preparando página ${i + 1} de ${ids.length}…`;
       await frame();
-      imgs.push(await pdfImage(p, light));
+      const im = await pdfImage(p, light);
+      if (NAT && $('ocrPdf').checked) {
+        if (!p.ocr) { $('busyTxt').textContent = `Leyendo el texto de la página ${i + 1}…`; await ocrPage(p.id); }
+        const fresh = await db.get('pages', p.id);
+        im.lines = fresh && fresh.ocr ? fresh.ocr.lines : null;
+      }
+      imgs.push(im);
     }
-    blob = S.buildPdf(imgs, pdfOpts());
+    blob = S.buildPdf(imgs, Object.assign(pdfOpts(), { textLayer: NAT && $('ocrPdf').checked }));
   } catch (e) {
     unbusy(); toast('No se pudo crear el PDF: ' + (e.message || e)); return;
   }

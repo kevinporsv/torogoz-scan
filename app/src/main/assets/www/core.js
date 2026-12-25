@@ -854,8 +854,40 @@
    * opts.scale: 'fill' (toda la hoja), 'real' (tarjetas a tamaño real) o 0.1–1 (centrado a ese tamaño)
    * Las imágenes nunca se recomprimen: varias en una hoja solo se colocan con distinta escala.
    */
+  /** Texto para un string de PDF (WinAnsi): acentos y ñ con escapes octales; lo demás, «?». */
+  function pdfStr(t) {
+    let o = '';
+    for (const ch of String(t)) {
+      let c = ch.codePointAt(0);
+      if (c > 255 || (c > 126 && c < 160)) c = 63;
+      if (c === 40 || c === 41 || c === 92) o += '\\' + ch;
+      else if (c < 32 || c > 126) o += '\\' + c.toString(8).padStart(3, '0');
+      else o += ch;
+    }
+    return o;
+  }
+
+  /** Capa de texto invisible (OCR) sobre una imagen: el PDF se puede buscar y copiar.
+      lines: [[texto, x, y, ancho, alto]] en fracciones de la imagen (origen arriba a la izquierda). */
+  function textLayer(lines, r) {
+    const out = ['BT', '3 Tr'];
+    for (const [t, x, y, w, h] of lines) {
+      const s = String(t || '').trim();
+      if (!s || !(w > 0) || !(h > 0)) continue;
+      const fs = Math.max(1, h * r.h * 0.82);
+      const lw = w * r.w;
+      const natural = s.length * 0.52 * fs;               // ancho aproximado en Helvetica
+      const tz = Math.min(400, Math.max(20, 100 * lw / natural));
+      const px = r.x + x * r.w, py = r.y + (1 - y - h) * r.h + h * r.h * 0.2;
+      out.push(`/F1 ${fs.toFixed(2)} Tf ${tz.toFixed(1)} Tz 1 0 0 1 ${px.toFixed(2)} ${py.toFixed(2)} Tm (${pdfStr(s)}) Tj`);
+    }
+    out.push('ET');
+    return out.join('\n');
+  }
+
   S.buildPdf = function (imgs, opts) {
     const sheets = S.plan(imgs.map(im => ({ w: im.w, h: im.h })), opts);
+    const withText = !!(opts && opts.textLayer) && imgs.some(im => im.lines && im.lines.length);
     const enc = new TextEncoder();
     const parts = [];
     let pos = 0;
@@ -863,21 +895,25 @@
     const put = x => { const u = typeof x === 'string' ? enc.encode(x) : x; parts.push(u); pos += u.length; };
     const num = v => v.toFixed(2);
 
-    // Números de objeto: 1 catálogo, 2 páginas, luego por hoja: página + contenido + sus imágenes
-    let next = 3;
+    // Números de objeto: 1 catálogo, 2 páginas, 3 fuente, luego por hoja: página + contenido + sus imágenes
+    let next = 4;
     const objs = sheets.map(sh => ({ page: next++, content: next++, imgs: sh.rects.map(() => next++) }));
     const total = next - 1;
 
     put('%PDF-1.4\n');
     put(new Uint8Array([37, 0xe2, 0xe3, 0xcf, 0xd3, 10]));
     off[1] = pos; put('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    off[3] = pos; put('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n');
 
     sheets.forEach((sh, si) => {
       const o = objs[si];
       const xo = sh.rects.map((_, k) => `/Im${k} ${o.imgs[k]} 0 R`).join(' ');
       off[o.page] = pos;
-      put(`${o.page} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(sh.pw)} ${num(sh.ph)}] /Resources << /XObject << ${xo} >> >> /Contents ${o.content} 0 R >>\nendobj\n`);
-      const content = enc.encode(sh.rects.map((r, k) => `q ${num(r.w)} 0 0 ${num(r.h)} ${num(r.x)} ${num(r.y)} cm /Im${k} Do Q`).join('\n'));
+      const font = withText ? ' /Font << /F1 3 0 R >>' : '';
+      put(`${o.page} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(sh.pw)} ${num(sh.ph)}] /Resources << /XObject << ${xo} >>${font} >> /Contents ${o.content} 0 R >>\nendobj\n`);
+      const ops = sh.rects.map((r, k) => `q ${num(r.w)} 0 0 ${num(r.h)} ${num(r.x)} ${num(r.y)} cm /Im${k} Do Q`);
+      if (withText) for (const r of sh.rects) { const im = imgs[r.i]; if (im.lines && im.lines.length) ops.push(textLayer(im.lines, r)); }
+      const content = enc.encode(ops.join('\n'));
       off[o.content] = pos;
       put(`${o.content} 0 obj\n<< /Length ${content.length} >>\nstream\n`); put(content); put('\nendstream\nendobj\n');
       sh.rects.forEach((r, k) => {
