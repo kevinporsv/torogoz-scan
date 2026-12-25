@@ -1,6 +1,6 @@
 {
-  "versionCode": 24,
-  "versionName": "1.16.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.16.0/torogoz.apk",
-  "notas": "Sincroniza main"
+  "versionCode": 25,
+  "versionName": "1.17.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.17.0/torogoz.apk",
+  "notas": "Lupa: visión nocturna, mapa de calor (falso), bordes, amarillo sobre negro, ayuda para daltonismo"
 }
