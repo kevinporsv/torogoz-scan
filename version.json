@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "1.7.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.7.0/torogoz.apk",
-  "notas": "1.7.0: nueva interfaz con iconos, centrado y estilos uniformes, pantallas menos cargadas y adaptadas a cualquier tamaño"
+  "versionCode": 10,
+  "versionName": "1.8.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.8.0/torogoz.apk",
+  "notas": "1.8.0: modo oscuro, widget y accesos directos, vencimientos con avisos, nombre automático por tipo, sugerencias de búsqueda, agrupado por mes y APK de 64 bits"
 }
