@@ -383,6 +383,8 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #lvCtl .btns button.pri{background:var(--g);border-color:var(--g)}
 #lvCtl .btns button[aria-pressed=true],#lvCtl .chips button[aria-pressed=true]{background:#fff;color:#14201a}
 #lvCtl .chips{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+#lvCtl .chips.lvlooks{display:flex;overflow-x:auto;scrollbar-width:none}
+#lvCtl .chips.lvlooks button{flex:none;padding:6px 14px}
 #lvCtl select{min-height:44px}
 .reticle{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #0006;pointer-events:none}
 .reticle::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff}
@@ -5743,6 +5745,38 @@ window.nativeArResult = msg => { if (msg) toast(msg); };
 
 /* ---- Cámara en vivo: lupa, cuentagotas, traducción ---- */
 const LV = { mode: '', stream: null, track: null, raf: 0, frozen: false, zoom: 1, look: 'n', torch: false, trBusy: false, trLines: [], trTimer: 0, last: '' };
+const LV_LOOKS = [['n', 'Normal'], ['c', 'Más contraste'], ['i', 'Invertido'], ['night', 'Visión nocturna'], ['heat', 'Mapa de calor (falso)'], ['edges', 'Bordes'], ['yb', 'Amarillo sobre negro'], ['dalt', 'Ayuda daltonismo']];
+const LV_PIX = ['night', 'heat', 'edges', 'yb', 'dalt'];   // modos que se calculan píxel por píxel
+const HEAT = (() => { const s = [[0, 0, 40], [30, 0, 140], [140, 0, 160], [230, 40, 60], [255, 150, 0], [255, 240, 80], [255, 255, 255]], o = new Uint8Array(768); for (let v = 0; v < 256; v++) { const t = v / 255 * (s.length - 1), i = Math.min(s.length - 2, Math.floor(t)), f = t - i; for (let c = 0; c < 3; c++) o[v * 3 + c] = Math.round(s[i][c] + (s[i + 1][c] - s[i][c]) * f); } return o; })();
+/* dibuja el cuadro con el modo elegido en la capa de encima (a resolución reducida para que vaya fluido) */
+let lvPixC = null;
+function lvPixel() {
+  const ov = $('lvOv'), on = LV.mode === 'lupa' && LV_PIX.includes(LV.look);
+  if (!on) { if (ov.dataset.pix) { ov.getContext('2d').clearRect(0, 0, ov.width, ov.height); delete ov.dataset.pix; } return; }
+  const v = $('lvVid'), src = LV.frozen ? $('lvFreeze') : v; if (!v.videoWidth) return;
+  ov.dataset.pix = 1;
+  const m = lvMap(), sc = Math.min(1, 520 / Math.max(m.vw, m.vh)), w = Math.round(m.vw * sc), hh = Math.round(m.vh * sc);
+  if (!lvPixC) lvPixC = document.createElement('canvas');
+  lvPixC.width = w; lvPixC.height = hh; const g = lvPixC.getContext('2d', { willReadFrequently: true });
+  const z = LV.caps && LV.caps.zoom ? 1 : LV.zoom;   // zoom digital: se recorta el centro
+  g.drawImage(src, (m.vw - m.vw / z) / 2, (m.vh - m.vh / z) / 2, m.vw / z, m.vh / z, 0, 0, w, hh);
+  const im = g.getImageData(0, 0, w, hh), d = im.data, k = LV.look;
+  if (k === 'edges') {
+    const L = new Float32Array(w * hh); for (let i = 0; i < w * hh; i++) L[i] = d[4 * i] * 0.3 + d[4 * i + 1] * 0.59 + d[4 * i + 2] * 0.11;
+    for (let y = 1; y < hh - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; const gx = L[i + 1] - L[i - 1] + (L[i - w + 1] - L[i - w - 1] + L[i + w + 1] - L[i + w - 1]) / 2, gy = L[i + w] - L[i - w] + (L[i + w - 1] - L[i - w - 1] + L[i + w + 1] - L[i - w + 1]) / 2; const e = Math.min(255, Math.hypot(gx, gy) * 1.6); d[4 * i] = d[4 * i + 1] = d[4 * i + 2] = 255 - e; }
+  } else for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], gg = d[i + 1], b = d[i + 2], l = r * 0.3 + gg * 0.59 + b * 0.11;
+    if (k === 'night') { const v2 = Math.min(255, Math.pow(l / 255, 0.45) * 255 * 1.1); d[i] = v2 * 0.25; d[i + 1] = v2; d[i + 2] = v2 * 0.3; }
+    else if (k === 'heat') { const q = Math.round(l) * 3; d[i] = HEAT[q]; d[i + 1] = HEAT[q + 1]; d[i + 2] = HEAT[q + 2]; }
+    else if (k === 'yb') { const t = l < 120 ? 255 : 0; d[i] = t; d[i + 1] = t; d[i + 2] = 0; }
+    else if (k === 'dalt') { const dr = r - gg; d[i] = Math.min(255, r + dr * 0.6); d[i + 1] = Math.max(0, gg - dr * 0.3); d[i + 2] = Math.min(255, b + Math.max(0, -dr) * 0.9); }
+  }
+  g.putImageData(im, 0, 0);
+  const dp = window.devicePixelRatio || 1;
+  if (ov.width !== Math.round(m.W * dp)) { ov.width = Math.round(m.W * dp); ov.height = Math.round(m.H * dp); }
+  const o = ov.getContext('2d'); o.setTransform(dp, 0, 0, dp, 0, 0); o.imageSmoothingQuality = 'high';
+  o.drawImage(lvPixC, m.ox, m.oy, m.vw * m.s, m.vh * m.s);
+}
 const COLOR_NAMES = [['Negro', 0, 0, 0], ['Blanco', 255, 255, 255], ['Gris', 128, 128, 128], ['Gris claro', 200, 200, 200], ['Gris oscuro', 64, 64, 64], ['Rojo', 220, 30, 30], ['Rojo oscuro', 139, 0, 0], ['Rosado', 255, 150, 180], ['Fucsia', 230, 0, 126], ['Naranja', 255, 140, 0], ['Durazno', 255, 200, 160], ['Amarillo', 250, 220, 0], ['Crema', 245, 235, 200], ['Beige', 225, 205, 170], ['Café', 120, 70, 30], ['Café claro', 180, 130, 80], ['Dorado', 212, 175, 55], ['Verde', 30, 160, 60], ['Verde claro', 150, 220, 120], ['Verde oscuro', 0, 90, 40], ['Verde oliva', 128, 128, 0], ['Menta', 170, 240, 210], ['Turquesa', 0, 200, 200], ['Celeste', 135, 206, 250], ['Azul', 30, 80, 220], ['Azul marino', 0, 0, 110], ['Azul cielo', 90, 160, 230], ['Morado', 120, 40, 160], ['Lila', 200, 160, 230], ['Vino', 110, 20, 45], ['Coral', 255, 110, 90], ['Salmón', 250, 128, 114], ['Plateado', 190, 195, 200]];
 function colorName(r, g, b) {
   const lab = (R, G, B) => { const f = v => { v /= 255; return v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92; }; const x = f(R), y = f(G), z = f(B); const X = (0.4124 * x + 0.3576 * y + 0.1805 * z) / 0.95047, Y = 0.2126 * x + 0.7152 * y + 0.0722 * z, Z = (0.0193 * x + 0.1192 * y + 0.9505 * z) / 1.08883; const t = v => v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116; return [116 * t(Y) - 16, 500 * (t(X) - t(Y)), 200 * (t(Y) - t(Z))]; };
@@ -5786,9 +5820,10 @@ function lvControls() {
   if (LV.mode === 'lupa') {
     const r = document.createElement('label'); r.className = 'row'; r.innerHTML = '<span>Zoom</span><input type="range" min="1" max="8" step="0.1" aria-label="Zoom">';
     const inp = r.querySelector('input'); inp.value = LV.zoom; inp.oninput = () => lvZoom(+inp.value); box.append(r);
-    const ch = document.createElement('div'); ch.className = 'chips';
-    for (const [k, l] of [['n', 'Normal'], ['c', 'Más contraste'], ['i', 'Invertido']]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = l; b.setAttribute('aria-pressed', String(LV.look === k)); b.onclick = () => { LV.look = k; const f = k === 'c' ? 'grayscale(1) contrast(1.9) brightness(1.1)' : k === 'i' ? 'grayscale(1) invert(1) contrast(1.6)' : ''; $('lvVid').style.filter = f; $('lvFreeze').style.filter = f; lvControls(); }; ch.append(b); }
+    const ch = document.createElement('div'); ch.className = 'chips lvlooks';
+    for (const [k, l] of LV_LOOKS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = l; b.setAttribute('aria-pressed', String(LV.look === k)); b.onclick = () => { LV.look = k; const f = k === 'c' ? 'grayscale(1) contrast(1.9) brightness(1.1)' : k === 'i' ? 'grayscale(1) invert(1) contrast(1.6)' : ''; $('lvVid').style.filter = f; $('lvFreeze').style.filter = f; if (LV_PIX.includes(k) && k === 'heat') toast('Colores según el brillo: no mide temperatura.'); lvControls(); }; ch.append(b); }
     box.append(ch);
+    requestAnimationFrame(() => { const s = ch.querySelector('[aria-pressed=true]'); if (s) s.scrollIntoView({ inline: 'center', block: 'nearest' }); });
     btns([[LV.frozen ? 'Seguir' : 'Congelar', LV.frozen ? 'camera' : 'lock', () => lvFreeze(!LV.frozen), LV.frozen], ['Guardar foto', 'download', lvSaveShot, undefined, true]]);
   } else if (LV.mode === 'color') {
     btns([[LV.frozen ? 'Seguir' : 'Congelar', LV.frozen ? 'camera' : 'lock', () => lvFreeze(!LV.frozen), LV.frozen], ['Copiar', 'copy', () => { if (LV.last) { AndroidBridge.copyText(LV.last); toast('Copiado: ' + LV.last); } }, undefined, true]]);
@@ -5807,6 +5842,7 @@ async function lvZoom(z) {
 async function lvSaveShot() {
   const v = $('lvVid'), src = LV.frozen ? $('lvFreeze') : v, w = src.videoWidth || src.width, hh = src.videoHeight || src.height;
   const c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d'); g.filter = v.style.filter || 'none'; g.drawImage(src, 0, 0);
+  if (LV_PIX.includes(LV.look) && lvPixC) { g.filter = 'none'; g.imageSmoothingQuality = 'high'; g.drawImage(lvPixC, 0, 0, w, hh); }
   await saveOut([{ filename: `Lupa ${stampName()}.jpg`, data: await toBlob(c, 'image/jpeg', 0.92) }]);
 }
 /* qué parte del video se ve en pantalla (object-fit: cover) */
@@ -5819,6 +5855,7 @@ function lvLoop() {
   const tick = () => {
     if (!LV.mode) return;
     if (LV.mode === 'color') lvColor();
+    if (LV.mode === 'lupa') lvPixel();
     if (LV.mode === 'tr') lvTrDraw();
     LV.raf = requestAnimationFrame(tick);
   };
