@@ -1,6 +1,6 @@
 {
-  "versionCode": 3,
-  "versionName": "1.1.1",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.1.1/torogoz.apk",
-  "notas": "Nuevo nombre: Documenta"
+  "versionCode": 4,
+  "versionName": "1.2.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.2.0/torogoz.apk",
+  "notas": "1.2.0: ajustes, quitar tinta, firmas, sellos, texto, tapar datos, marca de agua y separar hojas"
 }
