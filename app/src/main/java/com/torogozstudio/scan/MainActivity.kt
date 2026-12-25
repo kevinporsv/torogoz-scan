@@ -592,6 +592,12 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        /** ¿Este teléfono puede usar realidad aumentada? "si", "no" o "?" (todavía revisando). */
+        @JavascriptInterface fun arSupported(): String = try {
+            val a = com.google.ar.core.ArCoreApk.getInstance().checkAvailability(this@MainActivity)
+            when { a.isTransient -> "?"; a.isSupported -> "si"; else -> "no" }
+        } catch (e: Throwable) { "no" }
+
         /** Abre la pantalla de medir con realidad aumentada (ARCore). */
         @JavascriptInterface fun arMeasure() = runOnUiThread {
             val disp = try { com.google.ar.core.ArCoreApk.getInstance().checkAvailability(this@MainActivity) } catch (e: Throwable) { null }

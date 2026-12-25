@@ -420,6 +420,9 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #vMeas .btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
 #vMeas .btns button{min-height:46px;background:#ffffff14;color:#fff;border:1px solid #ffffff26;border-radius:var(--r-m);gap:6px;font-size:14px;padding:6px}
 #vMeas .btns button.pri{background:var(--g);border-color:var(--g)}
+@media (max-width:380px){#vMeas .btns .ic{display:none}}
+#vMeas .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+#vMeas .chips button{flex:none}
 </style>
 <div class="bar"><button id="msClose" class="ib" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2>Medir en una foto</h2><button id="msUndo" class="ib" aria-label="Deshacer" title="Deshacer"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button></div>
 <div id="msStage"><canvas id="msCv"></canvas></div>
@@ -972,8 +975,9 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #genActs.eq3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 #genActs.eq3 button{min-width:0;max-width:none;padding:10px 4px;gap:6px}
 @media (max-width:380px){#genActs.eq3 .ic{display:none}}
+.ptile.dim{opacity:.6}
 .cvcat{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-bottom:12px}
-.cvcat button{flex:none;border-radius:999px;min-height:40px;padding:6px 14px;font-size:14px}
+.cvcat button{flex:none;border-radius:999px;min-height:40px;padding:6px 14px;font-size:14px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
 .cvcat button[aria-pressed=true]{background:var(--g2);color:#fff;border-color:var(--g2)}
 .cvbig input{font-size:28px;font-weight:800;text-align:center;min-height:60px}
 .cvrow{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);gap:8px;align-items:center;margin:10px 0}
@@ -5683,14 +5687,24 @@ const SDZ = pinchZoom($('sdStage'), { el: sdCv, max: 6, dbl: () => SD.tab !== 'f
 window.__dbgSD = SD;
 
 /* ---------- 1.16: Medir y utilidades ---------- */
-$('utilHub').onclick = () => { $('vUtil').hidden = false; };
+const stampName = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}-${p(d.getMinutes())}`; };
+$('utilHub').onclick = () => { $('vUtil').hidden = false; arTile(); };
+/* realidad aumentada: solo si el teléfono la soporta (muchos de gama de entrada no tienen giroscopio) */
+function arTile() {
+  const t = $('vUtil').querySelector('[data-u=ar]'), sm = t.querySelector('small');
+  const st = NAT && AndroidBridge.arSupported ? AndroidBridge.arSupported() : 'no';
+  if (st === '?') { setTimeout(arTile, 600); return; }
+  t.dataset.ok = st; sm.textContent = st === 'si' ? 'Realidad aumentada' : 'No disponible en este teléfono';
+  t.classList.toggle('dim', st !== 'si');
+}
 $('utilClose').onclick = () => { $('vUtil').hidden = true; };
 for (const b of $('vUtil').querySelectorAll('[data-u]')) b.onclick = () => ({ ar: arMeasure, ref: () => $('msIn').click(), level: openLevel, conv: openConv, lupa: () => openLive('lupa'), color: () => openLive('color') })[b.dataset.u]();
 $('liveTrBtn').onclick = () => openLive('tr');
 
 /* Medir con realidad aumentada (pantalla nativa con ARCore) */
 function arMeasure() {
-  if (!(NAT && AndroidBridge.arMeasure)) return toast('Disponible en la app del teléfono.');
+  const t = $('vUtil').querySelector('[data-u=ar]');
+  if (!(NAT && AndroidBridge.arMeasure) || t.dataset.ok === 'no') { toast('Tu teléfono no tiene realidad aumentada. Mide en una foto con una hoja o tarjeta de referencia.'); $('msIn').click(); return; }
   AndroidBridge.arMeasure();
 }
 window.nativeArResult = msg => { if (msg) toast(msg); };
@@ -5761,7 +5775,7 @@ async function lvZoom(z) {
 async function lvSaveShot() {
   const v = $('lvVid'), src = LV.frozen ? $('lvFreeze') : v, w = src.videoWidth || src.width, hh = src.videoHeight || src.height;
   const c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d'); g.filter = v.style.filter || 'none'; g.drawImage(src, 0, 0);
-  await saveOut([{ filename: `Lupa ${new Date().toLocaleString('es-SV').replace(/[/:]/g, '-').replace(/,/g, '')}.jpg`, data: await toBlob(c, 'image/jpeg', 0.92) }]);
+  await saveOut([{ filename: `Lupa ${stampName()}.jpg`, data: await toBlob(c, 'image/jpeg', 0.92) }]);
 }
 /* qué parte del video se ve en pantalla (object-fit: cover) */
 function lvMap() {
@@ -5854,12 +5868,23 @@ function lvlEv(e) {
   const ok = ang < 0.5; $('lvlStage').classList.toggle('lvlok', ok); $('lvlStage').classList.toggle('lvlbad', ang > 5);
   if (ok && Date.now() - LVL.buzz > 1500) { LVL.buzz = Date.now(); try { navigator.vibrate && navigator.vibrate(30); } catch (er) {} }
 }
-function openLevel() {
-  $('vLevel').hidden = false;
-  if (!('DeviceOrientationEvent' in window)) { $('lvlHint').textContent = 'Este teléfono no tiene el sensor de inclinación.'; return; }
-  if (!LVL.on) { addEventListener('deviceorientation', lvlEv); LVL.on = true; }
+/* con el sensor de gravedad (acelerómetro): no necesita giroscopio. Se suaviza para que no tiemble. */
+let lvlG = null;
+function lvlMotion(e) {
+  const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
+  LVL.gotMotion = true;
+  lvlG = lvlG ? { x: lvlG.x * 0.8 + a.x * 0.2, y: lvlG.y * 0.8 + a.y * 0.2, z: lvlG.z * 0.8 + a.z * 0.2 } : { x: a.x, y: a.y, z: a.z };
+  const { x, y, z } = lvlG, d = 180 / Math.PI;
+  // misma forma que la orientación: beta (adelante-atrás) y gamma (lados)
+  lvlEv({ beta: Math.atan2(y, z) * d, gamma: Math.atan2(-x, Math.hypot(y, z)) * d, fromMotion: true });
 }
-$('lvlClose').onclick = () => { $('vLevel').hidden = true; removeEventListener('deviceorientation', lvlEv); LVL.on = false; };
+function lvlOrient(e) { if (!LVL.gotMotion) lvlEv(e); }
+function openLevel() {
+  $('vLevel').hidden = false; lvlG = null; LVL.gotMotion = false;
+  if (!('DeviceMotionEvent' in window) && !('DeviceOrientationEvent' in window)) { $('lvlHint').textContent = 'Este teléfono no tiene el sensor de inclinación.'; return; }
+  if (!LVL.on) { addEventListener('devicemotion', lvlMotion); addEventListener('deviceorientation', lvlOrient); LVL.on = true; }
+}
+$('lvlClose').onclick = () => { $('vLevel').hidden = true; removeEventListener('devicemotion', lvlMotion); removeEventListener('deviceorientation', lvlOrient); LVL.on = false; };
 $('lvlCal').onclick = () => { LVL.off = LVL.last.slice(); store.set('lvlOff', LVL.off); toast('Calibrado: esta posición ahora es 0°'); };
 $('lvlReset').onclick = () => { LVL.off = [0, 0]; store.set('lvlOff', LVL.off); toast('Calibración quitada'); };
 
@@ -5930,6 +5955,17 @@ $('msUndo').onclick = () => { MS.lines.pop(); msDraw(); };
 $('msClose').onclick = () => { $('vMeas').hidden = true; MS.img = null; };
 $('msUnit').onclick = () => { const us = ['cm', 'mm', 'm', 'in']; MS.unit = us[(us.indexOf(MS.unit) + 1) % us.length]; store.set('msUnit', MS.unit); msRefUi(); msDraw(); };
 $('msEdges').onclick = msEditRef;
+$('msShare').onclick = async () => {
+  if (!MS.img) return;
+  // foto a tamaño completo con las medidas dibujadas
+  const c = document.createElement('canvas'); c.width = MS.img.width; c.height = MS.img.height;
+  const keep = MS.view; MS.view = { s: keep.s, d: 1 / keep.s, w: c.width, hh: c.height };   // tamaño completo, mismo grosor de línea que en pantalla
+  const real = $('msCv'); const tmp = { width: real.width, height: real.height };
+  const g0 = c.getContext('2d'); const save = real.getContext; real.getContext = () => g0;
+  try { msDraw(); } finally { real.getContext = save; MS.view = keep; }
+  msDraw();
+  await saveOut([{ filename: `Medida ${stampName()}.jpg`, data: await toBlob(c, 'image/jpeg', 0.92) }], { share: true });
+};
 /* las esquinas de la referencia se ajustan con el mismo editor de bordes */
 async function msEditRef() {
   srcCanvas.width = MS.img.width; srcCanvas.height = MS.img.height; srcCanvas.getContext('2d').drawImage(MS.img, 0, 0);
