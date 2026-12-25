@@ -1,6 +1,6 @@
 {
-  "versionCode": 21,
-  "versionName": "1.14.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.14.0/torogoz.apk",
-  "notas": "Quitar tocando: solo la pieza tocada, personas protegidas y aviso si se iría casi todo"
+  "versionCode": 22,
+  "versionName": "1.14.1",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.14.1/torogoz.apk",
+  "notas": "1.14.1: el recorte quita solo los restos pegados a las personas (adornos, piso) y conserva objetos completos; base nativa para rostros, escritura a mano, calendario y contactos"
 }
