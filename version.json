@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "1.10.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.10.0/torogoz.apk",
-  "notas": "1.10.0: recorte preciso, Estudio de fotos, herramientas de imagen, QR y códigos, PDF (formularios, firma digital, notas, lector, abrir con), escáner de Google y nueva pantalla de carga"
+  "versionCode": 13,
+  "versionName": "1.11.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.11.0/torogoz.apk",
+  "notas": "1.11.0: códigos en pantalla (mira y tocar), lista que se guarda al escanear, listas guardadas, compartir directo en toda la app"
 }
