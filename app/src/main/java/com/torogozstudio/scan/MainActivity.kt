@@ -548,7 +548,7 @@ class MainActivity : FragmentActivity() {
                     val ss = com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(
                         com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder()
                             .enableForegroundConfidenceMask()
-                            .enableMultipleSubjects(com.google.mlkit.vision.segmentation.subject.SubjectResultOptions.Builder().enableConfidenceMask().build())
+                            .enableMultipleSubjects(com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.SubjectResultOptions.Builder().enableConfidenceMask().build())
                             .build())
                     val r = Tasks.await(ss.process(InputImage.fromBitmap(bmp, 0)))
                     val buf = r.foregroundConfidenceMask ?: throw IllegalStateException("no se encontró a nadie en la foto")
