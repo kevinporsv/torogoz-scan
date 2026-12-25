@@ -4785,6 +4785,35 @@ async function nativeSegment(c) {
   else g.drawImage(await png(fgB64), 0, 0, c.width, c.height);
   return { mask: mc, subj, k, person };
 }
+/** Quita solos los restos que no son persona (pedazos de adornos, piso) y deja los objetos grandes y completos. */
+function sdScrapClean(mask, person) {
+  if (!cv) return false;
+  const s = Math.min(1, 640 / Math.max(mask.width, mask.height)), w = Math.max(1, Math.round(mask.width * s)), hh = Math.max(1, Math.round(mask.height * s));
+  const get = (img, blur) => { const c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d'); if (blur) g.filter = `blur(${blur}px)`; g.drawImage(img, 0, 0, w, hh); const d = g.getImageData(0, 0, w, hh).data; c.width = 0; return d; };
+  const M = get(mask), P = get(person, Math.max(1, Math.round(Math.max(w, hh) * 0.008)));
+  const ex = new cv.Mat(hh, w, cv.CV_8U); let pArea = 0;
+  for (let i = 0; i < w * hh; i++) { const m = M[4 * i + 3] > 128, p = P[4 * i + 3] > 90; ex.data[i] = m && !p ? 255 : 0; if (m && p) pArea++; }
+  if (pArea < w * hh * 0.01) { ex.delete(); return false; }          // no hay personas: no se toca
+  // un "resto" delgado se separa del cuerpo al abrir; un objeto grueso y completo sobrevive
+  const k = Math.max(3, Math.round(Math.max(w, hh) * 0.012)) | 1, ker = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(k, k));
+  const lb = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat();
+  const n = cv.connectedComponentsWithStats(ex, lb, st, ce, 8, cv.CV_32S), L = lb.data32S;
+  const drop = new Uint8Array(n);
+  for (let i = 1; i < n; i++) {
+    const a = st.intAt(i, cv.CC_STAT_AREA), bw = st.intAt(i, cv.CC_STAT_WIDTH), bh = st.intAt(i, cv.CC_STAT_HEIGHT);
+    const solid = a / Math.max(1, bw * bh);
+    const big = a > pArea * 0.25 && Math.min(bw, bh) > k * 4 && solid > 0.25;   // objeto real (un adorno entero, un producto)
+    drop[i] = big ? 0 : 1;
+  }
+  const rm = new ImageData(w, hh); let any = 0;
+  for (let i = 0; i < w * hh; i++) if (drop[L[i]] && ex.data[i]) { rm.data[4 * i + 3] = 255; any++; }
+  ex.delete(); lb.delete(); st.delete(); ce.delete(); ker.delete();
+  if (!any) return false;
+  const c = document.createElement('canvas'); c.width = w; c.height = hh; c.getContext('2d').putImageData(rm, 0, 0);
+  const g = mask.getContext('2d'); g.save(); g.globalCompositeOperation = 'destination-out'; g.filter = 'blur(1px)'; g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, mask.width, mask.height); g.restore();
+  c.width = 0;
+  return true;
+}
 /** Fotos de personas: deja solo lo que el modelo de personas también ve como persona (con un margen),
     así se cortan adornos, piso o muebles pegados a la gente. Si no hay personas, no cambia nada. */
 function sdPersonGate(mask, person, force) {
@@ -4818,6 +4847,7 @@ async function sdSegment(c) {
   if (NAT && AndroidBridge.segment) {
     try {
       const r = await nativeSegment(c);
+      if (r.person) sdScrapClean(r.mask, r.person);   // restos pegados a la gente: fuera; objetos completos: se quedan
       return { mask: await sdPostMask(c, r.mask), subj: r.subj, k: r.k, person: r.person };
     } catch (e) { if (/waiting|download|descarg/i.test(e.message)) return { err: 'Google Play está descargando la herramienta para quitar el fondo. Prueba otra vez en un minuto (con internet).' }; }
   }

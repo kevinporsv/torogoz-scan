@@ -592,6 +592,84 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        /** Caras en la foto: JSON [[x, y, w, h], …] de 0 a 1. */
+        @JavascriptInterface fun faces(id: String, b64: String) {
+            hilo.execute {
+                try {
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalArgumentException("imagen no válida")
+                    val det = com.google.mlkit.vision.face.FaceDetection.getClient(
+                        com.google.mlkit.vision.face.FaceDetectorOptions.Builder()
+                            .setPerformanceMode(com.google.mlkit.vision.face.FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                            .setMinFaceSize(0.04f).build())
+                    val fs = Tasks.await(det.process(InputImage.fromBitmap(bmp, 0)))
+                    val arr = org.json.JSONArray()
+                    for (f in fs) { val b = f.boundingBox
+                        arr.put(org.json.JSONArray().put(b.left.toDouble() / bmp.width).put(b.top.toDouble() / bmp.height).put(b.width().toDouble() / bmp.width).put(b.height().toDouble() / bmp.height)) }
+                    det.close(); bmp.recycle()
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(arr.toString())})")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+
+        /** Escritura a mano → texto. trazos: JSON [[[x, y, t], …], …]. El modelo del idioma se descarga una vez. */
+        @JavascriptInterface fun inkText(id: String, trazos: String, idioma: String) {
+            hiloTr.execute {
+                try {
+                    val mid = com.google.mlkit.vision.digitalink.DigitalInkRecognitionModelIdentifier.fromLanguageTag(idioma.ifBlank { "es" })
+                        ?: throw IllegalStateException("idioma no disponible")
+                    val model = com.google.mlkit.vision.digitalink.DigitalInkRecognitionModel.builder(mid).build()
+                    val mgr = com.google.mlkit.common.model.RemoteModelManager.getInstance()
+                    if (!Tasks.await(mgr.isModelDownloaded(model))) {
+                        js("window.nativeInkState && window.nativeInkState('download')")
+                        Tasks.await(mgr.download(model, com.google.mlkit.common.model.DownloadConditions.Builder().build()))
+                    }
+                    val rec = com.google.mlkit.vision.digitalink.DigitalInkRecognition.getClient(
+                        com.google.mlkit.vision.digitalink.DigitalInkRecognizerOptions.builder(model).build())
+                    val ink = com.google.mlkit.vision.digitalink.Ink.builder()
+                    val ts = org.json.JSONArray(trazos)
+                    for (i in 0 until ts.length()) {
+                        val st = com.google.mlkit.vision.digitalink.Ink.Stroke.builder(); val pts = ts.getJSONArray(i)
+                        for (k in 0 until pts.length()) { val q = pts.getJSONArray(k); st.addPoint(com.google.mlkit.vision.digitalink.Ink.Point.create(q.getDouble(0).toFloat(), q.getDouble(1).toFloat(), q.getLong(2))) }
+                        ink.addStroke(st.build())
+                    }
+                    val r = Tasks.await(rec.recognize(ink.build()))
+                    rec.close()
+                    val txt = r.candidates.firstOrNull()?.text ?: ""
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(txt)})")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+
+        /** Agrega un evento al calendario (abre la app de calendario para confirmar). */
+        @JavascriptInterface fun addEvent(titulo: String, inicio: Long, todoElDia: Boolean) = runOnUiThread {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI)
+                    .putExtra(android.provider.CalendarContract.Events.TITLE, titulo)
+                    .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, inicio)
+                    .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, inicio + 3600000L)
+                    .putExtra(android.provider.CalendarContract.EXTRA_EVENT_ALL_DAY, todoElDia))
+            }.onFailure { Toast.makeText(this@MainActivity, "No hay una app de calendario", Toast.LENGTH_SHORT).show() }
+        }
+
+        /** Guarda un contacto nuevo (abre Contactos para confirmar). */
+        @JavascriptInterface fun addContact(nombre: String, telefono: String, correo: String, empresa: String, cargo: String, web: String) = runOnUiThread {
+            runCatching {
+                val i = Intent(android.provider.ContactsContract.Intents.Insert.ACTION).setType(android.provider.ContactsContract.RawContacts.CONTENT_TYPE)
+                if (nombre.isNotBlank()) i.putExtra(android.provider.ContactsContract.Intents.Insert.NAME, nombre)
+                if (telefono.isNotBlank()) i.putExtra(android.provider.ContactsContract.Intents.Insert.PHONE, telefono)
+                if (correo.isNotBlank()) i.putExtra(android.provider.ContactsContract.Intents.Insert.EMAIL, correo)
+                if (empresa.isNotBlank()) i.putExtra(android.provider.ContactsContract.Intents.Insert.COMPANY, empresa)
+                if (cargo.isNotBlank()) i.putExtra(android.provider.ContactsContract.Intents.Insert.JOB_TITLE, cargo)
+                if (web.isNotBlank()) i.putExtra(android.provider.ContactsContract.Intents.Insert.NOTES, web)
+                startActivity(i)
+            }.onFailure { Toast.makeText(this@MainActivity, "No se pudo abrir Contactos", Toast.LENGTH_SHORT).show() }
+        }
+
         /** Selección con un toque (MediaPipe): devuelve la máscara del objeto que está en (x, y), 0..1. */
         @JavascriptInterface fun tapSegment(id: String, b64: String, x: Float, y: Float) {
             hilo.execute {
