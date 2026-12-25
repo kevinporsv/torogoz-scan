@@ -74,6 +74,12 @@ class MainActivity : FragmentActivity() {
 
     // OCR y códigos: una sola cola, para no saturar el teléfono
     private val hilo = Executors.newSingleThreadExecutor()
+    private lateinit var raiz: FrameLayout
+    private lateinit var barraAbajo: android.view.View
+    private var accionPendiente: String? = null
+    private val pedirAvisos = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        js("window.nativeNotify && window.nativeNotify(${ok})")
+    }
     private val hiloTr = Executors.newSingleThreadExecutor()
     private var voz: android.speech.tts.TextToSpeech? = null
     private var vozLista = false
@@ -118,16 +124,25 @@ class MainActivity : FragmentActivity() {
 
         // Pantalla completa de borde a borde; el contenido se separa de las barras del sistema
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#00A862")) }
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#0B6B47")) }
+        raiz = root
         web = WebView(this)
         root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        barraAbajo = android.view.View(this).apply { setBackgroundColor(Color.parseColor("#F2F5F3")) }
+        root.addView(barraAbajo, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, android.view.Gravity.BOTTOM))
         setContentView(root)
         WindowCompat.getInsetsController(window, root).isAppearanceLightStatusBars = false
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val abajo = maxOf(bars.bottom, ime.bottom)
+            v.setPadding(bars.left, bars.top, bars.right, abajo)
+            // la franja de abajo ocupa el espacio de la barra de navegación (por fuera del padding)
+            (barraAbajo.layoutParams as FrameLayout.LayoutParams).apply { height = abajo; bottomMargin = -abajo }
+            barraAbajo.requestLayout()
             WindowInsetsCompat.CONSUMED
         }
+        root.clipToPadding = false
 
         // Los archivos de assets/www se sirven desde un origen https propio (IndexedDB, Workers, etc.)
         val assetLoader = WebViewAssetLoader.Builder()
@@ -223,9 +238,31 @@ class MainActivity : FragmentActivity() {
             }
         })
 
+        accionPendiente = accionDe(intent)
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
     }
+
+    private fun accionDe(i: Intent?): String? = when (i?.action) {
+        "$packageName.SCAN" -> "scan"
+        "$packageName.QR" -> "qr"
+        "$packageName.DOC" -> i.getStringExtra("doc")?.let { "doc:$it" }
+        else -> null
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val a = accionDe(intent) ?: return
+        accionPendiente = a
+        js("window.__appAction && window.__appAction()")
+    }
+
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        super.onConfigurationChanged(c)
+        js("window.__sysTheme && window.__sysTheme(${esOscuro()})")
+    }
+
+    private fun esOscuro() = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
     override fun onResume() {
         super.onResume()
@@ -520,6 +557,32 @@ class MainActivity : FragmentActivity() {
                 Toast.makeText(this@MainActivity, "No se pudo abrir Contactos: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
+
+        /** Acción pendiente (widget, acceso directo o aviso); se entrega una sola vez. */
+        @JavascriptInterface fun takeAction(): String { val a = accionPendiente ?: ""; accionPendiente = null; return a }
+
+        @JavascriptInterface fun isDark(): Boolean = esOscuro()
+
+        /** Colores de la barra de estado (arriba) y de navegación (abajo) según la pantalla. */
+        @JavascriptInterface fun setBars(arriba: String, abajo: String) = runOnUiThread {
+            try {
+                val a = Color.parseColor(arriba); val b = Color.parseColor(abajo)
+                raiz.setBackgroundColor(a); barraAbajo.setBackgroundColor(b)
+                val ctl = WindowCompat.getInsetsController(window, raiz)
+                ctl.isAppearanceLightStatusBars = androidx.core.graphics.ColorUtils.calculateLuminance(a) > 0.6
+                ctl.isAppearanceLightNavigationBars = androidx.core.graphics.ColorUtils.calculateLuminance(b) > 0.6
+            } catch (e: Exception) { }
+        }
+
+        /** Avisos de vencimiento */
+        @JavascriptInterface fun canNotify(): Boolean = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        @JavascriptInterface fun askNotify() = runOnUiThread {
+            if (Build.VERSION.SDK_INT >= 33) pedirAvisos.launch(android.Manifest.permission.POST_NOTIFICATIONS) else js("window.nativeNotify && window.nativeNotify(true)")
+        }
+        @JavascriptInterface fun setReminder(id: String, titulo: String, texto: String, cuando: Double) =
+            Recordatorio.programar(this@MainActivity, id, titulo, texto, cuando.toLong())
+        @JavascriptInterface fun cancelReminder(id: String) = Recordatorio.cancelar(this@MainActivity, id)
 
         @JavascriptInterface fun copyText(texto: String) = runOnUiThread {
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager

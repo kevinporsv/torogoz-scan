@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="scan" android:enabled="true" android:icon="@drawable/ic_sc_scan"
+        android:shortcutShortLabel="@string/sc_scan" android:shortcutLongLabel="@string/sc_scan_long">
+        <intent android:action="com.torogozstudio.scan.SCAN" android:targetPackage="com.torogozstudio.scan" android:targetClass="com.torogozstudio.scan.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="qr" android:enabled="true" android:icon="@drawable/ic_sc_qr"
+        android:shortcutShortLabel="@string/sc_qr" android:shortcutLongLabel="@string/sc_qr_long">
+        <intent android:action="com.torogozstudio.scan.QR" android:targetPackage="com.torogozstudio.scan" android:targetClass="com.torogozstudio.scan.MainActivity"/>
+    </shortcut>
+</shortcuts>

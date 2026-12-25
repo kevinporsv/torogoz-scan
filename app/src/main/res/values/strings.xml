@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_desc">Escanear o leer un QR con un toque</string>
+    <string name="sc_scan">Escanear</string>
+    <string name="sc_scan_long">Escanear un documento</string>
+    <string name="sc_qr">Leer QR</string>
+    <string name="sc_qr_long">Leer un código QR</string>
+</resources>

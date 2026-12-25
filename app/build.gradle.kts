@@ -11,10 +11,10 @@ android {
         applicationId = "com.torogozstudio.scan"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.7.0"
+        versionCode = 10
+        versionName = "1.8.0"
         // Solo procesadores de celulares: ML Kit trae librerías nativas y así el APK pesa menos
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        ndk { abiFilters += listOf("arm64-v8a") } // solo teléfonos de 64 bits: APK más liviano
     }
 
     // Llave de firma: firma/torogoz.p12 (protegida con contraseña). La contraseña viene de la variable KS_PASS

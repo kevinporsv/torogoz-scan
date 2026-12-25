@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:background="@drawable/widget_bg" android:padding="8dp">
+    <ImageView android:id="@+id/wApp" android:layout_width="44dp" android:layout_height="match_parent"
+        android:src="@drawable/ic_w_logo" android:scaleType="center" android:contentDescription="Abrir Documenta"/>
+    <LinearLayout android:id="@+id/wScan" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.3"
+        android:orientation="horizontal" android:gravity="center" android:background="@drawable/widget_btn_pri" android:layout_marginStart="4dp">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_w_scan_dark" android:contentDescription="@null"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Escanear"
+            android:textColor="#FF14201A" android:textSize="15sp" android:textStyle="bold" android:layout_marginStart="8dp" android:maxLines="1"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/wQr" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:orientation="horizontal" android:gravity="center" android:background="@drawable/widget_btn" android:layout_marginStart="8dp">
+        <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_w_qr" android:contentDescription="@null"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Leer QR"
+            android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" android:layout_marginStart="8dp" android:maxLines="1"/>
+    </LinearLayout>
+</LinearLayout>
