@@ -82,10 +82,18 @@ button:disabled{opacity:.45;cursor:default}
   <h2 style="font-size:24px;margin-top:8px">Mis documentos</h2>
   <p id="memNote" class="note" hidden>Este navegador no permite guardar datos: tus escaneos se perderán al cerrar la página. Exporta el PDF antes de salir.</p>
   <input id="q" type="search" placeholder="Buscar en tus documentos: nombre o texto" autocomplete="off" aria-label="Buscar en tus documentos" hidden>
+  <div id="homeBar">
+    <div id="hChips" role="toolbar" aria-label="Filtrar documentos"></div>
+    <div class="sortrow"><span id="listInfo" class="note"></span>
+      <select id="sortSel" class="inp" aria-label="Ordenar documentos"><option value="new">Más recientes</option><option value="old">Más antiguos</option><option value="az">Nombre A–Z</option><option value="za">Nombre Z–A</option><option value="pages">Más páginas</option></select>
+    </div>
+    <div id="trashBar" hidden><span class="note">Los documentos se borran solos 30 días después de llegar aquí.</span><button id="emptyTrash">Vaciar papelera</button></div>
+  </div>
   <div id="docs"></div>
   <div class="feat">
-    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Texto (OCR) sin internet</span><span>PDF con texto buscable</span><span>Lector de QR y códigos</span><span>Firmas y sellos</span><span>Tapar datos</span><span>Marca de agua</span><span>Quitar tinta azul o roja</span><span>Varias hojas en una foto</span><span>PDF con contraseña</span><span>Tamaño máximo del PDF</span><span>Importar, unir y dividir PDF</span><span>Imágenes JPG e imagen larga</span><span>Imprimir y enviar por correo</span><span>Todo en tu teléfono</span>
+    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Texto (OCR) sin internet</span><span>PDF con texto buscable</span><span>Lector de QR y códigos</span><span>Firmas y sellos</span><span>Tapar datos</span><span>Marca de agua</span><span>Quitar tinta azul o roja</span><span>Varias hojas en una foto</span><span>PDF con contraseña</span><span>Tamaño máximo del PDF</span><span>Importar, unir y dividir PDF</span><span>Imágenes JPG e imagen larga</span><span>Imprimir y enviar por correo</span><span>Carpetas y etiquetas</span><span>Favoritos</span><span>Papelera</span><span>Bloqueo con PIN o huella</span><span>Copia de seguridad</span><span>Todo en tu teléfono</span>
   </div>
+  <button id="setBtn" class="wide" style="margin-top:20px">Bloqueo y copia de seguridad</button>
   <p id="verLine" class="note" hidden style="margin-top:22px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="verTxt"></span><button id="updCheck" style="min-height:40px;padding:6px 12px;font-size:14px">Buscar actualización</button></p>
 </div>
 <input type="file" id="cam" accept="image/*" capture="environment" hidden>
@@ -93,6 +101,7 @@ button:disabled{opacity:.45;cursor:default}
 <input type="file" id="qrCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="qrGal" accept="image/*" hidden>
 <input type="file" id="pdfIn" accept="application/pdf" multiple hidden>
+<input type="file" id="bkIn" accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream" hidden>
 <input type="file" id="pdfIn2" accept="application/pdf" multiple hidden>
 </section>
 
@@ -262,6 +271,8 @@ button:disabled{opacity:.45;cursor:default}
   <button id="dBack">← Inicio</button>
   <input id="docName" aria-label="Nombre del documento" autocomplete="off">
   <div id="dCount"></div>
+  <div class="dmeta"><button id="favBtn" aria-pressed="false">☆ Favorito</button><button id="folderBtn">Carpeta</button><button id="tagBtn">Etiquetas</button></div>
+  <div id="tagShow" class="tagshow"></div>
   <div id="recog" hidden>
     <button id="bRecog">Reconocer y nombrar</button>
     <label class="auto"><input type="checkbox" id="autoName"> Al escanear</label>
@@ -324,7 +335,7 @@ button:disabled{opacity:.45;cursor:default}
     </div>
     <p id="dlNote" class="note" style="margin:10px 0 0"></p>
   </div>
-  <button id="dDel" class="danger">Eliminar documento</button>
+  <button id="dDel" class="danger">Mover a la papelera</button>
 </div>
 <input type="file" id="cam2" accept="image/*" capture="environment" hidden>
 <input type="file" id="gal2" accept="image/*" multiple hidden>
@@ -367,6 +378,73 @@ button:disabled{opacity:.45;cursor:default}
 </div>
 <div class="acts2" id="shActs"><button id="shCopy" class="pri">Copiar</button><button id="shShare">Compartir</button></div>
 </section>
+<div class="dlg" id="tagDlg" hidden><div>
+  <h3>Etiquetas</h3>
+  <div class="tagpick" id="tagPick"></div>
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px">
+    <input id="tagNew" class="inp" maxlength="30" placeholder="Nueva etiqueta (ej. trabajo, banco)" aria-label="Nueva etiqueta" autocomplete="off">
+    <button id="tagAdd">Agregar</button>
+  </div>
+  <nav><button id="tagOk" class="pri">Listo</button></nav>
+</div></div>
+<div class="dlg" id="setDlg" hidden><div>
+  <h3>Bloqueo</h3>
+  <p class="note" id="lockState" style="margin:-4px 0 10px"></p>
+  <div class="btnrow"><button id="lockSet">Activar PIN</button><button id="lockOff" hidden>Quitar bloqueo</button></div>
+  <label class="chk" id="bioRow" hidden><input type="checkbox" id="bioOn"> Desbloquear con huella o rostro</label>
+  <h3 style="margin-top:20px">Copia de seguridad</h3>
+  <p class="note" style="margin:-4px 0 10px">Guarda todos tus documentos, firmas y carpetas en un solo archivo. Para tenerlo en Google Drive, elige «Compartir» y luego Drive.</p>
+  <div class="btnrow"><button id="bkMake" class="pri">Crear respaldo</button><label class="btn" for="bkIn">Restaurar respaldo</label></div>
+  <nav><button id="setClose">Cerrar</button></nav>
+</div></div>
+<div id="lockScr" hidden role="dialog" aria-label="Documenta bloqueado">
+  <div class="lk">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="44" height="44" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+    <h2 id="lkTitle">Escribe tu PIN</h2>
+    <p id="lkMsg"></p>
+    <div class="dots" id="lkDots"></div>
+    <div class="pad" id="lkPad"></div>
+    <button id="lkCancel" class="lkc" hidden>Cancelar</button>
+  </div>
+</div>
+<style>
+#homeBar{margin:4px 0 12px}
+#hChips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none;margin:0}
+#hChips button{flex:none;font-size:14px;font-weight:500;padding:6px 14px;min-height:40px;border-radius:999px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+#hChips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#hChips .add{border-style:dashed;color:var(--soft)}
+.sortrow{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.sortrow select{width:auto;min-height:40px;padding:6px 10px;font-size:14px}
+#trashBar{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--mist);border-radius:12px;padding:10px 12px;margin-top:8px}
+#trashBar button{font-size:14px;color:#d93a3a;min-height:40px;padding:6px 12px;flex:none}
+.docrow{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:10px}
+.docrow .doc{border:0}
+.docrow .tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:0 6px 6px}
+.docrow .tr button{font-size:14px;min-height:40px;padding:6px}
+.meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.meta i{font-style:normal;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--mist);color:var(--soft)}
+.meta i.f{background:#00a86222;color:#007a47}
+.dmeta{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.dmeta button{font-size:14px}
+.tagshow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tagshow i{font-style:normal;font-size:13px;padding:3px 10px;border-radius:999px;background:#ffffff2e}
+.tagpick{display:flex;gap:8px;flex-wrap:wrap}
+.tagpick button{font-size:14px;min-height:40px;padding:6px 12px;border-radius:999px}
+.tagpick button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btnrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#lockScr{position:fixed;inset:0;z-index:60;background:#007a47;color:#fff;display:flex;align-items:center;justify-content:center;padding:24px}
+#lockScr .lk{width:100%;max-width:340px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+#lockScr h2{margin:6px 0 0;font:600 24px "Space Grotesk",Inter,sans-serif;color:#fff}
+#lkMsg{min-height:1.4em;margin:0;font-size:15px;opacity:.9}
+.dots{display:flex;gap:14px;margin:8px 0 14px;min-height:16px}
+.dots i{width:14px;height:14px;border-radius:50%;border:2px solid #fff}
+.dots i.on{background:#fff}
+.pad{display:grid;grid-template-columns:repeat(3,72px);gap:14px}
+.pad button{width:72px;height:72px;border-radius:50%;background:#ffffff1f;border:0;color:#fff;font:500 26px Inter,system-ui,sans-serif;padding:0;min-height:0}
+.pad button:active{background:#ffffff40}
+.pad button.sm{font-size:15px;background:transparent}
+.lkc{background:transparent;color:#fff;border-color:#ffffff88;margin-top:10px}
+</style>
 <div class="dlg" id="pickDlg" hidden><div>
   <h3 id="pickTitle">Elegir</h3>
   <p id="pickNote" class="note" style="margin:-4px 0 10px"></p>
@@ -439,6 +517,7 @@ if (window.AndroidBridge) {
   window.claude = {
     use: async n => n !== 'downloads' ? null : {
       save: async ({ filename, data }) => {
+        window.__skipLock = Date.now();
         const buf = new Uint8Array(data instanceof Blob ? await data.arrayBuffer() : data);
         AndroidBridge.begin(filename);
         const CH = 786432; // múltiplo de 3: cada trozo se codifica completo en base64
@@ -452,6 +531,7 @@ if (window.AndroidBridge) {
         return { status: 'saved' };
       },
       saveMany: async list => {
+        window.__skipLock = Date.now();
         let first = true;
         for (const { filename, data } of list) {
           const buf = new Uint8Array(data instanceof Blob ? await data.arrayBuffer() : data);
@@ -474,6 +554,9 @@ if (window.AndroidBridge) {
     const click = id => { document.getElementById(id).click(); return true; };
     if (vis('modal')) return click('mNo');
     if (vis('sheet')) return click('shClose');
+    if (vis('lockScr')) { const c = document.getElementById('lkCancel'); if (!c.hidden) c.click(); return true; }
+    if (vis('tagDlg')) return click('tagOk');
+    if (vis('setDlg')) return click('setClose');
     if (vis('txtDlg')) return click('txtNo');
     if (vis('pickDlg')) return click('pickNo');
     if (vis('pwDlg')) return click('pwDlgNo');
@@ -636,33 +719,91 @@ function snippet(text, q) {
   span.append((a > 0 ? '…' : '') + text.slice(a, i).replace(/\s+/g, ' '), m, text.slice(i + q.length, b).replace(/\s+/g, ' ') + (b < text.length ? '…' : ''));
   return span;
 }
+/* ---------- Organizar: carpetas, etiquetas, favoritos, orden, papelera ---------- */
+let FILTER = store.get('filter', { k: 'all' });
+const TRASH_DAYS = 30;
+const folderList = docs => [...new Set([...store.get('folders', []), ...docs.filter(d => !d.trashed && d.folder).map(d => d.folder)])].sort((a, b) => a.localeCompare(b, 'es'));
+const tagList = docs => [...new Set(docs.filter(d => !d.trashed).flatMap(d => d.tags || []))].sort((a, b) => a.localeCompare(b, 'es'));
+function renderHomeChips(all) {
+  const box = $('hChips'); box.textContent = '';
+  const live = all.filter(d => !d.trashed), trash = all.length - live.length;
+  const chip = (label, f, cls) => {
+    const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls;
+    if (f) { b.setAttribute('aria-pressed', String(FILTER.k === f.k && FILTER.v === f.v)); b.onclick = () => { FILTER = f; store.set('filter', f); renderHome(); }; }
+    box.append(b); return b;
+  };
+  chip(`Todos · ${live.length}`, { k: 'all' });
+  const favs = live.filter(d => d.fav).length;
+  if (favs) chip(`★ Favoritos · ${favs}`, { k: 'fav' });
+  for (const f of folderList(all)) chip(`▸ ${f} · ${live.filter(d => d.folder === f).length}`, { k: 'folder', v: f });
+  for (const t of tagList(all)) chip(`# ${t}`, { k: 'tag', v: t });
+  if (trash) chip(`Papelera · ${trash}`, { k: 'trash' });
+  chip('+ Carpeta', null, 'add').onclick = async () => {
+    const n = (await askText('', 'Nueva carpeta', 'Crear')).replace(/\s+/g, ' ').slice(0, 40);
+    if (!n) return;
+    store.set('folders', [...new Set([...store.get('folders', []), n])]);
+    FILTER = { k: 'folder', v: n }; store.set('filter', FILTER); renderHome();
+    toast(`Carpeta «${n}» creada. Desde un documento, toca «Carpeta» para moverlo aquí.`);
+  };
+  const sel = box.querySelector('[aria-pressed=true]'); if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+async function purgeTrash(all) {
+  const lim = Date.now() - TRASH_DAYS * 864e5;
+  for (const d of all.filter(d => d.trashed && d.trashed < lim)) {
+    for (const id of d.pages) await db.del('pages', id);
+    await db.del('docs', d.id);
+  }
+  return all.filter(d => !(d.trashed && d.trashed < lim));
+}
+const SORTS = {
+  new: (a, b) => b.created - a.created, old: (a, b) => a.created - b.created,
+  az: (a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }), za: (a, b) => b.name.localeCompare(a.name, 'es', { numeric: true }),
+  pages: (a, b) => b.pages.length - a.pages.length || b.created - a.created
+};
 async function renderHome() {
   const box = $('docs');
-  let docs = (await db.all('docs')).sort((a, b) => b.created - a.created);
+  let all = await purgeTrash(await db.all('docs'));
   urls.splice(0).forEach(u => URL.revokeObjectURL(u));
-  $('q').hidden = docs.length < 2 && !$('q').value;
+  // un filtro que ya no existe vuelve a «Todos»
+  if ((FILTER.k === 'folder' && !folderList(all).includes(FILTER.v)) || (FILTER.k === 'tag' && !tagList(all).includes(FILTER.v)) ||
+      (FILTER.k === 'trash' && !all.some(d => d.trashed)) || (FILTER.k === 'fav' && !all.some(d => d.fav && !d.trashed))) FILTER = { k: 'all' };
+  renderHomeChips(all);
+  $('homeBar').hidden = !all.length;
+  const inTrash = FILTER.k === 'trash';
+  $('trashBar').hidden = !inTrash;
+  let docs = all.filter(d => inTrash ? d.trashed : !d.trashed);
+  if (FILTER.k === 'fav') docs = docs.filter(d => d.fav);
+  if (FILTER.k === 'folder') docs = docs.filter(d => d.folder === FILTER.v);
+  if (FILTER.k === 'tag') docs = docs.filter(d => (d.tags || []).includes(FILTER.v));
+  docs.sort(SORTS[$('sortSel').value] || SORTS.new);
+  $('q').hidden = all.filter(d => !d.trashed).length < 2 && !$('q').value;
   const q = fold($('q').value.trim());
   const snips = new Map();
   if (q) {
     const texts = await docTexts();
     docs = docs.filter(d => {
-      if (fold(d.name).includes(q)) return true;
+      if (fold(d.name).includes(q) || (d.tags || []).some(t => fold(t).includes(q)) || (d.folder && fold(d.folder).includes(q))) return true;
       const sn = snippet(texts.get(d.id) || '', q);
       if (sn) { snips.set(d.id, sn); return true; }
       return false;
     });
   }
+  $('listInfo').textContent = all.length ? `${docs.length} ${docs.length === 1 ? 'documento' : 'documentos'}` : '';
   box.textContent = '';
-  if (q && !docs.length) {
+  if (!all.length) {
     const e = document.createElement('div'); e.className = 'empty';
-    e.textContent = 'Ningún documento tiene ese nombre o texto.';
+    e.textContent = 'Aún no tienes escaneos. Toca «Tomar foto», «Galería» o «Importar PDF» para empezar.';
     box.append(e); return;
   }
   if (!docs.length) {
-    const e = document.createElement('div');
-    e.className = 'empty';
-    e.textContent = 'Aún no tienes escaneos. Toca «Tomar foto» o «Galería» para empezar.';
+    const e = document.createElement('div'); e.className = 'empty';
+    e.textContent = q ? 'Ningún documento tiene ese nombre, etiqueta o texto.' : FILTER.k === 'folder' ? 'Esta carpeta está vacía. Abre un documento y toca «Carpeta» para moverlo aquí.' : 'No hay documentos aquí.';
     box.append(e);
+    if (FILTER.k === 'folder' && !q) {
+      const del = document.createElement('button'); del.textContent = 'Eliminar carpeta vacía'; del.className = 'wide';
+      del.onclick = () => { store.set('folders', store.get('folders', []).filter(f => f !== FILTER.v)); FILTER = { k: 'all' }; renderHome(); };
+      box.append(del);
+    }
     return;
   }
   for (const d of docs) {
@@ -671,17 +812,102 @@ async function renderHome() {
     const first = d.pages[0] ? await db.get('pages', d.pages[0]) : null;
     if (first) { const im = document.createElement('img'); im.alt = ''; const u = URL.createObjectURL(first.thumb); urls.push(u); im.src = u; b.append(im); }
     else { const ph = document.createElement('span'); ph.className = 'ph'; b.append(ph); }
-    const t = document.createElement('div');
-    const nm = document.createElement('b'); nm.textContent = d.name;
+    const t = document.createElement('div'); t.style.minWidth = '0';
+    const nm = document.createElement('b'); nm.textContent = (d.fav ? '★ ' : '') + d.name;
     const inf = document.createElement('span'); const n = d.pages.length;
-    inf.textContent = `${n} ${n === 1 ? 'página' : 'páginas'} · ${fmtDate(d.created)}`;
+    inf.textContent = inTrash ? `${n} ${n === 1 ? 'página' : 'páginas'} · se borra en ${Math.max(1, Math.ceil((d.trashed + TRASH_DAYS * 864e5 - Date.now()) / 864e5))} días`
+      : `${n} ${n === 1 ? 'página' : 'páginas'} · ${fmtDate(d.created)}`;
     t.append(nm, inf);
+    if ((d.folder && FILTER.k !== 'folder') || (d.tags && d.tags.length)) {
+      const m = document.createElement('div'); m.className = 'meta';
+      if (d.folder && FILTER.k !== 'folder') { const i = document.createElement('i'); i.className = 'f'; i.textContent = d.folder; m.append(i); }
+      for (const tg of d.tags || []) { const i = document.createElement('i'); i.textContent = '#' + tg; m.append(i); }
+      t.append(m);
+    }
     if (snips.has(d.id)) t.append(snips.get(d.id));
     b.append(t);
-    b.onclick = () => openDoc(d.id);
+    if (inTrash) {
+      const row = document.createElement('div'); row.className = 'docrow';
+      const tr = document.createElement('div'); tr.className = 'tr';
+      const r = document.createElement('button'); r.textContent = 'Restaurar';
+      r.onclick = async () => { delete d.trashed; await db.put('docs', d); toast(`«${d.name}» restaurado`); renderHome(); };
+      const x = document.createElement('button'); x.textContent = 'Borrar para siempre'; x.style.color = '#d93a3a';
+      x.onclick = async () => {
+        if (!(await ask(`¿Borrar «${d.name}» para siempre? No se puede deshacer.`))) return;
+        for (const id of d.pages) await db.del('pages', id);
+        await db.del('docs', d.id); renderHome();
+      };
+      b.onclick = () => r.click();
+      tr.append(r, x); row.append(b, tr); box.append(row);
+    } else {
+      b.onclick = () => openDoc(d.id);
+      box.append(b);
+    }
+  }
+}
+$('sortSel').value = store.get('sort', 'new');
+$('sortSel').onchange = e => { store.set('sort', e.target.value); renderHome(); };
+$('emptyTrash').onclick = async () => {
+  const t = (await db.all('docs')).filter(d => d.trashed);
+  if (!(await ask(`¿Borrar para siempre ${t.length} ${t.length === 1 ? 'documento' : 'documentos'} de la papelera?`, 'Vaciar'))) return;
+  for (const d of t) { for (const id of d.pages) await db.del('pages', id); await db.del('docs', d.id); }
+  FILTER = { k: 'all' }; renderHome();
+};
+/* En el documento: favorito, carpeta, etiquetas */
+function renderDocMeta() {
+  $('favBtn').textContent = curDoc.fav ? '★ Favorito' : '☆ Favorito';
+  $('favBtn').setAttribute('aria-pressed', String(!!curDoc.fav));
+  $('folderBtn').textContent = curDoc.folder ? `Carpeta: ${curDoc.folder}` : 'Carpeta';
+  const ts = $('tagShow'); ts.textContent = '';
+  for (const t of curDoc.tags || []) { const i = document.createElement('i'); i.textContent = '#' + t; ts.append(i); }
+  $('tagBtn').textContent = (curDoc.tags || []).length ? 'Editar etiquetas' : 'Etiquetas';
+}
+$('favBtn').onclick = async () => { curDoc.fav = !curDoc.fav; await db.put('docs', curDoc); renderDocMeta(); toast(curDoc.fav ? 'Agregado a favoritos' : 'Quitado de favoritos'); };
+$('folderBtn').onclick = async () => {
+  const all = await db.all('docs');
+  const opts = [...folderList(all).map(f => ({ label: f, v: f })), { label: '+ Nueva carpeta…', v: '\u0001new' }];
+  if (curDoc.folder) opts.push({ label: 'Sacar de la carpeta', v: '' });
+  const v = await pickOption('Mover a carpeta', `«${curDoc.name}»`, opts);
+  if (v === null) return;
+  let f = v;
+  if (v === '\u0001new') { f = (await askText('', 'Nueva carpeta', 'Crear')).replace(/\s+/g, ' ').slice(0, 40); if (!f) return; store.set('folders', [...new Set([...store.get('folders', []), f])]); }
+  curDoc.folder = f || undefined; if (!f) delete curDoc.folder;
+  await db.put('docs', curDoc); renderDocMeta();
+  toast(f ? `Movido a «${f}»` : 'Sin carpeta');
+};
+function pickOption(title, note, opts) {
+  return new Promise(res => {
+    $('pickTitle').textContent = title; $('pickNote').textContent = note;
+    const box = $('pickList'); box.textContent = '';
+    const end = v => { $('pickDlg').hidden = true; res(v); };
+    for (const o of opts) { const b = document.createElement('button'); b.textContent = o.label; b.onclick = () => end(o.v); box.append(b); }
+    $('pickNo').onclick = () => end(null);
+    $('pickDlg').hidden = false;
+  });
+}
+let tagSel = new Set();
+async function renderTagPick() {
+  const all = await db.all('docs');
+  const box = $('tagPick'); box.textContent = '';
+  const tags = [...new Set([...tagList(all), ...tagSel])].sort((a, b) => a.localeCompare(b, 'es'));
+  if (!tags.length) { const n = document.createElement('p'); n.className = 'note'; n.style.margin = '0'; n.textContent = 'Aún no tienes etiquetas. Escribe una abajo.'; box.append(n); }
+  for (const t of tags) {
+    const b = document.createElement('button'); b.textContent = '#' + t; b.setAttribute('aria-pressed', String(tagSel.has(t)));
+    b.onclick = () => { tagSel.has(t) ? tagSel.delete(t) : tagSel.add(t); b.setAttribute('aria-pressed', String(tagSel.has(t))); };
     box.append(b);
   }
 }
+$('tagBtn').onclick = async () => { tagSel = new Set(curDoc.tags || []); $('tagNew').value = ''; await renderTagPick(); $('tagDlg').hidden = false; };
+const addTag = () => { const t = $('tagNew').value.replace(/^#+/, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 30); if (!t) return; tagSel.add(t); $('tagNew').value = ''; renderTagPick(); };
+$('tagAdd').onclick = addTag;
+$('tagNew').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } };
+$('tagOk').onclick = async () => {
+  if ($('tagNew').value.trim()) addTag();
+  curDoc.tags = [...tagSel].sort((a, b) => a.localeCompare(b, 'es'));
+  if (!curDoc.tags.length) delete curDoc.tags;
+  await db.put('docs', curDoc); $('tagDlg').hidden = true; renderDocMeta();
+};
+
 async function goHome() { curDoc = null; show('vHome'); await renderHome(); }
 
 /* ---------- Entrada de fotos: se recortan solas y van a la revisión ---------- */
@@ -1233,8 +1459,9 @@ $('mkOk').onclick = () => {
 };
 
 /* Texto */
-function askText(v) {
+function askText(v, title = 'Texto', yes = 'Agregar') {
   return new Promise(res => {
+    $('txtDlg').querySelector('h3').textContent = title; $('txtYes').textContent = yes;
     $('txtIn').value = v || ''; $('txtDlg').hidden = false; setTimeout(() => $('txtIn').focus(), 50);
     const end = r => { $('txtDlg').hidden = true; $('txtYes').onclick = $('txtNo').onclick = null; res(r); };
     $('txtYes').onclick = () => end($('txtIn').value.trim()); $('txtNo').onclick = () => end('');
@@ -1490,6 +1717,7 @@ async function openDoc(id) {
   if (!d) return goHome();
   curDoc = d;
   SEL.on = false; SEL.ids.clear(); $('selBar').hidden = true; $('dTools').hidden = false;
+  renderDocMeta();
   show('vDoc');
   $('docName').value = d.name;
   $('recogMsg').hidden = true;
@@ -1578,9 +1806,10 @@ $('docName').addEventListener('change', async e => {
 });
 $('dBack').onclick = goHome;
 $('dDel').onclick = async () => {
-  if (!(await ask(`¿Eliminar «${curDoc.name}» y todas sus páginas? No se puede deshacer.`))) return;
-  for (const id of curDoc.pages) await db.del('pages', id);
-  await db.del('docs', curDoc.id);
+  if (!(await ask(`¿Mover «${curDoc.name}» a la papelera? Podrás recuperarlo durante ${TRASH_DAYS} días.`, 'Mover a la papelera'))) return;
+  curDoc.trashed = Date.now();
+  await db.put('docs', curDoc);
+  toast('Movido a la papelera');
   goHome();
 };
 
@@ -2051,7 +2280,7 @@ function pickDoc(title, note, docs) {
   });
 }
 $('mergeBtn').onclick = async () => {
-  const others = (await db.all('docs')).filter(d => d.id !== curDoc.id && d.pages.length).sort((a, b) => b.created - a.created);
+  const others = (await db.all('docs')).filter(d => d.id !== curDoc.id && d.pages.length && !d.trashed).sort((a, b) => b.created - a.created);
   if (!others.length) return toast('No tienes otros documentos para unir.');
   const o = await pickDoc('Unir con…', `Sus páginas se agregan al final de «${curDoc.name}».`, others);
   if (!o) return;
@@ -2209,9 +2438,207 @@ $('pct').addEventListener('input', e => { layout.pct = +e.target.value; store.se
 $('pdfMax').onclick = () => exportPdf(false);
 $('pdfLight').onclick = () => exportPdf(true);
 
+/* ---------- Bloqueo con PIN o huella ---------- */
+let LOCK = store.get('lock', null); // {salt, hash, len, bio}
+const canBio = () => !!(window.AndroidBridge && AndroidBridge.canBio && AndroidBridge.canBio());
+async function pinHash(salt, pin) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pin));
+  return Array.from(new Uint8Array(d), b => b.toString(16).padStart(2, '0')).join('');
+}
+const LK = { mode: null, pin: '', first: '', fails: 0, until: 0, done: null };
+function lkRender() {
+  const max = LK.mode === 'check' ? LOCK.len : 8;
+  const d = $('lkDots'); d.textContent = '';
+  const n = LK.mode === 'check' ? max : Math.max(4, LK.pin.length);
+  for (let i = 0; i < n; i++) { const e = document.createElement('i'); if (i < LK.pin.length) e.className = 'on'; d.append(e); }
+}
+function lkPad() {
+  const p = $('lkPad'); p.textContent = '';
+  const key = (label, fn, cls, aria) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; if (aria) b.setAttribute('aria-label', aria); b.onclick = fn; p.append(b); return b; };
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) key(String(n), () => lkDigit(String(n)));
+  if (LK.mode === 'check' && LOCK.bio && canBio()) key('Huella', () => AndroidBridge.bio(), 'sm');
+  else if (LK.mode !== 'check') key('OK', lkSubmit, 'sm', 'Continuar');
+  else key('', () => {}, 'sm').style.visibility = 'hidden';
+  key('0', () => lkDigit('0'));
+  key('⌫', () => { LK.pin = LK.pin.slice(0, -1); lkRender(); }, 'sm', 'Borrar');
+}
+function lkDigit(c) {
+  if (Date.now() < LK.until) return;
+  if (LK.pin.length >= 8) return;
+  LK.pin += c; lkRender();
+  if (LK.mode === 'check' && LK.pin.length === LOCK.len) setTimeout(lkSubmit, 80);
+}
+async function lkSubmit() {
+  if (LK.mode === 'check') {
+    if (await pinHash(LOCK.salt, LK.pin) === LOCK.hash) return lkOpen();
+    LK.fails++; LK.pin = ''; lkRender();
+    if (LK.fails % 5 === 0) {
+      LK.until = Date.now() + 30000; $('lkMsg').textContent = 'Demasiados intentos. Espera 30 segundos.';
+      setTimeout(() => { if (LK.mode === 'check') $('lkMsg').textContent = ''; }, 30000);
+    } else $('lkMsg').textContent = 'PIN incorrecto';
+    if (navigator.vibrate) navigator.vibrate(120);
+    return;
+  }
+  // crear PIN: dos veces
+  if (LK.pin.length < 4) { $('lkMsg').textContent = 'Usa de 4 a 8 números'; return; }
+  if (!LK.first) { LK.first = LK.pin; LK.pin = ''; $('lkTitle').textContent = 'Repite el PIN'; $('lkMsg').textContent = ''; lkRender(); return; }
+  if (LK.pin !== LK.first) { LK.first = ''; LK.pin = ''; $('lkTitle').textContent = 'Crea un PIN'; $('lkMsg').textContent = 'No coinciden. Empieza otra vez.'; lkRender(); return; }
+  const salt = uid() + uid();
+  LOCK = { salt, hash: await pinHash(salt, LK.pin), len: LK.pin.length, bio: canBio() };
+  store.set('lock', LOCK);
+  if (window.AndroidBridge && AndroidBridge.setSecure) AndroidBridge.setSecure(true);
+  $('lockScr').hidden = true; LK.mode = null;
+  toast(LOCK.bio ? 'PIN activado. También puedes usar tu huella.' : 'PIN activado');
+  renderSettings();
+}
+function lkOpen() { $('lockScr').hidden = true; LK.mode = null; LK.pin = ''; LK.fails = 0; }
+window.nativeBio = ok => { if (ok && LK.mode === 'check') lkOpen(); };
+function lockNow() {
+  if (!LOCK || LK.mode === 'check') return;
+  Object.assign(LK, { mode: 'check', pin: '', first: '' });
+  $('lkTitle').textContent = 'Escribe tu PIN'; $('lkMsg').textContent = '';
+  $('lkCancel').hidden = true;
+  lkPad(); lkRender(); $('lockScr').hidden = false;
+  if (LOCK.bio && canBio()) setTimeout(() => AndroidBridge.bio(), 300);
+}
+function lockSetup() {
+  Object.assign(LK, { mode: 'set', pin: '', first: '' });
+  $('lkTitle').textContent = 'Crea un PIN'; $('lkMsg').textContent = 'De 4 a 8 números';
+  $('lkCancel').hidden = false;
+  lkPad(); lkRender(); $('lockScr').hidden = false; $('setDlg').hidden = true;
+}
+$('lkCancel').onclick = () => { $('lockScr').hidden = true; LK.mode = null; };
+document.addEventListener('keydown', e => {
+  if ($('lockScr').hidden) return;
+  if (/^\d$/.test(e.key)) lkDigit(e.key);
+  else if (e.key === 'Backspace') { LK.pin = LK.pin.slice(0, -1); lkRender(); }
+  else if (e.key === 'Enter' && LK.mode === 'set') lkSubmit();
+});
+// Bloquear al volver después de 1 minuto fuera (no al volver de la cámara, galería o compartir)
+let hiddenAt = 0;
+document.addEventListener('click', e => { const l = e.target.closest && e.target.closest('label[for], input[type=file]'); if (l && (l.type === 'file' || ($(l.htmlFor) || {}).type === 'file')) window.__skipLock = Date.now(); }, true);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  const away = Date.now() - hiddenAt;
+  const skip = window.__skipLock && Date.now() - window.__skipLock < 15 * 60000;
+  window.__skipLock = 0;
+  if (LOCK && hiddenAt && away > 60000 && !skip) lockNow();
+});
+function renderSettings() {
+  $('lockState').textContent = LOCK ? `Activo: PIN de ${LOCK.len} números${LOCK.bio ? ' y huella' : ''}. Se pide al abrir la app y al volver después de un minuto.` : 'Sin bloqueo. Cualquiera con tu teléfono desbloqueado puede ver tus documentos.';
+  $('lockSet').textContent = LOCK ? 'Cambiar PIN' : 'Activar PIN';
+  $('lockOff').hidden = !LOCK;
+  $('bioRow').hidden = !LOCK || !canBio();
+  $('bioOn').checked = !!(LOCK && LOCK.bio);
+}
+$('setBtn').onclick = () => { renderSettings(); $('setDlg').hidden = false; };
+$('setClose').onclick = () => { $('setDlg').hidden = true; };
+$('lockSet').onclick = lockSetup;
+$('lockOff').onclick = async () => {
+  if (!(await ask('¿Quitar el bloqueo? Tus documentos se verán sin PIN.', 'Quitar'))) return;
+  LOCK = null; store.set('lock', null);
+  if (window.AndroidBridge && AndroidBridge.setSecure) AndroidBridge.setSecure(false);
+  renderSettings();
+};
+$('bioOn').onchange = e => { LOCK.bio = e.target.checked; store.set('lock', LOCK); renderSettings(); };
+
+/* ---------- Copia de seguridad (.zip con todo) ---------- */
+const extOf = b => b && b.type === 'image/png' ? 'png' : 'jpg';
+$('bkMake').onclick = async () => {
+  const d = await dlP;
+  if (!d) return toast('Las descargas no están disponibles en esta vista.');
+  $('setDlg').hidden = true;
+  busy('Preparando el respaldo…'); await frame();
+  let blob, nDocs = 0;
+  try {
+    const docs = await db.all('docs'), pages = await db.all('pages'), sigs = await db.all('sigs');
+    nDocs = docs.length;
+    const files = [], names = new Map();
+    const add = async (prefix, id, b) => {
+      if (!b) return null;
+      if (names.has(b)) return names.get(b);
+      const name = `${prefix}/${id}.${extOf(b)}`;
+      files.push({ name, data: new Uint8Array(await b.arrayBuffer()) });
+      names.set(b, name); return name;
+    };
+    const mp = [];
+    for (let i = 0; i < pages.length; i++) {
+      const p = pages[i];
+      if (i % 5 === 0) { $('busyTxt').textContent = `Guardando página ${i + 1} de ${pages.length}…`; await frame(); }
+      const m = Object.assign({}, p);
+      m.blob = await add('p', p.id, p.blob); m.thumb = await add('t', p.id, p.thumb); m.src = await add('s', p.id, p.src);
+      mp.push(m);
+    }
+    const ms = [];
+    for (const s of sigs) { const m = Object.assign({}, s); m.blob = await add('f', s.id, s.blob); ms.push(m); }
+    const manifest = { app: 'Documenta', format: 1, created: Date.now(), folders: store.get('folders', []), docs, pages: mp, sigs: ms };
+    files.unshift({ name: 'documenta.json', data: new TextEncoder().encode(JSON.stringify(manifest)) });
+    $('busyTxt').textContent = 'Empaquetando…'; await frame();
+    blob = S.zip(files);
+  } catch (e) { unbusy(); return toast('No se pudo crear el respaldo: ' + (e.message || e)); }
+  unbusy();
+  const n = new Date(), day = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+  try {
+    await d.save({ filename: `Documenta respaldo ${day}.zip`, data: blob });
+    store.set('lastBackup', Date.now());
+    if (!window.AndroidBridge) toast(`Respaldo guardado: ${nDocs} documentos`);
+  } catch (e) { saveError(e, 'el respaldo'); }
+};
+$('bkIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  $('setDlg').hidden = true;
+  busy('Leyendo el respaldo…'); await frame();
+  let zip, man;
+  try {
+    zip = await S.unzip(f);
+    const m = zip.get('documenta.json');
+    if (!m) throw new Error('Este archivo no es un respaldo de Documenta');
+    man = JSON.parse(new TextDecoder().decode(await m.get()));
+    if (man.app !== 'Documenta') throw new Error('Este archivo no es un respaldo de Documenta');
+  } catch (err) { unbusy(); return toast(err.message || String(err)); }
+  unbusy();
+  const have = new Set((await db.all('docs')).map(d => d.id));
+  const fresh = man.docs.filter(d => !have.has(d.id));
+  if (!fresh.length) return toast('Ya tienes todos los documentos de este respaldo.');
+  if (!(await ask(`Se agregarán ${fresh.length} ${fresh.length === 1 ? 'documento' : 'documentos'} del respaldo (${fmtDate(man.created)}). Los que ya tienes no se tocan.`, 'Restaurar'))) return;
+  busy('Restaurando…'); await frame();
+  const cache = new Map();
+  const load = async name => {
+    if (!name) return null;
+    if (cache.has(name)) return cache.get(name);
+    const z = zip.get(name); if (!z) return null;
+    const b = new Blob([await z.get()], { type: name.endsWith('.png') ? 'image/png' : 'image/jpeg' });
+    cache.set(name, b); return b;
+  };
+  try {
+    const byId = new Map(man.pages.map(p => [p.id, p]));
+    let k = 0, tot = fresh.reduce((s, d) => s + d.pages.length, 0);
+    for (const d of fresh) {
+      for (const pid of d.pages) {
+        const m = byId.get(pid); if (!m) continue;
+        if (k++ % 3 === 0) { $('busyTxt').textContent = `Restaurando página ${k} de ${tot}…`; await frame(); }
+        const p = Object.assign({}, m, { blob: await load(m.blob), thumb: await load(m.thumb), src: await load(m.src) });
+        if (!p.src) delete p.src;
+        await db.put('pages', p);
+        cache.clear();
+      }
+      await db.put('docs', d);
+    }
+    const haveSig = new Set((await db.all('sigs')).map(s => s.id));
+    for (const s of man.sigs || []) if (!haveSig.has(s.id)) await db.put('sigs', Object.assign({}, s, { blob: await load(s.blob) }));
+    store.set('folders', [...new Set([...store.get('folders', []), ...(man.folders || [])])]);
+  } catch (err) { unbusy(); toast('El respaldo se restauró a medias: ' + (err.message || err)); return renderHome(); }
+  unbusy();
+  searchCache = null;
+  toast(`${fresh.length} ${fresh.length === 1 ? 'documento restaurado' : 'documentos restaurados'}`);
+  FILTER = { k: 'all' }; goHome();
+});
+if (LOCK) { if (window.AndroidBridge && AndroidBridge.setSecure) AndroidBridge.setSecure(true); lockNow(); }
+
 /* ---------- Arranque ---------- */
 openDB().then(renderHome);
-window.__dbg = () => ({ batch, cur, MK, db });
+window.__dbg = () => ({ batch, cur, MK, db, lockNow });
 }
 </script>
 <script>

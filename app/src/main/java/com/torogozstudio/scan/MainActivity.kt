@@ -25,7 +25,11 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
@@ -61,7 +65,7 @@ import java.net.URL
  *  - el botón Atrás entre pantallas
  *  - actualizarse sola desde GitHub (version.json + APK del release), como Validador Etiquetas
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private lateinit var web: WebView
     private var fileCallback: ValueCallback<Array<Uri>>? = null
@@ -344,6 +348,29 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        /** ¿Hay huella o rostro configurado en el teléfono? */
+        @JavascriptInterface fun canBio(): Boolean = Build.VERSION.SDK_INT >= 28 &&
+            BiometricManager.from(this@MainActivity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+
+        /** Pide la huella; responde con window.nativeBio(true|false). */
+        @JavascriptInterface fun bio() = runOnUiThread {
+            val prompt = BiometricPrompt(this@MainActivity, ContextCompat.getMainExecutor(this@MainActivity),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) { js("window.nativeBio && window.nativeBio(true)") }
+                    override fun onAuthenticationError(code: Int, msg: CharSequence) { js("window.nativeBio && window.nativeBio(false)") }
+                })
+            prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Desbloquear Documenta")
+                .setNegativeButtonText("Usar PIN")
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                .build())
+        }
+
+        /** Con el bloqueo activo, el contenido no se ve en apps recientes ni en capturas. */
+        @JavascriptInterface fun setSecure(on: Boolean) = runOnUiThread {
+            if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+
         @JavascriptInterface fun copyText(texto: String) = runOnUiThread {
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Documenta", texto))
@@ -421,6 +448,7 @@ class MainActivity : ComponentActivity() {
     private fun mimeOf(f: File) = when (f.extension.lowercase()) {
         "jpg", "jpeg" -> "image/jpeg"
         "png" -> "image/png"
+        "zip" -> "application/zip"
         else -> "application/pdf"
     }
 

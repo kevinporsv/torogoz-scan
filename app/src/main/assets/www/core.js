@@ -1170,6 +1170,66 @@
     return new Blob(parts, { type: 'application/pdf' });
   };
 
+  /* ---------- ZIP sin compresión (copias de seguridad) ---------- */
+  const CRC = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+  function crc32(b) { let c = -1; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; }
+  S.crc32 = crc32;
+  /** files: [{name, data: Uint8Array}] → Blob .zip */
+  S.zip = function (files) {
+    const te = new TextEncoder(), parts = [], cen = [];
+    let off = 0;
+    const d = new Date(), dt = ((d.getFullYear() - 1980) << 25) | ((d.getMonth() + 1) << 21) | (d.getDate() << 16) | (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    for (const f of files) {
+      const nm = te.encode(f.name), data = f.data, crc = crc32(data);
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+      lh.setUint32(10, dt, true); lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
+      lh.setUint16(26, nm.length, true); lh.setUint16(28, 0, true);
+      parts.push(lh.buffer, nm, data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+      ch.setUint32(12, dt, true); ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+      ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+      cen.push(ch.buffer, nm);
+      off += 30 + nm.length + data.length;
+    }
+    const csize = cen.reduce((s, x) => s + x.byteLength, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, csize, true); end.setUint32(16, off, true);
+    return new Blob([...parts, ...cen, end.buffer], { type: 'application/zip' });
+  };
+  /** Lee un .zip sin compresión: Map nombre → {get: () => Promise<Uint8Array>} */
+  S.unzip = async function (blob) {
+    const buf = async (a, b) => new Uint8Array(await blob.slice(a, b).arrayBuffer());
+    const tailLen = Math.min(blob.size, 65557), tail = await buf(blob.size - tailLen, blob.size);
+    let e = -1;
+    for (let i = tail.length - 22; i >= 0; i--) if (tail[i] === 0x50 && tail[i + 1] === 0x4b && tail[i + 2] === 5 && tail[i + 3] === 6) { e = i; break; }
+    if (e < 0) throw new Error('No es un archivo .zip válido');
+    const ev = new DataView(tail.buffer, e);
+    const n = ev.getUint16(10, true), csize = ev.getUint32(12, true), coff = ev.getUint32(16, true);
+    const cd = await buf(coff, coff + csize), cv = new DataView(cd.buffer), td = new TextDecoder();
+    const out = new Map();
+    for (let p = 0, k = 0; k < n; k++) {
+      if (cv.getUint32(p, true) !== 0x02014b50) throw new Error('Respaldo dañado');
+      const method = cv.getUint16(p + 10, true), crc = cv.getUint32(p + 16, true), size = cv.getUint32(p + 20, true);
+      const nl = cv.getUint16(p + 28, true), xl = cv.getUint16(p + 30, true), cl = cv.getUint16(p + 32, true), lo = cv.getUint32(p + 42, true);
+      const name = td.decode(cd.subarray(p + 46, p + 46 + nl));
+      out.set(name, {
+        size, get: async () => {
+          if (method !== 0) throw new Error('Formato de respaldo no compatible');
+          const lh = new DataView((await buf(lo, lo + 30)).buffer);
+          const start = lo + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+          const data = await buf(start, start + size);
+          if (crc32(data) !== crc) throw new Error('Respaldo dañado: ' + name);
+          return data;
+        }
+      });
+      p += 46 + nl + xl + cl;
+    }
+    return out;
+  };
+
   if (typeof module === 'object' && module.exports) module.exports = S;
   else root.Scan = S;
 })(typeof self !== 'undefined' ? self : this);
