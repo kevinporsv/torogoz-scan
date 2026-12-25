@@ -1,6 +1,6 @@
 {
-  "versionCode": 22,
-  "versionName": "1.14.1",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.14.1/torogoz.apk",
-  "notas": "1.14.1: el recorte quita solo los restos pegados a las personas (adornos, piso) y conserva objetos completos; base nativa para rostros, escritura a mano, calendario y contactos"
+  "versionCode": 23,
+  "versionName": "1.15.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.15.0/torogoz.apk",
+  "notas": "1.15.0: datos del texto (llamar, WhatsApp, escribir, abrir, agendar), tarjeta de presentación a contacto, lista para marcar, escritura a mano a texto, tapar caras automático, foto de carné centrada con la cara"
 }
