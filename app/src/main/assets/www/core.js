@@ -1799,9 +1799,7 @@
       return Object.assign({ tipo: 'Pasaporte', pais: a.slice(2, 5).replace(/</g, ''), numero: b.slice(0, 9).replace(/</g, ''), nacionalidad: b.slice(10, 13).replace(/</g, ''), nacimiento: date(b.slice(13, 19), true), sexo: { M: 'Masculino', F: 'Femenino' }[b[20]] || '', vence: date(b.slice(21, 27)), valido: ok(b.slice(0, 9), fix(b[9])) && ok(fix(b.slice(13, 19)), fix(b[19])) && ok(fix(b.slice(21, 27)), fix(b[27])) }, names(a.slice(5)));
     }
     // TD1: DUI y carnés, 3 líneas de 30
-    for (let i = 0; i + 2 < L.length; i++) if (L[i].length >= 28 && L[i + 1].length >= 28 && L[i + 2].length >= 20) {
-      const a = L[i].padEnd(30, '<').slice(0, 30), b = L[i + 1].padEnd(30, '<').slice(0, 30), c = L[i + 2];
-      if (!/^[A-Z][A-Z<]/.test(a) || !/\d{6}/.test(fix(b.slice(0, 6)))) continue;
+    const td1 = (a, b, c) => {
       const slv = a.slice(2, 5) === 'SLV';
       // número (ICAO 9303): si la posición 15 es '<', el número sigue en los datos opcionales y su último carácter es el control
       let numF = a.slice(5, 14), chk = a[14], numData = a.slice(5, 15);
@@ -1817,14 +1815,117 @@
       // si la línea de nombres llega al final sin '<', el documento los recortó
       const cl = c.padEnd(30, '<').slice(0, 30), cut = c.length >= 30 && cl[29] !== '<';
       return Object.assign({ tipo: slv && /^I/.test(a) ? 'DUI' : 'Documento de identidad', pais: a.slice(2, 5).replace(/</g, ''), numero: dui || num, nacimiento: date(b.slice(0, 6), true), sexo: { M: 'Masculino', F: 'Femenino' }[b[7]] || '', vence: date(b.slice(8, 14)), nacionalidad: b.slice(15, 18).replace(/</g, ''), recortado: cut, valido: numOk && compOk && ok(fix(b.slice(0, 6)), fix(b[6])) && ok(fix(b.slice(8, 14)), fix(b[14])) }, names(cl));
+    };
+    for (let i = 0; i + 2 < L.length; i++) if (L[i].length >= 28 && L[i + 1].length >= 28 && L[i + 2].length >= 20) {
+      const a = L[i].padEnd(30, '<').slice(0, 30), b = L[i + 1].padEnd(30, '<').slice(0, 30);
+      if (!/^[A-Z][A-Z<]/.test(a) || !/\d{6}/.test(fix(b.slice(0, 6)))) continue;
+      const r = td1(a, b, L[i + 2]); if (r.valido) return r;
+    }
+    // lectura tolerante: líneas partidas, desordenadas o con < leídos como C, E, K o «
+    const loose = S.mrzStream(text);
+    if (loose) return td1(loose.a, loose.b, loose.c);
+    for (let i = 0; i + 2 < L.length; i++) if (L[i].length >= 28 && L[i + 1].length >= 28 && L[i + 2].length >= 20) {
+      const a = L[i].padEnd(30, '<').slice(0, 30), b = L[i + 1].padEnd(30, '<').slice(0, 30);
+      if (/^[A-Z][A-Z<]/.test(a) && /\d{6}/.test(fix(b.slice(0, 6)))) return td1(a, b, L[i + 2]);
     }
     return null;
   };
 
+  /** Reconstruye las 3 líneas TD1 aunque el lector las parta o confunda los '<' */
+  S.mrzStream = function (text) {
+    const lines = String(text || '').toUpperCase().split(/\n/).map(l => l.replace(/[«‹〈(\[{く≤]/g, '<').replace(/\s+/g, '').replace(/[^A-Z0-9<]/g, ''))
+      .map(l => l.replace(/<[<CEKX]{4,}/g, m => '<'.repeat(m.length)))
+      .filter(l => l.length >= 4 && (/</.test(l) || /\d{6}/.test(l)));
+    const s = lines.join('');
+    const D = '[0-9OILSBZ]';
+    const m1 = s.match(/[IAC][A-Z<][A-Z]{3}[0-9A-Z<]{9}/);
+    if (!m1) return null;
+    const r2 = new RegExp(`${D}{6}${D}[MF<]${D}{6}${D}[A-Z]{3}`, 'g'); r2.lastIndex = m1.index + 14;
+    const m2 = r2.exec(s); if (!m2) return null;
+    let a = s.slice(m1.index, m2.index);
+    a = a.length > 30 ? a.slice(0, 30) : a.padEnd(30, '<');
+    const rest = s.slice(m2.index + 18), mt = rest.match(/^<*([0-9OILSBZ])?/);
+    const b = (m2[0] + '<'.repeat(11)).slice(0, 29) + (mt && mt[1] ? mt[1] : '<');
+    const c = rest.slice(mt ? mt[0].length : 0).replace(/^<+/, '').slice(0, 30);
+    if (!/^[A-Z]{2}/.test(c)) return null;
+    return { a, b, c };
+  };
+
+  /** Datos impresos de un DUI, carné o pasaporte (frente y reverso), completos */
+  S.idFields = function (text) {
+    const T = String(text || ''), lines = T.split(/\n/).map(l => l.trim()).filter(Boolean);
+    const LBL = /(?:^|\s)\/(?:\s|$)|apellido|surname|nombre|given|conocido|known|g[ée]nero|gender|salvadore|fecha|date|lugar|place|firma|registro|documento|rep[úu]blica|departamento|state|municipio|city|profesi|ocupaci|estado familiar|marital|sangre|blood|nit\b|caracter[íi]sticas|special|identidad|unique/i;
+    const isVal = l => !LBL.test(l) && /[A-ZÁÉÍÓÚÑÜ0-9]{2}/.test(l) && !/</.test(l);
+    const after = (re, ok = isVal) => { const i = lines.findIndex(l => re.test(l)); if (i < 0) return ''; for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) if (ok(lines[j])) return lines[j]; return ''; };
+    const tc = s => s.toLowerCase().replace(/(^|[\s(,-])([a-záéíóúñü])/g, (m, p, l) => p + l.toUpperCase()).replace(/\((A|O)\)/gi, m => m.toLowerCase());
+    const nameVal = l => isVal(l) && /^[A-ZÁÉÍÓÚÑÜ][A-ZÁÉÍÓÚÑÜ .'-]{1,}$/.test(l);
+    const DT = /\b(\d{2})\/(\d{2})\/(\d{4})\b/;
+    const dates = [...T.matchAll(/\b\d{2}\/\d{2}\/\d{4}\b/g)].map(m => ({ s: m[0], i: m.index }));
+    const dateAfter = re => { const k = T.search(re); if (k < 0) return ''; const d = dates.find(x => x.i > k); return d ? d.s : ''; };
+    const placeDate = re => {
+      const v = after(re, l => isVal(l) && (DT.test(l) || /[A-Z]{3}/.test(l)));
+      const d = (v.match(DT) || [])[0] || dateAfter(re);
+      const lugar = v.replace(DT, '').replace(/[\s,]+$/, '').trim();
+      return { lugar: /[A-Z]{3}/.test(lugar) ? tc(lugar) : '', fecha: d };
+    };
+    const nac = placeDate(/fecha de nacimiento|date of birth/i), exp = placeDate(/expedici[oó]n|issuance/i);
+    const vence = dateAfter(/expiraci[oó]n|expiration|vencimiento/i);
+    const g = T.match(/(?:g[ée]nero|gender|sexo)[^\n]*\n(?:[^\n]*\n){0,2}?\s*([MF])\b/i);
+    const sangre = after(/tipo de sangre|blood type/i, l => /^(A|B|AB|O)\s*[+-]$|^(A|B|AB|O)\s*(POSITIVO|NEGATIVO)$/i.test(l));
+    const out = {
+      apellidos: tc(after(/apellidos|surname/i, nameVal)), nombres: tc(after(/^nombres?\b|given names?/i, nameVal)),
+      conocido: tc(after(/conocido por|known by/i, nameVal)),
+      numero: (T.match(/\b\d{8}-\d\b/) || [''])[0],
+      sexo: g ? { M: 'Masculino', F: 'Femenino' }[g[1].toUpperCase()] : '',
+      nacimiento: nac.fecha, lugarNacimiento: nac.lugar,
+      expedicion: exp.fecha !== nac.fecha ? exp.fecha : '', lugarExpedicion: exp.lugar,
+      vence: vence !== exp.fecha || !exp.fecha ? vence : '',
+      departamento: tc(after(/departamento|\bstate\b/i, nameVal)), municipio: tc(after(/municipio|\bcity\b/i, nameVal)),
+      profesion: tc(after(/profesi[oó]n|profession|ocupaci/i, isVal)), estadoFamiliar: tc(after(/estado familiar|marital/i, isVal)),
+      sangre: sangre.replace(/\s+/g, ''),
+      nacionalidad: /salvador/i.test(T) ? 'SLV' : ''
+    };
+    // "Conocido por" vacío: el lector toma la siguiente línea con letras, que suele ser otra etiqueta o el género
+    if (out.conocido && (out.conocido.length < 3 || /^nacimiento$/i.test(out.conocido))) out.conocido = '';
+    return out;
+  };
+
+  /** Une lo impreso (frente y reverso) con las líneas <<<, que solo verifican o rellenan */
+  S.readId = function (texts) {
+    texts = [].concat(texts).filter(Boolean);
+    const all = texts.join('\n');
+    const f = S.idFields(all);
+    let m = null;
+    for (const t of texts) { m = S.parseMrz(t); if (m) break; }
+    if (!m) m = S.parseMrz(all);
+    const dig = s => String(s || '').replace(/\D/g, '');
+    const p = Object.assign({}, f, { tipo: m ? m.tipo : (f.numero ? 'DUI' : 'Documento de identidad') });
+    const difs = [];
+    if (m) {
+      for (const [k, name] of [['numero', 'número'], ['nacimiento', 'fecha de nacimiento'], ['vence', 'vencimiento']]) {
+        if (!p[k] && m[k]) p[k] = m[k];
+        else if (m.valido && m[k] && dig(p[k]) !== dig(m[k])) { difs.push(name); p[k] = m[k]; }
+      }
+      if (!p.sexo) p.sexo = m.sexo;
+      if (!p.nacionalidad) p.nacionalidad = m.nacionalidad;
+      if (!p.apellidos) p.apellidos = m.apellidos;
+      if (!p.nombres) { p.nombres = m.nombres; p.recortado = m.recortado; }
+    }
+    p.verif = !m ? 'none' : !m.valido ? 'bad' : difs.length ? 'fixed' : 'ok';
+    p.difs = difs;
+    if (!(p.apellidos || p.nombres) && !p.numero) return null;
+    return p;
+  };
+
+  /** Campos en el orden en que se muestran */
+  S.ID_ROWS = [['apellidos', 'Apellidos'], ['nombres', 'Nombres'], ['conocido', 'Conocido por'], ['tipo', 'Tipo'], ['numero', 'Número'], ['sexo', 'Sexo'], ['nacimiento', 'Fecha de nacimiento'], ['lugarNacimiento', 'Lugar de nacimiento'], ['expedicion', 'Fecha de expedición'], ['lugarExpedicion', 'Lugar de expedición'], ['vence', 'Vence'], ['departamento', 'Departamento'], ['municipio', 'Municipio'], ['profesion', 'Profesión'], ['estadoFamiliar', 'Estado familiar'], ['sangre', 'Tipo de sangre'], ['nacionalidad', 'Nacionalidad']];
+
   /** Completa nombres recortados en la zona MRZ con el texto del frente: ALFRE → ALFREDO */
   S.completeNames = function (p, frontText) {
     const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-    const words = String(frontText || '').split(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/).filter(w => w.length > 1);
+    const w0 = String(frontText || '').split(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/).filter(Boolean);
+    // también palabras que el lector partió en dos: ALF REDO → ALFREDO
+    const words = w0.concat(w0.slice(1).map((w, i) => w0[i] + w)).filter(w => w.length > 1);
     const done = { ...p };
     let changed = false;
     for (const k of ['nombres', 'apellidos']) {

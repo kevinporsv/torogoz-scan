@@ -50,6 +50,19 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONArray
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.nfc.NdefMessage
+import android.nfc.NdefRecord
+import android.nfc.NfcAdapter
+import android.nfc.Tag
+import android.nfc.tech.IsoDep
+import android.nfc.tech.MifareClassic
+import android.nfc.tech.MifareUltralight
+import android.nfc.tech.Ndef
+import android.nfc.tech.NdefFormatable
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.io.File
@@ -349,8 +362,192 @@ class MainActivity : FragmentActivity() {
 
     private fun esOscuro() = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
+    override fun onPause() {
+        super.onPause()
+        // sensores y NFC se apagan al salir de la app y vuelven al regresar
+        sensorEsc?.let { sensores().unregisterListener(it) }; sensorEsc = null
+        if (nfcActivo) try { NfcAdapter.getDefaultAdapter(this)?.disableReaderMode(this) } catch (e: Exception) {}
+    }
+
+    /* ---------------- brújula y medidor de luz ---------------- */
+
+    private var sensorEsc: SensorEventListener? = null
+    @Volatile private var sensorTipo = ""
+    private fun sensores() = getSystemService(SENSOR_SERVICE) as SensorManager
+
+    private fun iniciarSensor(tipo: String) {
+        val sm = sensores()
+        sensorEsc?.let { sm.unregisterListener(it) }; sensorEsc = null; sensorTipo = tipo
+        if (tipo == "light") {
+            val s = sm.getDefaultSensor(Sensor.TYPE_LIGHT) ?: return
+            var t = 0L
+            val l = object : SensorEventListener {
+                override fun onSensorChanged(e: SensorEvent) {
+                    val ahora = System.currentTimeMillis(); if (ahora - t < 150) return; t = ahora
+                    js("window.nativeSensor && nativeSensor('light',[${e.values[0]}])")
+                }
+                override fun onAccuracyChanged(s: Sensor, a: Int) {}
+            }
+            sm.registerListener(l, s, SensorManager.SENSOR_DELAY_UI); sensorEsc = l
+        } else if (tipo == "compass") {
+            val ac = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+            val mg = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) ?: return
+            val g = FloatArray(3); val m = FloatArray(3); var tieneG = false; var tieneM = false
+            var precision = 3; var t = 0L
+            val R = FloatArray(9); val R2 = FloatArray(9); val o = FloatArray(3)
+            val l = object : SensorEventListener {
+                override fun onSensorChanged(e: SensorEvent) {
+                    // filtro suave para que la aguja no tiemble (el X7c no tiene giroscopio)
+                    val a = 0.15f
+                    if (e.sensor.type == Sensor.TYPE_ACCELEROMETER) { for (i in 0..2) g[i] = if (tieneG) g[i] + a * (e.values[i] - g[i]) else e.values[i]; tieneG = true }
+                    else { for (i in 0..2) m[i] = if (tieneM) m[i] + a * (e.values[i] - m[i]) else e.values[i]; tieneM = true }
+                    val ahora = System.currentTimeMillis(); if (!tieneG || !tieneM || ahora - t < 60) return; t = ahora
+                    if (!SensorManager.getRotationMatrix(R, null, g, m)) return
+                    // de pie (como para tomar foto): se mide hacia donde apunta la cámara
+                    val dePie = Math.abs(g[2]) < 5f
+                    if (dePie) SensorManager.remapCoordinateSystem(R, SensorManager.AXIS_X, SensorManager.AXIS_Z, R2) else System.arraycopy(R, 0, R2, 0, 9)
+                    SensorManager.getOrientation(R2, o)
+                    val az = ((Math.toDegrees(o[0].toDouble()) + 360) % 360)
+                    val campo = Math.sqrt((m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).toDouble())
+                    js("window.nativeSensor && nativeSensor('compass',[$az,$precision,${if (dePie) 1 else 0},$campo])")
+                }
+                override fun onAccuracyChanged(s: Sensor, a: Int) { if (s.type == Sensor.TYPE_MAGNETIC_FIELD) precision = a }
+            }
+            sm.registerListener(l, ac, SensorManager.SENSOR_DELAY_GAME); sm.registerListener(l, mg, SensorManager.SENSOR_DELAY_GAME); sensorEsc = l
+        }
+    }
+
+    /* ---------------- NFC ---------------- */
+
+    @Volatile private var nfcActivo = false
+    @Volatile private var nfcEscribir: NdefMessage? = null
+
+    private fun iniciarNfc() {
+        val a = NfcAdapter.getDefaultAdapter(this) ?: return
+        val f = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V
+        val extras = Bundle().apply { putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 300) }
+        try { a.enableReaderMode(this, { tag -> tagLeida(tag) }, f, extras) } catch (e: Exception) {}
+    }
+
+    private fun hex(b: ByteArray?) = b?.joinToString(":") { "%02X".format(it) } ?: ""
+
+    private fun tagLeida(tag: Tag) {
+        val msg = nfcEscribir
+        if (msg != null) {
+            val r = JSONObject()
+            try {
+                val nd = Ndef.get(tag)
+                if (nd != null) {
+                    nd.connect()
+                    try {
+                        when {
+                            !nd.isWritable -> r.put("error", "Esta etiqueta está bloqueada y no se puede escribir.")
+                            nd.maxSize < msg.byteArrayLength -> r.put("error", "No cabe: la etiqueta guarda ${nd.maxSize} bytes y esto ocupa ${msg.byteArrayLength}.")
+                            else -> { nd.writeNdefMessage(msg); r.put("ok", true) }
+                        }
+                    } finally { try { nd.close() } catch (e: Exception) {} }
+                } else {
+                    val fm = NdefFormatable.get(tag)
+                    if (fm != null) { fm.connect(); try { fm.format(msg); r.put("ok", true) } finally { try { fm.close() } catch (e: Exception) {} } }
+                    else r.put("error", "Esta tarjeta no admite que se escriba en ella.")
+                }
+            } catch (e: Exception) { r.put("error", "Se perdió el contacto. Deja el teléfono quieto sobre la etiqueta e inténtalo de nuevo.") }
+            if (r.optBoolean("ok")) nfcEscribir = null
+            js("window.nativeNfc && nativeNfc('write'," + JSONObject.quote(r.toString()) + ")")
+            return
+        }
+        val o = JSONObject()
+        o.put("id", hex(tag.id))
+        val tec = tag.techList.map { it.substringAfterLast('.') }
+        o.put("tech", JSONArray(tec))
+        val tipo = when {
+            MifareUltralight.get(tag) != null -> when (MifareUltralight.get(tag).type) { MifareUltralight.TYPE_ULTRALIGHT_C -> "MIFARE Ultralight C"; else -> "NTAG o MIFARE Ultralight" }
+            MifareClassic.get(tag) != null -> "MIFARE Classic " + when (MifareClassic.get(tag).size) { MifareClassic.SIZE_1K -> "1K"; MifareClassic.SIZE_4K -> "4K"; else -> "" }
+            IsoDep.get(tag) != null -> "Tarjeta con chip (ISO 14443-4)"
+            tec.contains("NfcV") -> "Etiqueta ISO 15693"
+            tec.contains("NfcF") -> "FeliCa"
+            else -> "Etiqueta NFC"
+        }
+        o.put("tipo", tipo); o.put("chip", IsoDep.get(tag) != null)
+        val regs = JSONArray()
+        try {
+            val nd = Ndef.get(tag)
+            if (nd != null) {
+                o.put("ndef", true)
+                nd.connect()
+                try {
+                    o.put("max", nd.maxSize); o.put("writable", nd.isWritable)
+                    val m = nd.ndefMessage ?: nd.cachedNdefMessage
+                    if (m != null) { o.put("used", m.byteArrayLength); for (rec in m.records) regs.put(registro(rec)) }
+                } finally { try { nd.close() } catch (e: Exception) {} }
+            } else o.put("ndef", false)
+        } catch (e: Exception) { o.put("readError", true) }
+        o.put("records", regs)
+        js("window.nativeNfc && nativeNfc('read'," + JSONObject.quote(o.toString()) + ")")
+    }
+
+    private fun registro(r: NdefRecord): JSONObject {
+        val o = JSONObject()
+        val tipo = String(r.type, Charsets.US_ASCII)
+        try {
+            when {
+                r.tnf == NdefRecord.TNF_WELL_KNOWN && r.type.contentEquals(NdefRecord.RTD_URI) -> { o.put("kind", "url"); o.put("value", r.toUri()?.toString() ?: "") }
+                r.tnf == NdefRecord.TNF_WELL_KNOWN && r.type.contentEquals(NdefRecord.RTD_TEXT) -> {
+                    val p = r.payload; val st = p[0].toInt(); val ln = st and 0x3F
+                    val cs = if (st and 0x80 != 0) Charsets.UTF_16 else Charsets.UTF_8
+                    o.put("kind", "text"); o.put("value", String(p, 1 + ln, p.size - 1 - ln, cs)); o.put("lang", String(p, 1, ln, Charsets.US_ASCII))
+                }
+                r.tnf == NdefRecord.TNF_ABSOLUTE_URI -> { o.put("kind", "url"); o.put("value", String(r.type, Charsets.UTF_8)) }
+                r.tnf == NdefRecord.TNF_MIME_MEDIA && tipo.equals("application/vnd.wfa.wsc", true) -> { o.put("kind", "wifi"); wifiLeer(r.payload, o) }
+                r.tnf == NdefRecord.TNF_MIME_MEDIA && (tipo.contains("vcard", true)) -> { o.put("kind", "vcard"); o.put("value", String(r.payload, Charsets.UTF_8)) }
+                r.tnf == NdefRecord.TNF_MIME_MEDIA && tipo.startsWith("text/") -> { o.put("kind", "text"); o.put("value", String(r.payload, Charsets.UTF_8)) }
+                r.tnf == NdefRecord.TNF_EXTERNAL_TYPE && tipo == "android.com:pkg" -> { o.put("kind", "app"); o.put("value", String(r.payload, Charsets.UTF_8)) }
+                else -> { o.put("kind", "other"); o.put("value", tipo); o.put("size", r.payload.size) }
+            }
+        } catch (e: Exception) { o.put("kind", "other"); o.put("value", tipo) }
+        return o
+    }
+
+    /* Wi-Fi Simple Config: tipo(2) largo(2) valor */
+    private fun wifiLeer(p: ByteArray, o: JSONObject) {
+        fun recorrer(b: ByteArray, ini: Int, fin: Int) {
+            var i = ini
+            while (i + 4 <= fin) {
+                val t = ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
+                val n = ((b[i + 2].toInt() and 0xFF) shl 8) or (b[i + 3].toInt() and 0xFF)
+                val v = i + 4; if (v + n > fin) break
+                when (t) {
+                    0x100E -> recorrer(b, v, v + n)
+                    0x1045 -> o.put("ssid", String(b, v, n, Charsets.UTF_8))
+                    0x1027 -> o.put("pass", String(b, v, n, Charsets.UTF_8))
+                    0x1003 -> o.put("auth", ((b[v].toInt() and 0xFF) shl 8) or (b[v + 1].toInt() and 0xFF))
+                }
+                i = v + n
+            }
+        }
+        recorrer(p, 0, p.size)
+    }
+
+    private fun wifiRegistro(ssid: String, clave: String): NdefRecord {
+        val out = java.io.ByteArrayOutputStream()
+        fun tlv(t: Int, v: ByteArray) { out.write(t shr 8); out.write(t and 0xFF); out.write(v.size shr 8); out.write(v.size and 0xFF); out.write(v) }
+        val abierta = clave.isEmpty()
+        val cred = java.io.ByteArrayOutputStream()
+        fun ctlv(t: Int, v: ByteArray) { cred.write(t shr 8); cred.write(t and 0xFF); cred.write(v.size shr 8); cred.write(v.size and 0xFF); cred.write(v) }
+        ctlv(0x1026, byteArrayOf(1))
+        ctlv(0x1045, ssid.toByteArray(Charsets.UTF_8))
+        ctlv(0x1003, if (abierta) byteArrayOf(0, 1) else byteArrayOf(0, 0x20))
+        ctlv(0x100F, if (abierta) byteArrayOf(0, 1) else byteArrayOf(0, 8))
+        ctlv(0x1027, clave.toByteArray(Charsets.UTF_8))
+        ctlv(0x1020, byteArrayOf(-1, -1, -1, -1, -1, -1))
+        tlv(0x100E, cred.toByteArray())
+        return NdefRecord.createMime("application/vnd.wfa.wsc", out.toByteArray())
+    }
+
     override fun onResume() {
         super.onResume()
+        if (sensorTipo.isNotEmpty()) iniciarSensor(sensorTipo)
+        if (nfcActivo) iniciarNfc()
         // Volvió de dar permiso para instalar apps: sigue con la actualización
         val f = apkPendiente
         if (f != null && packageManager.canRequestPackageInstalls()) { apkPendiente = null; instalarApk(f) }
@@ -593,6 +790,39 @@ class MainActivity : FragmentActivity() {
         }
 
         /** ¿Este teléfono puede usar realidad aumentada? "si", "no" o "?" (todavía revisando). */
+        /** Sensores: compass, light → "si" o "no" */
+        @JavascriptInterface fun hasSensor(tipo: String): String {
+            val sm = sensores()
+            val hay = when (tipo) {
+                "compass" -> sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) != null && sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+                "light" -> sm.getDefaultSensor(Sensor.TYPE_LIGHT) != null
+                else -> false
+            }
+            return if (hay) "si" else "no"
+        }
+        @JavascriptInterface fun sensorStart(tipo: String) = runOnUiThread { iniciarSensor(tipo) }
+        @JavascriptInterface fun sensorStop() = runOnUiThread { sensorTipo = ""; sensorEsc?.let { sensores().unregisterListener(it) }; sensorEsc = null }
+
+        /** NFC: "no" (no tiene), "off" (apagado) u "on" */
+        @JavascriptInterface fun nfcState(): String { val a = NfcAdapter.getDefaultAdapter(this@MainActivity) ?: return "no"; return if (a.isEnabled) "on" else "off" }
+        @JavascriptInterface fun nfcSettings() = runOnUiThread { try { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) } catch (e: Exception) { startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) } }
+        @JavascriptInterface fun nfcStart() = runOnUiThread { nfcActivo = true; iniciarNfc() }
+        @JavascriptInterface fun nfcStop() = runOnUiThread { nfcActivo = false; nfcEscribir = null; try { NfcAdapter.getDefaultAdapter(this@MainActivity)?.disableReaderMode(this@MainActivity) } catch (e: Exception) {} }
+        /** Prepara lo que se escribirá en la próxima etiqueta que se acerque */
+        @JavascriptInterface fun nfcWrite(tipo: String, a: String, b: String): String = try {
+            val rec = when (tipo) {
+                "url" -> NdefRecord.createUri(if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(a)) a else "https://$a")
+                "text" -> NdefRecord.createTextRecord("es", a)
+                "phone" -> NdefRecord.createUri("tel:" + a.replace(Regex("[^0-9+]"), ""))
+                "email" -> NdefRecord.createUri("mailto:$a")
+                "wifi" -> wifiRegistro(a, b)
+                "vcard" -> NdefRecord.createMime("text/vcard", a.toByteArray(Charsets.UTF_8))
+                else -> null
+            }
+            if (rec == null) "error" else { nfcEscribir = NdefMessage(rec); "${nfcEscribir!!.byteArrayLength}" }
+        } catch (e: Exception) { "error" }
+        @JavascriptInterface fun nfcCancelWrite() { nfcEscribir = null }
+
         @JavascriptInterface fun arSupported(): String = try {
             val a = com.google.ar.core.ArCoreApk.getInstance().checkAvailability(this@MainActivity)
             when { a.isTransient -> "?"; a.isSupported -> "si"; else -> "no" }
