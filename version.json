@@ -1,6 +1,6 @@
 {
-  "versionCode": 27,
-  "versionName": "1.18.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.18.0/torogoz.apk",
-  "notas": "1.18.0: DUI con datos impresos completos (frente y reverso, <<< solo verifica), brújula, medidor de luz, NFC; diseño de ajustes y mosaicos"
+  "versionCode": 28,
+  "versionName": "1.18.1",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.18.1/torogoz.apk",
+  "notas": "1.18.1: bordes — no tomar un recuadro interno como borde cuando la foto ya es la hoja completa (PDF, captura)"
 }
