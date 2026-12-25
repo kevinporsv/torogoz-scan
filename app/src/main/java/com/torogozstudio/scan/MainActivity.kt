@@ -152,6 +152,7 @@ class MainActivity : FragmentActivity() {
         barraAbajo = android.view.View(this).apply { setBackgroundColor(Color.parseColor("#0B6B47")) }
         root.addView(barraAbajo, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, android.view.Gravity.BOTTOM))
         setContentView(root)
+        avisarCierreAnterior()
         WindowCompat.getInsetsController(window, root).isAppearanceLightStatusBars = false
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -554,17 +555,11 @@ class MainActivity : FragmentActivity() {
                 try {
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
                     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalArgumentException("imagen no válida")
-                    // primero con cada persona/objeto por separado; si el teléfono no puede, solo la máscara general
-                    fun cliente(varios: Boolean) = com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(
-                        com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().apply {
-                            if (varios) enableMultipleSubjects(com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.SubjectResultOptions.Builder().enableConfidenceMask().build())
-                        }.build())
-                    var ss = cliente(true)
-                    val r = try { Tasks.await(ss.process(InputImage.fromBitmap(bmp, 0))) } catch (e: Throwable) {
-                        if (e.message?.contains("download", true) == true || e.message?.contains("waiting", true) == true) throw e
-                        try { ss.close() } catch (x: Throwable) { }
-                        System.gc(); ss = cliente(false); Tasks.await(ss.process(InputImage.fromBitmap(bmp, 0)))
-                    }
+                    // una sola máscara para todo (como en la 1.12). Separar cada objeto hacía que ML Kit
+                    // cerrara la app en algunos teléfonos.
+                    val ss = com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(
+                        com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().build())
+                    val r = Tasks.await(ss.process(InputImage.fromBitmap(bmp, 0)))
                     val buf = r.foregroundConfidenceMask ?: throw IllegalStateException("no se encontró a nadie en la foto")
                     // máscara de confianza → PNG en el canal alfa
                     fun png(fb: java.nio.FloatBuffer, w: Int, h: Int): String {
@@ -577,10 +572,6 @@ class MainActivity : FragmentActivity() {
                     }
                     val res = JSONObject().put("w", bmp.width).put("h", bmp.height).put("fg", png(buf, bmp.width, bmp.height))
                     val lista = org.json.JSONArray()
-                    for (s in r.subjects.take(6)) {
-                        val cm = s.confidenceMask ?: continue
-                        lista.put(JSONObject().put("x", s.startX).put("y", s.startY).put("w", s.width).put("h", s.height).put("m", png(cm, s.width, s.height)))
-                    }
                     res.put("subjects", lista)
                     bmp.recycle(); ss.close()
                     js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})")
@@ -939,4 +930,35 @@ class MainActivity : FragmentActivity() {
             }
         } else startActivity(Intent.createChooser(send, if (tipo == "application/pdf") "Compartir PDF" else "Compartir"))
     }
+    /** Si la app se cerró sola la vez anterior, dice por qué (para poder reportarlo). */
+    private fun avisarCierreAnterior() {
+        if (Build.VERSION.SDK_INT < 30) return
+        try {
+            val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+            val x = am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() ?: return
+            val prefs = getSharedPreferences("cierre", MODE_PRIVATE)
+            if (prefs.getLong("ts", 0L) == x.timestamp) return
+            prefs.edit().putLong("ts", x.timestamp).apply()
+            if (System.currentTimeMillis() - x.timestamp > 30 * 60 * 1000L) return
+            val motivo = when (x.reason) {
+                android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "falla interna de un componente del teléfono"
+                android.app.ApplicationExitInfo.REASON_CRASH -> "error de la app"
+                android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "el teléfono se quedó sin memoria"
+                android.app.ApplicationExitInfo.REASON_ANR -> "la app dejó de responder"
+                else -> return
+            }
+            val detalle = "Motivo: $motivo\nVersión: ${packageManager.getPackageInfo(packageName, 0).versionName}\n${x.description ?: ""}"
+            AlertDialog.Builder(this)
+                .setTitle("La app se cerró la última vez")
+                .setMessage(detalle)
+                .setPositiveButton("Copiar detalle") { _, _ ->
+                    val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Documenta", detalle))
+                    Toast.makeText(this, "Detalle copiado", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Cerrar", null)
+                .show()
+        } catch (e: Throwable) { }
+    }
+
 }
