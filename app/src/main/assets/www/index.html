@@ -81,7 +81,7 @@ button:disabled{opacity:.45;cursor:default}
   <input id="q" type="search" placeholder="Buscar en tus documentos: nombre o texto" autocomplete="off" aria-label="Buscar en tus documentos" hidden>
   <div id="docs"></div>
   <div class="feat">
-    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Texto (OCR) sin internet</span><span>PDF con texto buscable</span><span>Lector de QR y códigos</span><span>Todo en tu teléfono</span>
+    <span>Detección de bordes</span><span>Lupa para ajustar esquinas</span><span>Sin sombras</span><span>Blanco y negro nítido</span><span>PDF calidad máxima</span><span>Frente y reverso en una hoja</span><span>Lados curvos</span><span>Texto (OCR) sin internet</span><span>PDF con texto buscable</span><span>Lector de QR y códigos</span><span>Firmas y sellos</span><span>Tapar datos</span><span>Marca de agua</span><span>Quitar tinta azul o roja</span><span>Varias hojas en una foto</span><span>Todo en tu teléfono</span>
   </div>
   <p id="verLine" class="note" hidden style="margin-top:22px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="verTxt"></span><button id="updCheck" style="min-height:40px;padding:6px 12px;font-size:14px">Buscar actualización</button></p>
 </div>
@@ -140,7 +140,18 @@ button:disabled{opacity:.45;cursor:default}
 .chrow{display:flex;gap:8px;align-items:center;padding:8px 12px 0}
 .chrow .chips{flex:1;padding:0}
 #rvAll{flex:none;background:transparent;color:#fff;border-color:#ffffff55;font-size:14px;padding:8px 10px}
-#vReview .tools{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.6fr)}
+#vReview .tools{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(0,1.5fr);gap:6px}
+#vReview .tools button{font-size:14px;padding:10px 2px}
+#adjPanel{background:#121a16;border-top:1px solid #2b4337;padding:10px 14px 4px;color:#fff}
+#adjPanel .row{display:grid;grid-template-columns:6.5em minmax(0,1fr) 2.6em;gap:10px;align-items:center;min-height:40px}
+#adjPanel input[type=range]{width:100%;accent-color:#00d27a;height:36px}
+#adjPanel output{text-align:right;font-variant-numeric:tabular-nums;color:#b8c7bf}
+#adjPanel .tg{display:flex;gap:16px;flex-wrap:wrap;margin:4px 0}
+#adjPanel .tg label{display:flex;gap:8px;align-items:center;min-height:40px}
+#adjPanel .tg input{width:20px;height:20px;accent-color:#00d27a}
+#adjPanel nav{display:flex;gap:8px;justify-content:flex-end;padding:6px 0}
+#adjPanel nav button{background:transparent;color:#fff;border-color:#ffffff55;font-size:14px;padding:8px 12px}
+.slide .more{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#00a862;color:#fff;border:0;font-size:14px;padding:8px 14px;border-radius:999px;white-space:nowrap;z-index:2}
 </style>
 <div class="bar"><button id="rvCancel">Cancelar</button><h2 id="rvTitle">Revisar</h2><small id="rvCount"></small></div>
 <div class="stage">
@@ -150,12 +161,47 @@ button:disabled{opacity:.45;cursor:default}
 </div>
 <div class="dots" id="rvDots"></div>
 <div class="chrow"><div class="chips" id="chips"></div><button id="rvAll">Aplicar a todas</button></div>
+<div id="adjPanel" hidden>
+  <div class="row"><span>Brillo</span><input type="range" id="adjB" min="-50" max="50" step="1"><output id="adjBo"></output></div>
+  <div class="row"><span>Contraste</span><input type="range" id="adjC" min="-50" max="50" step="1"><output id="adjCo"></output></div>
+  <div class="row"><span>Nitidez</span><input type="range" id="adjS" min="0" max="100" step="5"><output id="adjSo"></output></div>
+  <div class="tg">
+    <label><input type="checkbox" id="adjMirror"> Voltear (espejo)</label>
+    <label><input type="checkbox" id="adjInk"> Quitar tinta azul o roja</label>
+  </div>
+  <nav><button id="adjReset">Restablecer</button><button id="adjAll">Aplicar a todas</button><button id="adjClose">Listo</button></nav>
+</div>
 <div class="tools">
   <button id="rvCrop">Recortar</button>
+  <button id="rvAdj">Ajustes</button>
+  <button id="rvMark">Marcar</button>
   <button id="rvRot">Girar</button>
   <button id="rvDel">Quitar</button>
   <button id="rvSave" class="pri">Guardar</button>
 </div>
+</section>
+
+<!-- ============ MARCAR: firma, texto, lápiz, resaltador, tapar, sellos, borrador ============ -->
+<section id="vMark" class="full" hidden>
+<style>
+#mkStage{flex:1;position:relative;touch-action:none;overflow:hidden}
+#mkStage canvas{position:absolute;left:0;top:0}
+.mktools{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;scrollbar-width:none;background:#0b0b10}
+.mktools button{flex:none;background:#18261f;color:#fff;border-color:#2b4337;font-size:14px;padding:8px 12px;min-height:44px}
+.mktools button[aria-pressed=true]{background:#fff;color:#0b0b10;border-color:#fff}
+.mkopts{display:flex;gap:10px;align-items:center;padding:6px 12px;flex-wrap:wrap;min-height:52px}
+.sw{width:32px;height:32px;border-radius:50%;border:3px solid #ffffff40;padding:0;min-height:0}
+.sw[aria-pressed=true]{border-color:#fff;outline:2px solid #00d27a}
+.mkopts input[type=range]{flex:1;min-width:120px;accent-color:#00d27a;height:36px}
+.mkopts .seg2{display:flex;gap:6px}
+.mkopts .seg2 button{background:#18261f;color:#fff;border-color:#2b4337;font-size:14px;padding:6px 10px;min-height:40px}
+.mkopts .seg2 button[aria-pressed=true]{background:#fff;color:#0b0b10}
+#mkSel{background:#c62828;border-color:#c62828;color:#fff}
+</style>
+<div class="bar"><button id="mkCancel">Cancelar</button><h2>Marcar</h2><button id="mkUndo" aria-label="Deshacer">Deshacer</button><button id="mkOk" class="pri" style="background:var(--g);border-color:var(--g)">Listo</button></div>
+<div id="mkStage"><canvas id="mkCv"></canvas></div>
+<div class="mkopts" id="mkOpts"></div>
+<div class="mktools" id="mkTools"></div>
 </section>
 
 <!-- ============ DOCUMENTO ============ -->
@@ -232,6 +278,11 @@ button:disabled{opacity:.45;cursor:default}
     <div class="opt" id="optScale"><b>Tamaño de la imagen en la hoja</b><div class="seg" id="segScale"></div>
       <div id="optPct"><input type="range" id="pct" min="20" max="100" step="5" aria-label="Tamaño en porcentaje"><output id="pctOut"></output></div>
     </div>
+    <label class="chk"><input type="checkbox" id="wmOn"> Marca de agua</label>
+    <div id="wmBox" hidden style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:0 0 6px">
+      <input id="wmText" maxlength="60" autocomplete="off" aria-label="Texto de la marca de agua" style="font:16px Inter,system-ui,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px">
+      <select id="wmColor" aria-label="Color de la marca de agua" style="font:16px Inter,system-ui,sans-serif;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px"><option value="gray">Gris</option><option value="red">Rojo</option><option value="blue">Azul</option></select>
+    </div>
     <label class="chk" id="ocrPdfRow" hidden><input type="checkbox" id="ocrPdf"> Texto buscable: el PDF se puede buscar y copiar</label>
     <div id="prev" aria-label="Vista previa de las hojas"></div>
     <p id="layHint" class="note"></p>
@@ -284,6 +335,43 @@ button:disabled{opacity:.45;cursor:default}
 </div>
 <div class="acts2" id="shActs"><button id="shCopy" class="pri">Copiar</button><button id="shShare">Compartir</button></div>
 </section>
+<div class="dlg" id="txtDlg" hidden><div>
+  <h3>Texto</h3>
+  <textarea id="txtIn" rows="3" aria-label="Texto a agregar"></textarea>
+  <nav><button id="txtNo">Cancelar</button><button id="txtYes" class="pri">Agregar</button></nav>
+</div></div>
+<div class="dlg" id="sigDlg" hidden><div>
+  <h3 id="sigTitle">Tus firmas</h3>
+  <div id="sigList"></div>
+  <div id="sigPadBox" hidden>
+    <canvas id="sigPad" aria-label="Dibuja tu firma aquí"></canvas>
+    <div class="sigopts"><button class="sw" data-c="#111111" style="background:#111111" aria-label="Negro"></button><button class="sw" data-c="#1a3fb0" style="background:#1a3fb0" aria-label="Azul"></button><span class="note">Firma con el dedo sobre la línea</span></div>
+  </div>
+  <nav id="sigNav"></nav>
+</div></div>
+<div class="dlg" id="stDlg" hidden><div>
+  <h3>Sello</h3>
+  <div class="stgrid" id="stGrid"></div>
+  <input id="stCustom" placeholder="O escribe tu sello…" maxlength="40" autocomplete="off">
+  <div class="sigopts" id="stColors"></div>
+  <nav><button id="stNo">Cancelar</button><button id="stYes" class="pri">Poner sello</button></nav>
+</div></div>
+<style>
+.dlg{position:fixed;inset:0;background:#0b0b10a6;z-index:26;display:flex;align-items:center;justify-content:center;padding:16px}
+.dlg>div{background:var(--card);color:var(--ink);border-radius:16px;padding:18px;width:100%;max-width:460px;max-height:92vh;overflow:auto}
+.dlg h3{margin:0 0 12px;font:600 20px "Space Grotesk",Inter,sans-serif}
+.dlg nav{display:flex;gap:10px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.dlg textarea,.dlg input{width:100%;font:16px Inter,system-ui,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+#sigPad{width:100%;height:200px;background:#fff;border-radius:12px;border:1px solid var(--line);touch-action:none;display:block}
+.sigopts{display:flex;gap:10px;align-items:center;margin-top:10px}
+#sigList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sigItem{position:relative;border:1px solid var(--line);border-radius:12px;background:#fff;height:90px;display:flex;align-items:center;justify-content:center;padding:6px;cursor:pointer}
+.sigItem img{max-width:100%;max-height:100%}
+.sigItem button{position:absolute;right:4px;top:4px;min-height:0;width:30px;height:30px;padding:0;border-radius:50%;font-size:16px}
+.stgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.stgrid button{font-weight:700;letter-spacing:.02em}
+.stgrid button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
 <div id="busy" hidden><i></i><span id="busyTxt">Procesando…</span></div>
 <div id="toast" role="status" hidden></div>
 <div id="modal" hidden><div><p id="mTxt"></p><nav><button id="mNo">Cancelar</button><button id="mYes" class="pri">Aceptar</button></nav></div></div>
@@ -313,6 +401,11 @@ if (window.AndroidBridge) {
     const click = id => { document.getElementById(id).click(); return true; };
     if (vis('modal')) return click('mNo');
     if (vis('sheet')) return click('shClose');
+    if (vis('txtDlg')) return click('txtNo');
+    if (vis('stDlg')) return click('stNo');
+    if (vis('sigDlg')) { document.getElementById('sigDlg').hidden = true; return true; }
+    if (vis('vMark')) return click('mkCancel');
+    if (vis('adjPanel')) return click('adjClose');
     if (vis('vCrop')) return click('cropBack');
     if (vis('vReview')) return click('rvCancel');
     if (vis('vDoc')) return click('dBack');
@@ -361,15 +454,14 @@ async function needCV() {
 }
 
 /* ---------- Almacenamiento local (IndexedDB) ---------- */
-const mem = { docs: new Map(), pages: new Map() };
+const mem = { docs: new Map(), pages: new Map(), sigs: new Map() };
 let idb = null;
 async function openDB() {
   try {
     idb = await new Promise((res, rej) => {
-      const r = indexedDB.open('torogoz-scan', 1);
+      const r = indexedDB.open('torogoz-scan', 2);
       r.onupgradeneeded = () => {
-        r.result.createObjectStore('docs', { keyPath: 'id' });
-        r.result.createObjectStore('pages', { keyPath: 'id' });
+        for (const st of ['docs', 'pages', 'sigs']) if (!r.result.objectStoreNames.contains(st)) r.result.createObjectStore(st, { keyPath: 'id' });
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
@@ -546,8 +638,9 @@ async function processFiles(files) {
       const m = cv.imread(small);
       const auto = S.detect(cv, m);
       const flat = S.lastFlat; // la foto ya es la hoja completa: se usa entera
+      const more = S.lastMore || []; // otras hojas en la misma foto
       m.delete();
-      items.push({ pageId: null, src, auto, flat, pts: (auto || FULL()).slice(), filter: 'original', rot: 0, dirty: true, prev: null, ver: 1, shown: 0 });
+      items.push(newItem({ src, auto, flat, more, pts: (auto || FULL()).slice() }));
     } catch (e) {
       toast(`No se pudo abrir la foto ${i + 1}: ${e.message || e}`);
     }
@@ -557,12 +650,17 @@ async function processFiles(files) {
   openReview(items, 0, false);
 }
 
+function newItem(o) {
+  return Object.assign({ pageId: null, auto: null, flat: false, more: [], filter: 'original', rot: 0, mirror: false, noInk: false, adj: { b: 0, c: 0, s: 0 }, ann: [], dirty: true, prev: null, ver: 1, shown: 0 }, o);
+}
+
 /* ---------- Revisión: deslizar entre páginas ---------- */
 function openReview(items, start, editing) {
   batch = { items, editing };
   $('rvTitle').textContent = editing ? 'Editar' : 'Revisar';
   $('rvDel').hidden = editing;
-  $('vReview').querySelector('.tools').style.gridTemplateColumns = editing ? 'repeat(2,minmax(0,1fr)) minmax(0,1.6fr)' : '';
+  $('vReview').querySelector('.tools').style.gridTemplateColumns = editing ? 'repeat(4,minmax(0,1fr)) minmax(0,1.5fr)' : '';
+  $('adjPanel').hidden = true;
   const box = $('slides'); box.textContent = '';
   items.forEach((it, i) => {
     const s = document.createElement('div'); s.className = 'slide';
@@ -570,10 +668,33 @@ function openReview(items, start, editing) {
     const sp = document.createElement('div'); sp.className = 'spin'; sp.textContent = 'Preparando…';
     s.append(sp, c);
     if (!it.auto && !it.flat && !editing) { const w = document.createElement('span'); w.className = 'warn'; w.textContent = 'Sin bordes detectados: revisa el recorte'; s.append(w); }
+    if (it.more && it.more.length && !editing) addSplitButton(s, it);
     box.append(s);
   });
   show('vReview');
   requestAnimationFrame(() => { box.scrollLeft = start * box.clientWidth; setCur(start, true); });
+}
+function addSplitButton(slide, it) {
+  const b = document.createElement('button'); b.className = 'more';
+  b.textContent = it.more.length === 1 ? 'Hay otra hoja en esta foto · Separar' : `Hay ${it.more.length} hojas más en esta foto · Separar`;
+  b.onclick = () => {
+    const i = batch.items.indexOf(it);
+    const extra = it.more.map(p => newItem({ src: it.src, auto: p, pts: p.slice(), filter: it.filter }));
+    it.more = [];
+    b.remove();
+    batch.items.splice(i + 1, 0, ...extra);
+    const box = $('slides');
+    extra.forEach((x, k) => {
+      const s = document.createElement('div'); s.className = 'slide';
+      const c = document.createElement('canvas');
+      const sp = document.createElement('div'); sp.className = 'spin'; sp.textContent = 'Preparando…';
+      s.append(sp, c);
+      box.insertBefore(s, box.children[i + 1 + k] || null);
+    });
+    toast(`${extra.length + 1} hojas separadas`);
+    updateHeader(); renderAround();
+  };
+  slide.append(b);
 }
 function updateHeader() {
   const n = batch.items.length;
@@ -604,7 +725,7 @@ const goTo = i => { const b = $('slides'); b.scrollTo({ left: i * b.clientWidth,
 $('rvPrev').onclick = () => goTo(cur - 1);
 $('rvNext').onclick = () => goTo(cur + 1);
 addEventListener('keydown', e => {
-  if ($('vReview').hidden) return;
+  if ($('vReview').hidden || !$('vMark').hidden) return;
   if (e.key === 'ArrowLeft') goTo(cur - 1);
   if (e.key === 'ArrowRight') goTo(cur + 1);
 });
@@ -621,8 +742,16 @@ async function warpedRot(it, maxSide) {
   const m = await srcMat(it, maxSide);
   let w = S.warp(cv, m, it.pts);
   m.delete();
+  if (it.mirror) S.mirror(cv, w);
+  if (it.noInk) { const x = S.removeInk(cv, w); w.delete(); w = x; }
   for (let r = 0; r < (it.rot || 0); r++) w = S.rotate(cv, w);
   return w;
+}
+/** Filtro + ajustes sobre la imagen ya enderezada. Devuelve una Mat nueva. */
+function finishMat(it, w) {
+  const out = S.applyFilter(cv, w, it.filter);
+  S.adjust(cv, out, it.adj);
+  return out;
 }
 // Dibuja la página actual y sus vecinas (las demás se preparan al llegar a ellas)
 let rendering = false;
@@ -647,11 +776,13 @@ async function renderItem(i) {
     it.prev = pc;
   }
   const m = cv.imread(it.prev);
-  const out = S.applyFilter(cv, m, it.filter);
+  const out = finishMat(it, m);
   m.delete();
   const slide = $('slides').children[i];
   if (slide) {
-    cv.imshow(slide.querySelector('canvas'), out);
+    const sc = slide.querySelector('canvas');
+    cv.imshow(sc, out);
+    if (it.ann && it.ann.length) { await loadSigs(it.ann); drawAnnO(sc.getContext('2d'), it.ann, sc.width, sc.height, it.rot); }
     slide.querySelector('.spin').hidden = true;
   }
   out.delete();
@@ -715,17 +846,18 @@ $('rvSave').onclick = async () => {
       busy(todo.length > 1 ? `Guardando ${++k} de ${todo.length} en alta calidad…` : 'Guardando en alta calidad…');
       await frame();
       const w = await warpedRot(it, S.MAX_SIDE);
-      const out = S.applyFilter(cv, w, it.filter);
+      const out = finishMat(it, w);
       w.delete();
       const c = document.createElement('canvas');
       cv.imshow(c, out);
       const ow = out.cols, oh = out.rows; out.delete();
-      const bn = it.filter === 'bn';
+      if (it.ann && it.ann.length) { await loadSigs(it.ann); drawAnnO(c.getContext('2d'), it.ann, ow, oh, it.rot); }
+      const bn = it.filter === 'bn' && !(it.ann && it.ann.length);
       const blob = await toBlob(c, bn ? 'image/png' : 'image/jpeg', bn ? undefined : 0.95);
       const thumb = await toBlob(scaledCanvas(c, ow, oh, 360), 'image/jpeg', 0.8);
       c.width = c.height = 0;
       const id = it.pageId || uid();
-      await db.put('pages', { id, docId: curDoc.id, blob, thumb, w: ow, h: oh, kind: bn ? 'bn' : 'jpg', src: it.src, pts: it.pts, auto: it.auto, filter: it.filter, rot: it.rot || 0 });
+      await db.put('pages', { id, docId: curDoc.id, blob, thumb, w: ow, h: oh, kind: bn ? 'bn' : 'jpg', src: it.src, pts: it.pts, auto: it.auto, filter: it.filter, rot: it.rot || 0, mirror: !!it.mirror, noInk: !!it.noInk, adj: it.adj, ann: it.ann || [] });
       if (!it.pageId) { curDoc.pages.push(id); it.pageId = id; }
       it.dirty = false;
     }
@@ -749,7 +881,397 @@ async function editPages(startId) {
   const editable = list.filter(p => p.src);
   const start = editable.findIndex(p => p.id === startId);
   if (start < 0) { toast('Esta página se escaneó con una versión anterior y no guarda la foto original. Escanéala de nuevo para poder editarla.'); return; }
-  openReview(editable.map(p => ({ pageId: p.id, src: p.src, auto: p.auto || null, pts: (p.pts || FULL()).slice(), filter: p.filter || 'original', rot: p.rot || 0, dirty: false, prev: null, ver: 1, shown: 0 })), start, true);
+  openReview(editable.map(p => newItem({ pageId: p.id, src: p.src, auto: p.auto || null, pts: (p.pts || FULL()).slice(), filter: p.filter || 'original', rot: p.rot || 0, mirror: !!p.mirror, noInk: !!p.noInk, adj: Object.assign({ b: 0, c: 0, s: 0 }, p.adj), ann: JSON.parse(JSON.stringify(p.ann || [])), dirty: false })), start, true);
+}
+
+/* ---------- Marcas sobre la página (firma, texto, lápiz, resaltador, tapar, sellos, borrador) ----------
+   Se guardan como objetos en fracciones de la imagen: se pueden editar después y se dibujan
+   a resolución completa al guardar. */
+const sigCache = new Map(); // id → ImageBitmap
+async function loadSigs(ann) {
+  for (const a of ann || []) if (a.t === 'sig' && !sigCache.has(a.sig)) {
+    const s = await db.get('sigs', a.sig);
+    if (s) try { sigCache.set(a.sig, await createImageBitmap(s.blob)); } catch (e) {}
+  }
+}
+function stampSize(a, W) { const fs = a.s * W; return { w: (a.text.length * 0.62 + 1.6) * fs, h: fs * 1.9, fs }; }
+function textLines(a) { return String(a.text || '').split('\\n'); }
+function drawAnn(ctx, ann, W, H) {
+  for (const a of ann || []) {
+    ctx.save();
+    if (a.t === 'path') {
+      const p = a.pts;
+      if (p.length < 2) { ctx.restore(); continue; }
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(1, a.w * W);
+      ctx.strokeStyle = a.kind === 'erase' ? '#ffffff' : a.color;
+      if (a.kind === 'hl') { ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.45; ctx.lineCap = 'butt'; }
+      ctx.beginPath(); ctx.moveTo(p[0] * W, p[1] * H);
+      for (let k = 2; k < p.length; k += 2) ctx.lineTo(p[k] * W, p[k + 1] * H);
+      if (p.length === 2) ctx.lineTo(p[0] * W + 0.1, p[1] * H);
+      ctx.stroke();
+    } else if (a.t === 'text') {
+      const fs = a.s * W;
+      ctx.font = `600 ${fs}px Inter, system-ui, sans-serif`; ctx.fillStyle = a.color; ctx.textBaseline = 'top';
+      textLines(a).forEach((ln, k) => ctx.fillText(ln, a.x * W, a.y * H + k * fs * 1.2));
+    } else if (a.t === 'rect') {
+      const x = a.x * W, y = a.y * H, w = a.w * W, h = a.h * H;
+      if (a.style === 'blur') {
+        const T = ctx.getTransform(), p1 = T.transformPoint({ x, y }), p2 = T.transformPoint({ x: x + w, y: y + h });
+        const dx = Math.round(Math.min(p1.x, p2.x)), dy = Math.round(Math.min(p1.y, p2.y));
+        const dw = Math.max(1, Math.round(Math.abs(p2.x - p1.x))), dh = Math.max(1, Math.round(Math.abs(p2.y - p1.y)));
+        const bs = Math.max(6, Math.round(Math.min(ctx.canvas.width, ctx.canvas.height) / 60));
+        const tw = Math.max(1, Math.round(dw / bs)), th = Math.max(1, Math.round(dh / bs));
+        const t = document.createElement('canvas'); t.width = tw; t.height = th;
+        t.getContext('2d').drawImage(ctx.canvas, dx, dy, dw, dh, 0, 0, tw, th);
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(t, 0, 0, tw, th, dx, dy, dw, dh);
+      } else { ctx.fillStyle = a.style === 'white' ? '#ffffff' : '#000000'; ctx.fillRect(x, y, w, h); }
+    } else if (a.t === 'sig') {
+      const b = sigCache.get(a.sig);
+      if (b) ctx.drawImage(b, a.x * W, a.y * H, a.w * W, a.h * H);
+    } else if (a.t === 'stamp') {
+      const { w, h, fs } = stampSize(a, W);
+      const cx = a.x * W + w / 2, cy = a.y * H + h / 2;
+      ctx.translate(cx, cy); ctx.rotate(-0.1); ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = ctx.fillStyle = a.color; ctx.lineWidth = Math.max(2, fs * 0.14);
+      const r = fs * 0.35;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-w / 2, -h / 2, w, h, r) : ctx.rect(-w / 2, -h / 2, w, h); ctx.stroke();
+      ctx.lineWidth = Math.max(1, fs * 0.05);
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-w / 2 + fs * 0.22, -h / 2 + fs * 0.22, w - fs * 0.44, h - fs * 0.44, r * 0.7) : ctx.rect(-w / 2 + fs * 0.22, -h / 2 + fs * 0.22, w - fs * 0.44, h - fs * 0.44); ctx.stroke();
+      ctx.font = `800 ${fs}px Inter, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(a.text, 0, fs * 0.05);
+    }
+    ctx.restore();
+  }
+}
+/** Las marcas se guardan en el marco de la página sin girar; al dibujar se giran con ella. */
+function orientM(rot, Wb, Hb) {
+  let m = new DOMMatrix(), w = Wb, hh = Hb;
+  for (let k = 0; k < (rot || 0); k++) { m = new DOMMatrix([0, 1, -1, 0, hh, 0]).multiply(m); [w, hh] = [hh, w]; }
+  return m;
+}
+function baseDims(rot, W, H) { return (rot || 0) % 2 ? [H, W] : [W, H]; }
+function drawAnnO(ctx, ann, W, H, rot) {
+  const [Wb, Hb] = baseDims(rot, W, H);
+  ctx.save(); const m = orientM(rot, Wb, Hb); ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+  drawAnn(ctx, ann, Wb, Hb); ctx.restore();
+}
+
+/* ---------- Panel de ajustes ---------- */
+let adjT;
+function showAdj() {
+  const it = batch.items[cur], a = it.adj || { b: 0, c: 0, s: 0 };
+  for (const k of ['B', 'C', 'S']) { $('adj' + k).value = a[k.toLowerCase()]; $('adj' + k + 'o').textContent = a[k.toLowerCase()]; }
+  $('adjMirror').checked = !!it.mirror; $('adjInk').checked = !!it.noInk;
+}
+$('rvAdj').onclick = () => { const p = $('adjPanel'); p.hidden = !p.hidden; if (!p.hidden) showAdj(); };
+$('adjClose').onclick = () => { $('adjPanel').hidden = true; };
+for (const k of ['B', 'C', 'S']) $('adj' + k).addEventListener('input', e => {
+  const it = batch.items[cur];
+  it.adj = Object.assign({ b: 0, c: 0, s: 0 }, it.adj, { [k.toLowerCase()]: +e.target.value });
+  $('adj' + k + 'o').textContent = e.target.value;
+  clearTimeout(adjT); adjT = setTimeout(() => { touch(it, false); updateHeader(); renderAround(); }, 120);
+});
+$('adjMirror').onchange = e => { const it = batch.items[cur]; it.mirror = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
+$('adjInk').onchange = e => { const it = batch.items[cur]; it.noInk = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
+$('adjReset').onclick = () => { const it = batch.items[cur]; it.adj = { b: 0, c: 0, s: 0 }; if (it.noInk || it.mirror) { it.noInk = false; it.mirror = false; touch(it, true); } else touch(it, false); showAdj(); updateHeader(); renderAround(); };
+$('adjAll').onclick = () => {
+  const src = batch.items[cur];
+  for (const it of batch.items) if (it !== src) {
+    const geo = it.noInk !== src.noInk;
+    it.adj = Object.assign({}, src.adj); it.noInk = src.noInk;
+    touch(it, geo);
+  }
+  toast(`Ajustes aplicados a las ${batch.items.length} páginas`);
+  updateHeader(); renderAround();
+};
+
+/* ---------- Editor de marcas ---------- */
+const MK = { ann: [], undo: [], tool: 'move', color: '#111111', size: 4, rectStyle: 'black', sel: -1, base: null, it: null, drag: null, view: { x: 0, y: 0, w: 1, h: 1, W: 1, H: 1 } };
+const TOOLS = [['move', 'Mover'], ['pen', 'Lápiz'], ['hl', 'Resaltar'], ['text', 'Texto'], ['sig', 'Firma'], ['stamp', 'Sello'], ['rect', 'Tapar'], ['erase', 'Borrador']];
+const COLORS = ['#111111', '#1a3fb0', '#c62828', '#2e7d32', '#ffd400', '#ffffff'];
+const mkc = $('mkCv');
+$('rvMark').onclick = async () => {
+  const it = batch.items[cur];
+  busy('Abriendo…'); await frame();
+  if (!it.prev) { const w = await warpedRot(it, 1400); const pc = document.createElement('canvas'); cv.imshow(pc, w); w.delete(); it.prev = pc; }
+  const m = cv.imread(it.prev), out = finishMat(it, m); m.delete();
+  const base = document.createElement('canvas'); cv.imshow(base, out); out.delete();
+  await loadSigs(it.ann);
+  unbusy();
+  Object.assign(MK, { ann: JSON.parse(JSON.stringify(it.ann || [])), undo: [], sel: -1, base, it, drag: null });
+  $('adjPanel').hidden = true;
+  $('vMark').hidden = false;
+  layoutMark();
+  setTool(MK.tool === 'sig' || MK.tool === 'stamp' || MK.tool === 'text' ? 'move' : MK.tool);
+  requestAnimationFrame(() => { layoutMark(); drawMark(); });
+};
+function layoutMark() {
+  const st = $('mkStage'), d = window.devicePixelRatio || 1;
+  const W = st.clientWidth, H = st.clientHeight, b = MK.base;
+  const s = Math.min((W - 24) / b.width, (H - 24) / b.height);
+  const w = b.width * s, h = b.height * s;
+  mkc.style.width = w + 'px'; mkc.style.height = h + 'px';
+  mkc.style.left = (W - w) / 2 + 'px'; mkc.style.top = (H - h) / 2 + 'px';
+  mkc.width = Math.round(w * d); mkc.height = Math.round(h * d);
+  const rot = MK.it.rot || 0, [bw, bh] = baseDims(rot, w, h), M = orientM(rot, bw, bh);
+  MK.view = { w: bw, h: bh, dw: w, dh: h, d, M, Mi: M.inverse() };
+}
+function annBox(a, W, H) {
+  if (a.t === 'path') { let x1 = 1, y1 = 1, x2 = 0, y2 = 0; for (let k = 0; k < a.pts.length; k += 2) { x1 = Math.min(x1, a.pts[k]); x2 = Math.max(x2, a.pts[k]); y1 = Math.min(y1, a.pts[k + 1]); y2 = Math.max(y2, a.pts[k + 1]); } const p = a.w / 2; return { x: x1 - p, y: y1 - p * W / H, w: x2 - x1 + 2 * p, h: y2 - y1 + 2 * p * W / H }; }
+  if (a.t === 'text') { const ctx = mkc.getContext('2d'); ctx.font = `600 ${a.s * W}px Inter, system-ui, sans-serif`; const ls = textLines(a); const tw = Math.max(...ls.map(l => ctx.measureText(l).width)); return { x: a.x, y: a.y, w: tw / W, h: ls.length * a.s * 1.2 * W / H }; }
+  if (a.t === 'stamp') { const z = stampSize(a, W); return { x: a.x, y: a.y, w: z.w / W, h: z.h / H }; }
+  return { x: a.x, y: a.y, w: a.w, h: a.h };
+}
+function drawMark() {
+  const { w, h, d, dw, dh, M } = MK.view, ctx = mkc.getContext('2d');
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.drawImage(MK.base, 0, 0, dw, dh);
+  ctx.transform(M.a, M.b, M.c, M.d, M.e, M.f);
+  drawAnn(ctx, MK.ann, w, h);
+  if (MK.sel >= 0 && MK.ann[MK.sel]) {
+    const b = annBox(MK.ann[MK.sel], w, h);
+    ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = '#00a862'; ctx.lineWidth = 2;
+    ctx.strokeRect(b.x * w - 4, b.y * h - 4, b.w * w + 8, b.h * h + 8);
+    ctx.setLineDash([]); ctx.fillStyle = '#00a862';
+    ctx.beginPath(); ctx.arc(b.x * w + b.w * w + 4, b.y * h + b.h * h + 4, 11, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+}
+function pushUndo() { MK.undo.push(JSON.stringify(MK.ann)); if (MK.undo.length > 60) MK.undo.shift(); }
+$('mkUndo').onclick = () => { if (!MK.undo.length) return toast('No hay nada que deshacer'); MK.ann = JSON.parse(MK.undo.pop()); MK.sel = -1; renderMkOpts(); drawMark(); };
+function setTool(t) {
+  MK.tool = t; MK.sel = -1;
+  if (t === 'hl' && MK.color === '#111111') MK.color = '#ffd400';
+  if ((t === 'pen' || t === 'text') && (MK.color === '#ffd400' || MK.color === '#ffffff')) MK.color = '#111111';
+  const box = $('mkTools'); box.textContent = '';
+  for (const [k, label] of TOOLS) { const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', String(k === t)); b.onclick = () => { setTool(k); if (k === 'sig') openSigs(); if (k === 'stamp') openStamps(); }; box.append(b); }
+  renderMkOpts(); drawMark && MK.base && drawMark();
+}
+function renderMkOpts() {
+  const box = $('mkOpts'); box.textContent = '';
+  const t = MK.tool, a = MK.sel >= 0 ? MK.ann[MK.sel] : null;
+  const colorFor = ['pen', 'hl', 'text'].includes(t) || (a && ['path', 'text', 'stamp'].includes(a.t) && a.kind !== 'erase');
+  if (colorFor) for (const c of COLORS) {
+    if (t === 'hl' && c === '#111111') continue;
+    const b = document.createElement('button'); b.className = 'sw'; b.style.background = c; b.setAttribute('aria-label', 'Color'); b.setAttribute('aria-pressed', String((a ? a.color : MK.color) === c));
+    b.onclick = () => { if (a) { pushUndo(); a.color = c; drawMark(); } else MK.color = c; renderMkOpts(); };
+    box.append(b);
+  }
+  if (['pen', 'hl', 'erase', 'text'].includes(t) && !a) {
+    const r = document.createElement('input'); r.type = 'range'; r.min = 1; r.max = 10; r.value = MK.size; r.setAttribute('aria-label', 'Grosor o tamaño');
+    r.oninput = () => { MK.size = +r.value; }; box.append(r);
+  }
+  if (t === 'rect' || (a && a.t === 'rect')) {
+    const sg = document.createElement('div'); sg.className = 'seg2';
+    for (const [k, l] of [['black', 'Negro'], ['blur', 'Pixelado'], ['white', 'Blanco']]) {
+      const b = document.createElement('button'); b.textContent = l; b.setAttribute('aria-pressed', String((a ? a.style : MK.rectStyle) === k));
+      b.onclick = () => { if (a) { pushUndo(); a.style = k; drawMark(); } else MK.rectStyle = k; renderMkOpts(); };
+      sg.append(b);
+    }
+    box.append(sg);
+  }
+  if (a) {
+    if (a.t === 'text') { const e = document.createElement('button'); e.textContent = 'Editar texto'; e.onclick = () => askText(a.text).then(v => { if (v) { pushUndo(); a.text = v; drawMark(); } }); box.append(e); }
+    const d = document.createElement('button'); d.id = 'mkSel'; d.textContent = 'Eliminar'; d.onclick = () => { pushUndo(); MK.ann.splice(MK.sel, 1); MK.sel = -1; renderMkOpts(); drawMark(); }; box.append(d);
+  }
+  if (!box.children.length) {
+    const n = document.createElement('span'); n.className = 'note'; n.style.color = '#b8c7bf';
+    n.textContent = t === 'move' ? 'Toca un elemento para moverlo, agrandarlo (círculo verde) o eliminarlo.' : '';
+    box.append(n);
+  }
+}
+const mkPos = e => { const r = mkc.getBoundingClientRect(), V = MK.view; const q = V.Mi.transformPoint({ x: e.clientX - r.left, y: e.clientY - r.top }); return { x: q.x / V.w, y: q.y / V.h }; };
+function hitTest(p) {
+  const { w, h } = MK.view;
+  for (let i = MK.ann.length - 1; i >= 0; i--) {
+    const b = annBox(MK.ann[i], w, h), pad = 12 / w;
+    if (p.x >= b.x - pad && p.x <= b.x + b.w + pad && p.y >= b.y - pad * w / h && p.y <= b.y + b.h + pad * w / h) return i;
+  }
+  return -1;
+}
+mkc.addEventListener('pointerdown', e => {
+  const p = mkPos(e), t = MK.tool, { w, h } = MK.view;
+  mkc.setPointerCapture(e.pointerId); e.preventDefault();
+  if (t === 'move' || t === 'sig' || t === 'stamp') {
+    // ¿círculo para agrandar del elemento elegido?
+    if (MK.sel >= 0) {
+      const b = annBox(MK.ann[MK.sel], w, h);
+      if (Math.hypot((b.x + b.w) * w + 4 - p.x * w, (b.y + b.h) * h + 4 - p.y * h) < 26) { pushUndo(); MK.drag = { mode: 'resize', p, a0: JSON.parse(JSON.stringify(MK.ann[MK.sel])), b }; return; }
+    }
+    MK.sel = hitTest(p);
+    if (MK.sel >= 0) { pushUndo(); MK.drag = { mode: 'move', p, a0: JSON.parse(JSON.stringify(MK.ann[MK.sel])) }; }
+    renderMkOpts(); drawMark(); return;
+  }
+  if (t === 'text') { askText('').then(v => { if (!v) return; pushUndo(); MK.ann.push({ t: 'text', x: p.x, y: p.y, s: 0.02 + MK.size * 0.006, color: MK.color, text: v }); MK.sel = MK.ann.length - 1; setToolKeepSel('move'); }); return; }
+  pushUndo();
+  if (t === 'rect') { MK.ann.push({ t: 'rect', x: p.x, y: p.y, w: 0, h: 0, style: MK.rectStyle }); MK.drag = { mode: 'rect', p }; return; }
+  const kind = t === 'hl' ? 'hl' : t === 'erase' ? 'erase' : 'pen';
+  const wd = kind === 'hl' ? 0.012 + MK.size * 0.004 : kind === 'erase' ? 0.01 + MK.size * 0.006 : 0.0015 + MK.size * 0.0012;
+  MK.ann.push({ t: 'path', kind, color: MK.color, w: wd, pts: [p.x, p.y] });
+  MK.drag = { mode: 'draw' };
+  drawMark();
+});
+mkc.addEventListener('pointermove', e => {
+  const D = MK.drag; if (!D) return;
+  const p = mkPos(e);
+  if (D.mode === 'draw') {
+    const a = MK.ann[MK.ann.length - 1];
+    if (a.kind === 'hl') { a.pts = [a.pts[0], a.pts[1], p.x, a.pts[1]]; }   // resaltador: línea recta horizontal
+    else a.pts.push(p.x, p.y);
+  } else if (D.mode === 'rect') {
+    const a = MK.ann[MK.ann.length - 1];
+    a.x = Math.min(D.p.x, p.x); a.y = Math.min(D.p.y, p.y); a.w = Math.abs(p.x - D.p.x); a.h = Math.abs(p.y - D.p.y);
+  } else if (D.mode === 'move') {
+    const a = MK.ann[MK.sel], dx = p.x - D.p.x, dy = p.y - D.p.y, a0 = D.a0;
+    if (a.t === 'path') a.pts = a0.pts.map((v, k) => v + (k % 2 ? dy : dx));
+    else { a.x = a0.x + dx; a.y = a0.y + dy; }
+  } else if (D.mode === 'resize') {
+    const a = MK.ann[MK.sel], a0 = D.a0, b = D.b;
+    const f = Math.max(0.15, Math.max((p.x - b.x) / b.w, (p.y - b.y) / b.h));
+    if (a.t === 'text' || a.t === 'stamp') a.s = a0.s * f;
+    else if (a.t === 'path') a.pts = a0.pts.map((v, k) => (k % 2 ? b.y + (v - b.y) * f : b.x + (v - b.x) * f));
+    else if (a.t === 'sig') { a.w = a0.w * f; a.h = a0.h * f; }
+    else { a.w = Math.max(0.01, p.x - a.x); a.h = Math.max(0.01, p.y - a.y); }
+  }
+  drawMark();
+});
+const mkUp = () => {
+  const D = MK.drag; MK.drag = null;
+  if (D && D.mode === 'rect') { const a = MK.ann[MK.ann.length - 1]; if (a.w < 0.01 || a.h < 0.005) { MK.ann.pop(); MK.undo.pop(); } }
+  drawMark();
+};
+mkc.addEventListener('pointerup', mkUp); mkc.addEventListener('pointercancel', mkUp);
+function setToolKeepSel(t) { const s = MK.sel; setTool(t); MK.sel = s; renderMkOpts(); drawMark(); }
+addEventListener('resize', () => { if (!$('vMark').hidden) { layoutMark(); drawMark(); } });
+$('mkCancel').onclick = async () => {
+  if (MK.undo.length && !(await ask('¿Salir sin guardar las marcas?', 'Salir'))) return;
+  $('vMark').hidden = true;
+};
+$('mkOk').onclick = () => {
+  const it = MK.it;
+  it.ann = MK.ann.filter(a => !(a.t === 'path' && a.pts.length < 2));
+  touch(it, false);
+  $('vMark').hidden = true;
+  updateHeader(); renderAround();
+};
+
+/* Texto */
+function askText(v) {
+  return new Promise(res => {
+    $('txtIn').value = v || ''; $('txtDlg').hidden = false; setTimeout(() => $('txtIn').focus(), 50);
+    const end = r => { $('txtDlg').hidden = true; $('txtYes').onclick = $('txtNo').onclick = null; res(r); };
+    $('txtYes').onclick = () => end($('txtIn').value.trim()); $('txtNo').onclick = () => end('');
+  });
+}
+
+/* Firmas guardadas */
+let padColor = '#111111', padPts = [];
+async function openSigs() {
+  $('sigDlg').hidden = false; $('sigPadBox').hidden = true; $('sigTitle').textContent = 'Tus firmas';
+  const list = (await db.all('sigs')).sort((a, b) => b.created - a.created);
+  const box = $('sigList'); box.textContent = ''; box.hidden = false;
+  for (const s of list) {
+    const d = document.createElement('div'); d.className = 'sigItem';
+    const im = document.createElement('img'); im.alt = 'Firma'; const u = URL.createObjectURL(s.blob); im.src = u;
+    const x = document.createElement('button'); x.textContent = '×'; x.setAttribute('aria-label', 'Borrar esta firma');
+    x.onclick = async e => { e.stopPropagation(); if (await ask('¿Borrar esta firma guardada?')) { await db.del('sigs', s.id); sigCache.delete(s.id); openSigs(); } };
+    d.onclick = () => insertSig(s);
+    d.append(im, x); box.append(d);
+  }
+  const nav = $('sigNav'); nav.textContent = '';
+  const nb = document.createElement('button'); nb.textContent = list.length ? 'Nueva firma' : 'Dibujar mi firma'; nb.className = 'pri'; nb.onclick = startPad;
+  const cb = document.createElement('button'); cb.textContent = 'Cerrar'; cb.onclick = () => { $('sigDlg').hidden = true; setTool('move'); };
+  nav.append(cb, nb);
+  if (!list.length) startPad();
+}
+function startPad() {
+  $('sigTitle').textContent = 'Nueva firma'; $('sigList').hidden = true; $('sigPadBox').hidden = false;
+  const c = $('sigPad'), d = window.devicePixelRatio || 1;
+  c.width = c.clientWidth * d; c.height = c.clientHeight * d;
+  padPts = []; drawPad();
+  for (const b of $('sigPadBox').querySelectorAll('.sw')) { b.setAttribute('aria-pressed', String(b.dataset.c === padColor)); b.onclick = () => { padColor = b.dataset.c; startPadColors(); drawPad(); }; }
+  const nav = $('sigNav'); nav.textContent = '';
+  const cl = document.createElement('button'); cl.textContent = 'Borrar'; cl.onclick = () => { padPts = []; drawPad(); };
+  const back = document.createElement('button'); back.textContent = 'Cancelar'; back.onclick = openSigs;
+  const ok = document.createElement('button'); ok.textContent = 'Guardar firma'; ok.className = 'pri'; ok.onclick = savePad;
+  nav.append(back, cl, ok);
+}
+function startPadColors() { for (const b of $('sigPadBox').querySelectorAll('.sw')) b.setAttribute('aria-pressed', String(b.dataset.c === padColor)); }
+function drawPad(target, scale) {
+  const c = target || $('sigPad'), g = c.getContext('2d'), d = scale || (window.devicePixelRatio || 1);
+  if (!target) {
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+    g.strokeStyle = '#cfd8d3'; g.lineWidth = d; g.beginPath(); g.moveTo(16 * d, c.height - 40 * d); g.lineTo(c.width - 16 * d, c.height - 40 * d); g.stroke();
+  }
+  g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = padColor; g.lineWidth = 3.2 * d;
+  for (const s of padPts) { g.beginPath(); s.forEach((p, k) => k ? g.lineTo(p[0] * d, p[1] * d) : g.moveTo(p[0] * d, p[1] * d)); if (s.length === 1) g.lineTo(s[0][0] * d + 0.1, s[0][1] * d); g.stroke(); }
+}
+{
+  const c = $('sigPad');
+  const pos = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); padPts.push([pos(e)]); drawPad(); });
+  c.addEventListener('pointermove', e => { if (e.buttons || e.pressure) { const s = padPts[padPts.length - 1]; if (s) { s.push(pos(e)); drawPad(); } } });
+}
+async function savePad() {
+  if (!padPts.length) return toast('Dibuja tu firma primero');
+  // recorta a la tinta y guarda en alta resolución con fondo transparente
+  let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
+  for (const s of padPts) for (const [x, y] of s) { x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); }
+  const pad = 6, k = 4;
+  const c = document.createElement('canvas'); c.width = Math.ceil((x2 - x1 + 2 * pad) * k); c.height = Math.ceil((y2 - y1 + 2 * pad) * k);
+  const shifted = padPts.map(s => s.map(([x, y]) => [x - x1 + pad, y - y1 + pad]));
+  const keep = padPts; padPts = shifted; drawPad(c, k); padPts = keep;
+  const blob = await toBlob(c, 'image/png');
+  const s = { id: uid(), blob, w: c.width, h: c.height, created: Date.now() };
+  await db.put('sigs', s);
+  insertSig(s);
+}
+async function insertSig(s) {
+  $('sigDlg').hidden = true;
+  if (!sigCache.has(s.id)) sigCache.set(s.id, await createImageBitmap(s.blob));
+  const b = sigCache.get(s.id), { w, h } = MK.view;
+  const sw = 0.35, sh = sw * w * (b.height / b.width) / h;
+  pushUndo();
+  MK.ann.push({ t: 'sig', sig: s.id, x: 0.55, y: Math.min(0.85, 0.78), w: sw, h: sh });
+  MK.sel = MK.ann.length - 1;
+  setToolKeepSel('move');
+  toast('Arrastra la firma a su lugar; el círculo verde la agranda');
+}
+
+/* Sellos */
+let stText = 'RECIBIDO', stColor = '#c62828';
+function openStamps() {
+  const today = new Date().toLocaleDateString('es-SV', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const presets = ['RECIBIDO', 'PAGADO', 'APROBADO', 'REVISADO', 'COPIA', 'ORIGINAL', 'ANULADO', 'CONFIDENCIAL', 'ENTREGADO', today];
+  const g = $('stGrid'); g.textContent = '';
+  for (const p of presets) { const b = document.createElement('button'); b.textContent = p; b.setAttribute('aria-pressed', String(p === stText)); b.onclick = () => { stText = p; $('stCustom').value = ''; openStampsRefresh(); }; g.append(b); }
+  const cbox = $('stColors'); cbox.textContent = '';
+  for (const c of ['#c62828', '#1a3fb0', '#2e7d32', '#111111']) { const b = document.createElement('button'); b.className = 'sw'; b.style.background = c; b.setAttribute('aria-label', 'Color del sello'); b.setAttribute('aria-pressed', String(c === stColor)); b.onclick = () => { stColor = c; openStamps(); }; cbox.append(b); }
+  $('stDlg').hidden = false;
+}
+function openStampsRefresh() { for (const b of $('stGrid').children) b.setAttribute('aria-pressed', String(b.textContent === stText)); }
+$('stNo').onclick = () => { $('stDlg').hidden = true; setTool('move'); };
+$('stYes').onclick = () => {
+  const t = ($('stCustom').value.trim() || stText).toUpperCase().slice(0, 40);
+  $('stDlg').hidden = true;
+  pushUndo();
+  MK.ann.push({ t: 'stamp', text: t, color: stColor, s: 0.05, x: 0.5, y: 0.08 });
+  MK.sel = MK.ann.length - 1;
+  setToolKeepSel('move');
+  toast('Arrastra el sello a su lugar');
+};
+
+/* Marca de agua al exportar */
+$('wmOn').checked = store.get('wmOn', false);
+$('wmText').value = store.get('wmText', 'COPIA');
+$('wmColor').value = store.get('wmColor', 'gray');
+$('wmBox').hidden = !$('wmOn').checked;
+$('wmOn').onchange = e => { store.set('wmOn', e.target.checked); $('wmBox').hidden = !e.target.checked; };
+$('wmText').oninput = e => store.set('wmText', e.target.value);
+$('wmColor').onchange = e => store.set('wmColor', e.target.value);
+function watermarkOpt() {
+  return $('wmOn').checked && $('wmText').value.trim() ? { text: $('wmText').value.trim(), color: $('wmColor').value, opacity: 0.16 } : null;
 }
 
 /* ---------- Ajustar bordes ---------- */
@@ -917,7 +1439,7 @@ async function renderPages() {
     im.onclick = () => editPages(p.id);
     if (p.src) {
       const ed = document.createElement('button'); ed.className = 'ed';
-      ed.setAttribute('aria-label', 'Editar recorte, filtro y giro'); ed.title = 'Editar';
+      ed.setAttribute('aria-label', 'Editar recorte, filtro, ajustes y marcas'); ed.title = 'Editar';
       ed.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>';
       ed.onclick = e => { e.stopPropagation(); editPages(p.id); };
       im.append(ed);
@@ -1063,7 +1585,7 @@ const NAT = !!(window.AndroidBridge && typeof AndroidBridge.ocr === 'function');
 const waiting = new Map();
 let seq = 0;
 window.nativeOcr = (id, res) => { const w = waiting.get(id); if (w) { waiting.delete(id); w.res(res || {}); } };
-window.nativeOcrError = (id, msg) => { const w = waiting.get(id); if (w) { waiting.delete(id); w.rej(new Error(msg)); } };
+window.nativeOcrError = (id, msg) => { const w = waiting.get(id); if (w) { waiting.delete(id); w.rej(new Error(/download|waiting|descarg/i.test(msg) ? 'Google Play está descargando el lector de texto. Conéctate a internet y prueba en un minuto.' : msg)); } };
 async function toB64(blob, maxSide) {
   const bmp = await openBitmap(blob);
   const c = scaledCanvas(bmp, bmp.width, bmp.height, maxSide);
@@ -1252,7 +1774,7 @@ async function exportPdf(light) {
       }
       imgs.push(im);
     }
-    blob = S.buildPdf(imgs, Object.assign(pdfOpts(), { textLayer: NAT && $('ocrPdf').checked }));
+    blob = S.buildPdf(imgs, Object.assign(pdfOpts(), { textLayer: NAT && $('ocrPdf').checked, watermark: watermarkOpt() }));
   } catch (e) {
     unbusy(); toast('No se pudo crear el PDF: ' + (e.message || e)); return;
   }
@@ -1351,6 +1873,7 @@ $('pdfLight').onclick = () => exportPdf(true);
 
 /* ---------- Arranque ---------- */
 openDB().then(renderHome);
+window.__dbg = () => ({ batch, cur, MK, db });
 }
 </script>
 <script>

@@ -38,6 +38,8 @@ import android.content.ClipboardManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
@@ -90,6 +92,12 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Pide a Google Play los modelos de texto y códigos (solo se descargan una vez)
+        try {
+            ModuleInstall.getClient(this).installModules(
+                ModuleInstallRequest.newBuilder().addApi(lectorTexto).addApi(lectorCodigos).build()
+            )
+        } catch (e: Throwable) { }
 
         // Pantalla completa de borde a borde; el contenido se separa de las barras del sistema
         WindowCompat.setDecorFitsSystemWindows(window, false)

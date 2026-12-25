@@ -46,5 +46,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <!-- Los modelos de texto y códigos los instala Google Play al instalar la app (APK más liviano) -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr,barcode" />
     </application>
 </manifest>

@@ -253,6 +253,13 @@
     return res;
   }
 
+  function box4(q) { const xs = q.map(p => p.x), ys = q.map(p => p.y); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
+  function overlap(a, b) {
+    const ix = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])), iy = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    const inter = ix * iy, sa = (a[2] - a[0]) * (a[3] - a[1]), sb = (b[2] - b[0]) * (b[3] - b[1]);
+    return inter / Math.max(1, Math.min(sa, sb));
+  }
+
   function detectAt(cv, src, size) {
     const scale = size / Math.max(src.cols, src.rows);
     const small = new cv.Mat();
@@ -369,19 +376,35 @@
       const s = (covs.reduce((x, y) => x + y, 0) / 4) * Math.sqrt(polyArea(poly) / A) * (0.5 + 0.5 * corner);
       if (s > bestS) { bestS = s; best = { q, mids }; }
     }
+    // otras hojas en la misma foto (para «separar»): candidatos buenos que no se encimen con el mejor
+    const others = [];
+    if (best) {
+      const bb = box4(best.q);
+      for (const { q } of pool) {
+        if (others.length >= 3) break;
+        const b2 = box4(q);
+        if ([bb].concat(others.map(o => box4(o.q))).some(x => overlap(x, b2) > 0.1)) continue;
+        const { mids, covs } = snapMids(q, evData, W, H);
+        if (Math.min(...covs) < 0.35 || polyArea(q) < 0.06 * A) continue;
+        const sc = (covs.reduce((x, y) => x + y, 0) / 4) * Math.sqrt(polyArea(q) / A) * (0.5 + 0.5 * cornerSupport(q, mids, evData, W, H));
+        if (sc >= bestS * 0.55) others.push({ q, mids });
+      }
+    }
     ev.delete();
     if (!best) { del(lab2); return null; }
     const cl = v => Math.min(1, Math.max(0, v));
     const pts = best.q.concat(best.mids).flatMap(p => [cl(p.x / W), cl(p.y / H)]);
     const flat = sameAsOutside(cv, lab2, best, W, H);
     del(lab2);
-    return { pts, score: bestS, flat };
+    const more = flat ? [] : others.map(o => o.q.concat(o.mids).flatMap(p => [cl(p.x / W), cl(p.y / H)]));
+    return { pts, score: bestS, flat, more };
   }
 
   /** Devuelve 16 números 0..1: 4 esquinas (sup-izq, sup-der, inf-der, inf-izq) y los puntos medios
       de los lados (arriba, derecha, abajo, izquierda), o null si no encuentra la hoja. */
   S.detect = function (cv, src) {
     S.lastFlat = false;
+    S.lastMore = [];
     let r = detectAt(cv, src, 600);
     if (S._trace) S._trace.push(['600', r && r.pts.slice(0, 8).map(v => +v.toFixed(2)), r && +r.score.toFixed(3), S._dbg]);
     if (r && r.flat) { S.lastFlat = true; return null; } // la foto ya es la hoja completa (escaneo o captura)
@@ -392,6 +415,7 @@
       if (r2 && (!r || r2.score > r.score)) r = r2;
     }
     if (r && r.flat) { S.lastFlat = true; return null; }
+    S.lastMore = r && r.more ? r.more : [];
     return r ? r.pts : null;
   };
 
@@ -510,7 +534,10 @@
     ['original', 'Original'],
     ['mejorado', 'Mejorado'],
     ['sombras', 'Sin sombras'],
+    ['pizarra', 'Pizarra'],
+    ['contraste', 'Alto contraste'],
     ['grises', 'Grises'],
+    ['tinta', 'Tinta'],
     ['bn', 'Blanco y negro']
   ];
 
@@ -692,11 +719,33 @@
       const opts = {
         mejorado: { shadow: 0.85, sat: 1.15, wb: 0.6, maxGain: 2.5, sharpen: noisy ? 0.2 : 0.4 },
         sombras: { shadow: 1.0, sat: 1.0, wb: 0.4, maxGain: 2.0, sharpen: noisy ? 0 : 0.2 },
-        grises: { shadow: 1.0, sat: 0, wb: 0, maxGain: 2.5, sharpen: noisy ? 0.2 : 0.4 }
+        pizarra: { shadow: 1.0, sat: 1.7, wb: 0.9, maxGain: 3.0, sharpen: noisy ? 0.2 : 0.5 },
+        contraste: { shadow: 0.95, sat: 1.1, wb: 0.6, maxGain: 3.0, sharpen: noisy ? 0.3 : 0.6 },
+        grises: { shadow: 1.0, sat: 0, wb: 0, maxGain: 2.5, sharpen: noisy ? 0.2 : 0.4 },
+        tinta: { shadow: 1.0, sat: 0, wb: 0, maxGain: 3.0, sharpen: noisy ? 0.3 : 0.6 }
       }[f] || { shadow: 0.85, sat: 1.15, wb: 0.6, maxGain: 2.5, sharpen: 0.4 };
       const out = enhance(cv, base, opts);
       base.delete();
-      if (f === 'grises') { const g = toGray(cv, out); out.delete(); return g; }
+      if (f === 'pizarra') {
+        // fondo de la pizarra totalmente blanco; los trazos de marcador conservan su color
+        const g = toGray(cv, out), m = new cv.Mat();
+        cv.threshold(g, m, 205, 255, cv.THRESH_BINARY);
+        out.setTo(new cv.Scalar(255, 255, 255, 255), m);
+        del(g, m);
+      }
+      if (f === 'contraste') out.convertTo(out, -1, 1.35, -50);
+      if (f === 'grises' || f === 'tinta') {
+        const g = toGray(cv, out); out.delete();
+        if (f === 'tinta') {
+          // texto bien negro y papel blanco, sin perder el suavizado de las letras
+          const lut = new cv.Mat(1, 256, cv.CV_8U);
+          for (let v = 0; v < 256; v++) lut.data[v] = Math.round(255 * Math.pow(v / 255, 2.2));
+          cv.LUT(g, lut, g);
+          lut.delete();
+          g.convertTo(g, -1, 1.25, 0);
+        }
+        return g;
+      }
       return out;
     }
 
@@ -717,6 +766,48 @@
     del(paper, n);
     if (noisy) cv.medianBlur(a, a, 5);
     return a;
+  };
+
+  /* ---------- Ajustes manuales ---------- */
+
+  /** Brillo y contraste (-50..50) y nitidez (0..100), sobre la imagen ya filtrada. */
+  S.adjust = function (cv, m, a) {
+    if (!a) return;
+    const b = +a.b || 0, c = +a.c || 0, sh = +a.s || 0;
+    if (b || c) {
+      const alpha = 1 + c / 100;
+      m.convertTo(m, -1, alpha, b * 2.55 - (alpha - 1) * 128);
+    }
+    if (sh > 0) sharpen(cv, m, sh / 100 * 1.2);
+  };
+
+  /** Voltea en espejo (horizontal). */
+  S.mirror = function (cv, m) { cv.flip(m, m, 1); };
+
+  /** Quita trazos de tinta azul o roja (bolígrafo, sellos de color) y deja la letra impresa. */
+  S.removeInk = function (cv, src) {
+    const rgb = toRGB(cv, src);
+    const hsv = new cv.Mat();
+    cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
+    const d = hsv.data, out = rgb.data, n = rgb.rows * rgb.cols;
+    // color del papel: lo más claro y menos saturado
+    let pr = 0, pg = 0, pb = 0, pc = 0;
+    for (let i = 0; i < n; i += 7) if (d[3 * i + 1] < 40 && d[3 * i + 2] > 170) { pr += out[3 * i]; pg += out[3 * i + 1]; pb += out[3 * i + 2]; pc++; }
+    const paper = pc ? [pr / pc, pg / pc, pb / pc] : [255, 255, 255];
+    // máscara de la tinta, engrosada para llevarse también el borde suave del trazo
+    const mask = cv.Mat.zeros(rgb.rows, rgb.cols, cv.CV_8UC1), md = mask.data;
+    for (let i = 0; i < n; i++) {
+      const hh = d[3 * i], ss = d[3 * i + 1], vv = d[3 * i + 2];
+      const blue = hh >= 95 && hh <= 135, red = hh <= 10 || hh >= 165;
+      if (ss > 40 && vv > 45 && (blue || red)) md[i] = 255;
+    }
+    hsv.delete();
+    const k = Math.max(3, Math.round(Math.min(rgb.cols, rgb.rows) / 400) * 2 + 1);
+    const ker = cv.Mat.ones(k, k, cv.CV_8U);
+    cv.dilate(mask, mask, ker);
+    rgb.setTo(new cv.Scalar(paper[0], paper[1], paper[2]), mask);
+    del(mask, ker);
+    return rgb;
   };
 
   /* ---------- PDF propio ---------- */
@@ -857,12 +948,13 @@
   /** Texto para un string de PDF (WinAnsi): acentos y ñ con escapes octales; lo demás, «?». */
   function pdfStr(t) {
     let o = '';
-    for (const ch of String(t)) {
+    const plain = String(t).replace(/[\u2013\u2014]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\u2026/g, '...');
+    for (const ch of plain) {
       let c = ch.codePointAt(0);
       if (c > 255 || (c > 126 && c < 160)) c = 63;
-      if (c === 40 || c === 41 || c === 92) o += '\\' + ch;
+      if (c === 40 || c === 41 || c === 92) o += '\\' + String.fromCharCode(c);
       else if (c < 32 || c > 126) o += '\\' + c.toString(8).padStart(3, '0');
-      else o += ch;
+      else o += String.fromCharCode(c);
     }
     return o;
   }
@@ -885,9 +977,30 @@
     return out.join('\n');
   }
 
+  /** Marca de agua: texto en diagonal, repetido y semitransparente (vector, no toca la imagen). */
+  function watermarkOps(wm, pw, ph) {
+    const t = String(wm.text).trim().slice(0, 60);
+    const ang = Math.atan2(ph, pw), cs = Math.cos(ang), sn = Math.sin(ang);
+    const diag = Math.hypot(pw, ph);
+    const fs = Math.max(10, Math.min(120, diag * 0.55 / (t.length * 0.55)));
+    const w = t.length * 0.55 * fs;
+    const col = wm.color === 'red' ? '0.8 0.1 0.1' : wm.color === 'blue' ? '0.1 0.25 0.75' : '0.3 0.3 0.3';
+    const out = ['q /GS1 gs ' + col + ' rg BT'];
+    const rows = wm.repeat === false ? [0] : [-0.33, 0, 0.33];
+    for (const k of rows) {
+      // centro de cada renglón, desplazado en perpendicular a la diagonal
+      const cx = pw / 2 - sn * k * diag * 0.5, cy = ph / 2 + cs * k * diag * 0.5;
+      const x = cx - cs * w / 2 + sn * fs * 0.35, y = cy - sn * w / 2 - cs * fs * 0.35;
+      out.push(`/F1 ${fs.toFixed(1)} Tf ${cs.toFixed(4)} ${sn.toFixed(4)} ${(-sn).toFixed(4)} ${cs.toFixed(4)} ${x.toFixed(2)} ${y.toFixed(2)} Tm (${pdfStr(t)}) Tj`);
+    }
+    out.push('ET Q');
+    return out.join('\n');
+  }
+
   S.buildPdf = function (imgs, opts) {
     const sheets = S.plan(imgs.map(im => ({ w: im.w, h: im.h })), opts);
     const withText = !!(opts && opts.textLayer) && imgs.some(im => im.lines && im.lines.length);
+    const wm = opts && opts.watermark && String(opts.watermark.text || '').trim() ? opts.watermark : null;
     const enc = new TextEncoder();
     const parts = [];
     let pos = 0;
@@ -896,7 +1009,7 @@
     const num = v => v.toFixed(2);
 
     // Números de objeto: 1 catálogo, 2 páginas, 3 fuente, luego por hoja: página + contenido + sus imágenes
-    let next = 4;
+    let next = 5; // 4: transparencia de la marca de agua
     const objs = sheets.map(sh => ({ page: next++, content: next++, imgs: sh.rects.map(() => next++) }));
     const total = next - 1;
 
@@ -904,15 +1017,19 @@
     put(new Uint8Array([37, 0xe2, 0xe3, 0xcf, 0xd3, 10]));
     off[1] = pos; put('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
     off[3] = pos; put('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n');
+    const op = wm ? Math.min(0.6, Math.max(0.05, +wm.opacity || 0.15)) : 0.15;
+    off[4] = pos; put(`4 0 obj\n<< /Type /ExtGState /ca ${op.toFixed(2)} /CA ${op.toFixed(2)} >>\nendobj\n`);
 
     sheets.forEach((sh, si) => {
       const o = objs[si];
       const xo = sh.rects.map((_, k) => `/Im${k} ${o.imgs[k]} 0 R`).join(' ');
       off[o.page] = pos;
-      const font = withText ? ' /Font << /F1 3 0 R >>' : '';
-      put(`${o.page} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(sh.pw)} ${num(sh.ph)}] /Resources << /XObject << ${xo} >>${font} >> /Contents ${o.content} 0 R >>\nendobj\n`);
+      const font = withText || wm ? ' /Font << /F1 3 0 R >>' : '';
+      const gs = wm ? ' /ExtGState << /GS1 4 0 R >>' : '';
+      put(`${o.page} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(sh.pw)} ${num(sh.ph)}] /Resources << /XObject << ${xo} >>${font}${gs} >> /Contents ${o.content} 0 R >>\nendobj\n`);
       const ops = sh.rects.map((r, k) => `q ${num(r.w)} 0 0 ${num(r.h)} ${num(r.x)} ${num(r.y)} cm /Im${k} Do Q`);
       if (withText) for (const r of sh.rects) { const im = imgs[r.i]; if (im.lines && im.lines.length) ops.push(textLayer(im.lines, r)); }
+      if (wm) ops.push(watermarkOps(wm, sh.pw, sh.ph));
       const content = enc.encode(ops.join('\n'));
       off[o.content] = pos;
       put(`${o.content} 0 obj\n<< /Length ${content.length} >>\nstream\n`); put(content); put('\nendstream\nendobj\n');
