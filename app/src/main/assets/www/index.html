@@ -30,14 +30,14 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .note{font-size:var(--fs-s);color:var(--soft)}
 .ic{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .ic.s{width:18px;height:18px}.ic.l{width:28px;height:28px}
-.ib{width:44px;height:44px;padding:0;border-radius:50%;flex:none}
+.ib{width:44px;height:44px;padding:0;border-radius:var(--r-m);flex:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.2l1.6-2.2h7.4L17.3 7h2.2A1.5 1.5 0 0 1 21 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/><circle cx="12" cy="13.2" r="3.6"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m21 16-5-5-9 9"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 17v-4h1.3a1.2 1.2 0 0 1 0 2.4H8.5M13 13v4h.8a2 2 0 0 0 0-4z"/></symbol><symbol id="i-qr" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1"/><path d="M14 14h3v3h-3zM20.5 14v.01M17 20.5h3.5V17M14 20.5v.01"/></symbol><symbol id="i-idphoto" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7 18a5 5 0 0 1 10 0"/></symbol><symbol id="i-count" viewBox="0 0 24 24"><circle cx="7" cy="7" r="2.6"/><circle cx="17" cy="7" r="2.6"/><circle cx="7" cy="17" r="2.6"/><path d="M17 14.5v5M14.5 17h5"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.4"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol><symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/></symbol><symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol><symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol><symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol><symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6V4.5h14V6M12 4.5V20M9 20h6"/></symbol><symbol id="i-translate" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.8 3.4 3 6 6 7.5M11 5c-.8 3.4-3 6-6 7.5"/><path d="m13 21 4-9 4 9M14.4 18h5.2"/></symbol><symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></symbol><symbol id="i-contact" viewBox="0 0 24 24"><circle cx="9.5" cy="8" r="3.5"/><path d="M3 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></symbol><symbol id="i-select" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="m8 12 3 3 5-6"/></symbol><symbol id="i-merge" viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/></symbol><symbol id="i-auto" viewBox="0 0 24 24"><path d="M4 18 9 6l5 12M5.8 14h6.4"/><path d="M17 4v4M15 6h4"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5z"/><path d="M12 6.5v13"/></symbol><symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 16a3 3 0 0 1 6 0M14 10h4.5M14 13.5h4.5"/></symbol><symbol id="i-passport" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2"/><circle cx="12" cy="10" r="3.2"/><path d="M8.8 10h6.4M12 6.8c-1 1-1.5 2-1.5 3.2s.5 2.2 1.5 3.2c1-1 1.5-2 1.5-3.2s-.5-2.2-1.5-3.2M9 17h6"/></symbol><symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16"/></symbol><symbol id="i-word" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8 12l1.3 5 1.7-4 1.7 4 1.3-5"/></symbol><symbol id="i-excel" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 12l5 5M14 12l-5 5"/></symbol><symbol id="i-ppt" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M10 17v-5h2a1.6 1.6 0 0 1 0 3.2h-2"/></symbol><symbol id="i-txt" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8.5 12.5h7M8.5 15.5h7M8.5 18.5h4"/></symbol><symbol id="i-long" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="1.5"/><path d="M7 9h10M7 15.5h10"/></symbol><symbol id="i-jpg" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="13" rx="2"/><path d="M8 21h11a2 2 0 0 0 2-2V8"/><circle cx="7.5" cy="9.5" r="1.3"/><path d="m16 15-3.5-3.5L5 18"/></symbol><symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7" rx="1"/></symbol><symbol id="i-eraser" viewBox="0 0 24 24"><path d="m7 21-4-4a1.4 1.4 0 0 1 0-2L14 4a1.4 1.4 0 0 1 2 0l5 5a1.4 1.4 0 0 1 0 2L11 21zM21 21H11M9.5 9.5l5 5"/></symbol><symbol id="i-highlight" viewBox="0 0 24 24"><path d="m9 11-5 5v3h6l5-5"/><path d="m14 4 6 6-6 6-6-6z"/></symbol><symbol id="i-stamp" viewBox="0 0 24 24"><path d="M9 13V9.5a3 3 0 1 1 6 0V13"/><rect x="4" y="13" width="16" height="4.5" rx="1"/><path d="M6 21h12"/></symbol><symbol id="i-cover" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="1.5" fill="currentColor" stroke="none"/></symbol><symbol id="i-sign" viewBox="0 0 24 24"><path d="M3 17c3-7 5-10 6.5-9s-2 7-.5 7.5 3-4 4.5-3.5-.5 3.5 1 3.5 2.5-2 3.5-2M3 21h18"/></symbol><symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></symbol><symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3v18M8 7 3 17h5zM16 7l5 10h-5z"/></symbol><symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5 6.8 11a6 6 0 1 0 10.4 0z"/><path d="M4 4l16 16"/></symbol><symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="18.5" r="1.3" fill="currentColor"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.5 4.7M4 12a8 8 0 0 1 14.5-4.7"/><path d="M19 3v4.5h-4.5M5 21v-4.5h4.5"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6z"/></symbol><symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></symbol><symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></symbol><symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 7 8.5-7"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M14.5 8.5l2 2"/></symbol><symbol id="i-weight" viewBox="0 0 24 24"><path d="M6 8h12l2 12H4z"/><circle cx="12" cy="5" r="2"/></symbol><symbol id="i-drop2" viewBox="0 0 24 24"><path d="M12 3.5 6.8 11a6 6 0 1 0 10.4 0z"/></symbol><symbol id="i-fingerprint" viewBox="0 0 24 24"><path d="M12 11v3a8 8 0 0 1-2 5M8.5 7.5A5 5 0 0 1 17 11v2a12 12 0 0 1-1 5M6.5 10a6 6 0 0 0-.5 2v1a6 6 0 0 1-1 3.5M12 4a8 8 0 0 1 8 8v1M9 14a4 4 0 0 0 .2-1.3V11a2.8 2.8 0 0 1 5.6 0v1.5"/></symbol></defs></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.2l1.6-2.2h7.4L17.3 7h2.2A1.5 1.5 0 0 1 21 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/><circle cx="12" cy="13.2" r="3.6"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m21 16-5-5-9 9"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol><symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 17v-4h1.3a1.2 1.2 0 0 1 0 2.4H8.5M13 13v4h.8a2 2 0 0 0 0-4z"/></symbol><symbol id="i-qr" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1"/><path d="M14 14h3v3h-3zM20.5 14v.01M17 20.5h3.5V17M14 20.5v.01"/></symbol><symbol id="i-idphoto" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M7 18a5 5 0 0 1 10 0"/></symbol><symbol id="i-count" viewBox="0 0 24 24"><circle cx="7" cy="7" r="2.6"/><circle cx="17" cy="7" r="2.6"/><circle cx="7" cy="17" r="2.6"/><path d="M17 14.5v5M14.5 17h5"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.4"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol><symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/></symbol><symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol><symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol><symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol><symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6V4.5h14V6M12 4.5V20M9 20h6"/></symbol><symbol id="i-translate" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.8 3.4 3 6 6 7.5M11 5c-.8 3.4-3 6-6 7.5"/><path d="m13 21 4-9 4 9M14.4 18h5.2"/></symbol><symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></symbol><symbol id="i-contact" viewBox="0 0 24 24"><circle cx="9.5" cy="8" r="3.5"/><path d="M3 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></symbol><symbol id="i-select" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="m8 12 3 3 5-6"/></symbol><symbol id="i-merge" viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/></symbol><symbol id="i-auto" viewBox="0 0 24 24"><path d="M4 18 9 6l5 12M5.8 14h6.4"/><path d="M17 4v4M15 6h4"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5z"/><path d="M12 6.5v13"/></symbol><symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 16a3 3 0 0 1 6 0M14 10h4.5M14 13.5h4.5"/></symbol><symbol id="i-passport" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2"/><circle cx="12" cy="10" r="3.2"/><path d="M8.8 10h6.4M12 6.8c-1 1-1.5 2-1.5 3.2s.5 2.2 1.5 3.2c1-1 1.5-2 1.5-3.2s-.5-2.2-1.5-3.2M9 17h6"/></symbol><symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16"/></symbol><symbol id="i-word" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8 12l1.3 5 1.7-4 1.7 4 1.3-5"/></symbol><symbol id="i-excel" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 12l5 5M14 12l-5 5"/></symbol><symbol id="i-ppt" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M10 17v-5h2a1.6 1.6 0 0 1 0 3.2h-2"/></symbol><symbol id="i-txt" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8.5 12.5h7M8.5 15.5h7M8.5 18.5h4"/></symbol><symbol id="i-long" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="1.5"/><path d="M7 9h10M7 15.5h10"/></symbol><symbol id="i-jpg" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="13" rx="2"/><path d="M8 21h11a2 2 0 0 0 2-2V8"/><circle cx="7.5" cy="9.5" r="1.3"/><path d="m16 15-3.5-3.5L5 18"/></symbol><symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7" rx="1"/></symbol><symbol id="i-eraser" viewBox="0 0 24 24"><path d="m7 21-4-4a1.4 1.4 0 0 1 0-2L14 4a1.4 1.4 0 0 1 2 0l5 5a1.4 1.4 0 0 1 0 2L11 21zM21 21H11M9.5 9.5l5 5"/></symbol><symbol id="i-highlight" viewBox="0 0 24 24"><path d="m9 11-5 5v3h6l5-5"/><path d="m14 4 6 6-6 6-6-6z"/></symbol><symbol id="i-stamp" viewBox="0 0 24 24"><path d="M9 13V9.5a3 3 0 1 1 6 0V13"/><rect x="4" y="13" width="16" height="4.5" rx="1"/><path d="M6 21h12"/></symbol><symbol id="i-cover" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="1.5" fill="currentColor" stroke="none"/></symbol><symbol id="i-sign" viewBox="0 0 24 24"><path d="M3 17c3-7 5-10 6.5-9s-2 7-.5 7.5 3-4 4.5-3.5-.5 3.5 1 3.5 2.5-2 3.5-2M3 21h18"/></symbol><symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></symbol><symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3v18M8 7 3 17h5zM16 7l5 10h-5z"/></symbol><symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5 6.8 11a6 6 0 1 0 10.4 0z"/><path d="M4 4l16 16"/></symbol><symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="18.5" r="1.3" fill="currentColor"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.5 4.7M4 12a8 8 0 0 1 14.5-4.7"/><path d="M19 3v4.5h-4.5M5 21v-4.5h4.5"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6z"/></symbol><symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></symbol><symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></symbol><symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 7 8.5-7"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M14.5 8.5l2 2"/></symbol><symbol id="i-weight" viewBox="0 0 24 24"><path d="M6 8h12l2 12H4z"/><circle cx="12" cy="5" r="2"/></symbol><symbol id="i-drop2" viewBox="0 0 24 24"><path d="M12 3.5 6.8 11a6 6 0 1 0 10.4 0z"/></symbol><symbol id="i-backspace" viewBox="0 0 24 24"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="m12 9 6 6M18 9l-6 6"/></symbol><symbol id="i-fingerprint" viewBox="0 0 24 24"><path d="M12 11v3a8 8 0 0 1-2 5M8.5 7.5A5 5 0 0 1 17 11v2a12 12 0 0 1-1 5M6.5 10a6 6 0 0 0-.5 2v1a6 6 0 0 1-1 3.5M12 4a8 8 0 0 1 8 8v1M9 14a4 4 0 0 0 .2-1.3V11a2.8 2.8 0 0 1 5.6 0v1.5"/></symbol></defs></svg>
 
 <!-- ============ INICIO ============ -->
 <section id="vHome">
@@ -49,7 +49,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .logo{width:38px;height:38px;border-radius:11px;background:#fff;color:var(--brand);display:grid;place-items:center;flex:none}
 .ib.onbrand{background:#ffffff1f;border:0;color:#fff}
 .acts{display:grid;grid-template-columns:1.25fr 1fr;gap:10px}
-.btn.big{justify-content:flex-start;text-align:left;gap:12px;min-height:72px;padding:12px 14px;border:0;border-radius:var(--r-l);background:#fff;color:#14201a}
+.btn.big{justify-content:center;text-align:left;gap:12px;min-height:72px;padding:12px 14px;border:0;border-radius:var(--r-m);background:#fff;color:#14201a}
 .btn.big.alt{background:#ffffff1f;color:#fff}
 .btn.big span{display:flex;flex-direction:column;min-width:0}
 .btn.big b{font-size:17px;font-weight:750}
@@ -61,7 +61,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #st{margin-top:12px;font-size:var(--fs-xs);display:flex;gap:8px;align-items:center;opacity:.9}
 #st i{width:8px;height:8px;border-radius:50%;background:var(--hl);flex:none}
 #st.ok i{background:#7ef0b8}
-@media (max-width:359px){.acts{grid-template-columns:1fr 1fr}.btn.big small{display:none}.btn.big{min-height:60px}.tools4{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{min-height:60px;flex-direction:row;justify-content:flex-start;padding:10px 12px;text-align:left}}
+@media (max-width:359px){.acts{grid-template-columns:1fr 1fr}.btn.big small{display:none}.btn.big{min-height:60px;gap:8px}.tools4{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{min-height:56px;flex-direction:row;justify-content:center;padding:8px 10px;text-align:left}}
 #homeMain{padding-top:20px}
 .sechead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 #listInfo{font-weight:600;margin-left:4px}
@@ -118,7 +118,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 <div class="wrap" id="homeMain">
   <div class="sechead"><h2>Documentos <span id="listInfo" class="note"></span></h2><label class="sortbox"><svg class="ic s" aria-hidden="true"><use href="#i-sort"/></svg><select id="sortSel" aria-label="Ordenar documentos"><option value="new">Recientes</option><option value="old">Antiguos</option><option value="az">Nombre A–Z</option><option value="za">Nombre Z–A</option><option value="pages">Más páginas</option></select></label></div>
   <p id="memNote" class="note" hidden>Este navegador no permite guardar datos: tus escaneos se perderán al cerrar la página. Exporta el PDF antes de salir.</p>
-  <label class="searchbox" id="qBox"><svg class="ic s" aria-hidden="true"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Buscar por nombre, etiqueta o texto" autocomplete="off" aria-label="Buscar en tus documentos" hidden></label>
+  <label class="searchbox" id="qBox"><svg class="ic s" aria-hidden="true"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Buscar documentos" autocomplete="off" aria-label="Buscar en tus documentos" hidden></label>
   <div id="homeBar">
     <div class="filterrow"><div id="hChips" role="toolbar" aria-label="Filtrar documentos"></div>
     </div>
@@ -146,7 +146,8 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .bar h2{font-size:18px;flex:1;min-width:0}
 .bar button{background:transparent;color:#fff;border-color:#ffffff33;min-height:44px}
 .bar .ib{border:0;background:#ffffff14}
-.bar button.pri{background:var(--g);border-color:var(--g);padding:8px 14px;gap:6px}
+.bar button.pri{background:var(--g);border:0;padding:8px 14px;gap:6px;border-radius:var(--r-m)}
+.bar button{border-radius:var(--r-m)}
 .bar small{font-size:var(--fs-s);color:#b8c7bf;white-space:nowrap}
 .tbar{display:flex;justify-content:space-around;gap:2px;padding:6px 6px 10px}
 .tbar button{flex:1 1 0;min-width:0;flex-direction:column;gap:4px;background:transparent;border:0;color:#dfe9e3;font-size:12px;font-weight:650;padding:8px 2px;min-height:58px;border-radius:var(--r-m)}
@@ -173,7 +174,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 <section id="vReview" class="full" hidden>
 <style>
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
-.chips button{flex:none;border-radius:999px;background:#ffffff12;color:#dfe9e3;border:1px solid #ffffff1f;font-weight:650;font-size:var(--fs-s);min-height:38px;padding:6px 14px}
+.chips button{flex:none;border-radius:999px;background:#ffffff12;color:#dfe9e3;border:1px solid #ffffff1f;font-weight:650;font-size:var(--fs-s);min-height:40px;padding:6px 14px}
 .chips button[aria-pressed=true]{background:#fff;color:#14201a;border-color:#fff}
 #slides{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 #slides::-webkit-scrollbar{display:none}
@@ -188,7 +189,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .rdots i.on{background:#fff;width:18px;border-radius:4px}
 .chrow{display:flex;gap:8px;align-items:center;padding:8px 12px 0}
 .chrow .chips{flex:1;padding:0}
-#rvAll{flex:none;background:transparent;color:#dfe9e3;border:1px solid #ffffff33;font-size:13px;padding:6px 10px;min-height:38px;gap:4px;border-radius:999px}
+#rvAll{flex:none;background:transparent;color:#dfe9e3;border:1px solid #ffffff33;font-size:var(--fs-s);font-weight:650;padding:6px 12px;min-height:40px;gap:4px;border-radius:999px}
 #adjPanel{background:#151d19;border-top:1px solid #ffffff1a;padding:8px 14px 4px;color:#fff;max-height:52vh;overflow:auto}
 #adjPanel .row{display:grid;grid-template-columns:5.6em minmax(0,1fr) 2.4em;gap:10px;align-items:center;min-height:40px;font-size:var(--fs-s);font-weight:650}
 #adjPanel input[type=range]{width:100%;accent-color:#00d27a;height:36px}
@@ -199,8 +200,8 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #adjPanel .tg input[type=checkbox]{background:#ffffff33}
 #adjPanel .tg input[type=checkbox]:checked{background:var(--g)}
 #adjPanel nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:8px 0 4px}
-#adjPanel nav button{background:transparent;color:#fff;border-color:#ffffff33;font-size:13px;padding:6px 4px;gap:4px;min-height:42px}
-#adjPanel nav button.pri{background:var(--g);border-color:var(--g)}
+#adjPanel nav button{background:#ffffff12;color:#fff;border:0;font-size:13px;padding:6px 4px;gap:4px;min-height:42px}
+#adjPanel nav button.pri{background:var(--g)}
 .slide .more{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#00a862;color:#fff;border:0;font-size:14px;padding:8px 14px;border-radius:999px;white-space:nowrap;z-index:2}
 </style>
 <div class="bar"><button id="rvCancel" class="ib" aria-label="Cancelar" title="Cancelar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2 id="rvTitle">Revisar</h2><small id="rvCount"></small><button id="rvSave" class="pri"><svg class="ic s" aria-hidden="true"><use href="#i-check"/></svg><span>Guardar</span></button></div>
@@ -244,16 +245,16 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #vCam .bar button[aria-pressed=true]{background:#fff;color:#14201a}
 #vCam .bar #camAuto[aria-pressed=true]{background:var(--hl);color:#14201a}
 #camModes{display:flex;gap:4px;overflow-x:auto;padding:8px 10px 2px;scrollbar-width:none;justify-content:safe center}
-#camModes button{flex:none;background:transparent;border:0;color:#ffffffb0;font-size:14px;font-weight:600;padding:8px 10px;min-height:40px;border-radius:999px}
+#camModes button{flex:none;background:transparent;border:0;color:#ffffffb0;font-size:14px;font-weight:650;padding:8px 10px;min-height:40px;border-radius:999px}
 #camModes button{gap:6px}
 #camModes button[aria-pressed=true]{color:#14201a;background:var(--hl)}
 #camBottom{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:10px 18px 16px;gap:10px}
 #camShot{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #000;padding:0;min-height:0}
 #camShot:active{transform:scale(.94)}
 #camShot.auto{background:#00d27a}
-#camThumb{justify-self:start;width:54px;height:54px;border-radius:10px;border:2px solid #fff;background:#222 center/cover no-repeat;position:relative;padding:0;min-height:0}
+#camThumb{justify-self:start;width:54px;height:54px;border-radius:var(--r-m);border:2px solid #fff;background:#222 center/cover no-repeat;position:relative;padding:0;min-height:0}
 #camThumb span{position:absolute;right:-8px;top:-8px;background:#00a862;color:#fff;font-size:13px;font-weight:700;border-radius:999px;min-width:24px;height:24px;display:grid;place-items:center;padding:0 6px}
-#camDone{justify-self:end;background:var(--g);color:#fff;border:0;font-weight:750;font-size:15px;min-height:48px;padding:8px 12px;gap:4px;border-radius:999px;white-space:nowrap}
+#camDone{justify-self:end;background:var(--g);color:#fff;border:0;font-weight:650;font-size:16px;min-height:54px;padding:8px 12px;gap:4px;border-radius:var(--r-m);white-space:nowrap}
 #camSys{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:#0e1411cc;color:#fff;border:0;font-size:13px;font-weight:650;min-height:36px;padding:6px 12px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
 </style>
 <div class="bar"><button id="camClose" class="ib" aria-label="Cerrar la cámara" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2 id="camTitle">Escanear</h2><button id="camTorch" class="ib" hidden aria-pressed="false" aria-label="Flash" title="Flash"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg></button><button id="camAuto" aria-pressed="true" title="Captura automática"><svg class="ic s" aria-hidden="true"><use href="#i-auto"/></svg><span>Auto</span></button></div>
@@ -279,10 +280,12 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #vId .bar h2{flex:1}
 #vId .bar .ib{background:var(--mist);color:var(--ink)}
 #idBody .row span{font-size:var(--fs-s);font-weight:650}
-.two-l{display:flex;flex-direction:column;line-height:1.15}
+.two-l{display:flex;flex-direction:column;align-items:center;text-align:center;line-height:1.15;min-width:0}
 .two-l b{font-size:13px;font-weight:750}
 .two-l small{font-size:11.5px;font-weight:600;color:var(--soft)}
-#idSize button{min-height:50px}
+#idSize button{min-height:50px;padding:6px 2px}
+#idSize .two-l b{font-size:12.5px;white-space:nowrap}
+#idSize .two-l small{font-size:11px;white-space:nowrap}
 #idBody{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
 #idPrev{align-self:center;max-width:62%;max-height:40vh;box-shadow:0 2px 12px #0003;border-radius:4px;background:#fff}
 #idBody .row{display:grid;grid-template-columns:minmax(6em,8.5em) minmax(0,1fr);gap:10px;align-items:center}
@@ -291,6 +294,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #idBody .sw[aria-pressed=true]{outline:3px solid var(--g2);outline-offset:2px}
 #idBody .sws{display:flex;gap:12px}
 #idActs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 14px;border-top:1px solid var(--line)}
+#idActs button,#cntActs button,.btnrow button,.btnrow .btn{white-space:nowrap}
 </style>
 <div class="bar"><button id="idClose" class="ib" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2>Foto de carné</h2></div>
 <div id="idBody">
@@ -302,7 +306,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
   <div class="row"><span>Subir o bajar</span><input type="range" id="idY" min="-30" max="30" value="0" aria-label="Subir o bajar"></div>
   <div class="row"><span>Mover a un lado</span><input type="range" id="idX" min="-30" max="30" value="0" aria-label="Mover a la izquierda o derecha"></div>
 </div>
-<div id="idActs"><button id="idSheet" class="pri"><svg class="ic s" aria-hidden="true"><use href="#i-print"/></svg>Hoja para imprimir</button><button id="idSave"><svg class="ic s" aria-hidden="true"><use href="#i-download"/></svg>Guardar</button></div>
+<div id="idActs"><button id="idSheet" class="pri"><svg class="ic s" aria-hidden="true"><use href="#i-print"/></svg>Imprimir</button><button id="idSave"><svg class="ic s" aria-hidden="true"><use href="#i-download"/></svg>Guardar</button></div>
 </section>
 
 <!-- ============ CONTAR OBJETOS ============ -->
@@ -364,7 +368,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #favBtn[aria-pressed=true] .ic{fill:var(--hl);color:var(--hl)}
 #dCount{font-size:var(--fs-s);opacity:.85;margin:2px 0 0 40px}
 .dmeta{display:flex;gap:8px;align-items:center;margin:12px 0 0 40px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
-.dmeta button{flex:none;font-size:var(--fs-s);min-height:36px;padding:4px 12px;border-radius:999px;background:#ffffff1f;color:#fff;border:0;max-width:14em;gap:6px}
+.dmeta button{flex:none;font-size:var(--fs-s);min-height:40px;padding:4px 12px;border-radius:999px;background:#ffffff1f;color:#fff;border:0;max-width:14em;gap:6px}
 .dmeta button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tagshow{display:flex;gap:6px;flex:none}
 .tagshow i{font-style:normal;font-size:13px;font-weight:650;padding:4px 10px;border-radius:999px;background:#ffffff2e;white-space:nowrap}
@@ -432,7 +436,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .sub .inp,.sub select{min-height:44px}
 .sub button{min-height:44px;padding:6px 12px;font-size:var(--fs-s)}
 .main2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
-.main2 button{justify-content:flex-start;text-align:left;gap:10px;min-height:64px;padding:10px 12px}
+.main2 button{justify-content:center;text-align:left;gap:10px;min-height:64px;padding:10px 12px}
 .main2 button span{display:flex;flex-direction:column;min-width:0}
 .main2 b{font-size:15px;font-weight:750;line-height:1.2}
 .main2 small{font-size:12.5px;font-weight:600;opacity:.8;line-height:1.2;margin-top:2px}
@@ -632,7 +636,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #hChips button i{font-style:normal;font-size:12px;font-weight:750;background:var(--mist);color:var(--soft);border-radius:999px;padding:1px 7px;min-width:22px}
 #hChips button[aria-pressed=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
 #hChips button[aria-pressed=true] i{background:#ffffff2e;color:#fff}
-#hChips .add{border-style:dashed;color:var(--soft)}
+#hChips .add{color:var(--g2)}
 #trashBar{display:flex;gap:8px;align-items:center;background:var(--mist);border-radius:var(--r-m);padding:8px 8px 8px 12px;margin:2px 0 8px;color:var(--soft)}
 #trashBar .note{flex:1}
 #trashBar button{font-size:14px;color:var(--red);min-height:40px;padding:6px 12px;flex:none}
@@ -658,7 +662,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .pad{display:grid;grid-template-columns:repeat(3,min(72px,22vw));gap:min(14px,4vw)}
 .pad button{width:min(72px,22vw);height:min(72px,22vw);border-radius:50%;background:#ffffff1f;border:0;color:#fff;font:600 26px Manrope,system-ui,sans-serif;padding:0;min-height:0}
 .pad button:active{background:#ffffff40}
-.pad button.sm{font-size:15px;background:transparent}
+.pad button.sm{background:transparent}
 .lkc{background:transparent;color:#fff;border-color:#ffffff88;margin-top:10px}
 </style>
 <div class="dlg" id="pickDlg" hidden><div>
@@ -3070,7 +3074,7 @@ $('txtOut').onclick = async () => {
 };
 
 /* Foto de carné con fondo liso */
-const ID_SIZES = [['carne', 'Carné|2.5×3 cm', 25, 30], ['c34', 'Infantil|3×4 cm', 30, 40], ['pass', 'Pasaporte|3.5×4.5 cm', 35, 45], ['visa', 'Visa EE. UU.|5×5 cm', 51, 51]];
+const ID_SIZES = [['carne', 'Carné|2.5×3 cm', 25, 30], ['c34', 'Infantil|3×4 cm', 30, 40], ['pass', 'Pasaporte|3.5×4.5 cm', 35, 45], ['visa', 'Visa|5×5 cm', 51, 51]];
 const ID_BGS = [['#ffffff', 'Blanco'], ['#dfeaf6', 'Celeste'], ['#e9ecef', 'Gris claro']];
 const ID = { img: null, mask: null, size: store.get('idSize', 'carne'), bg: store.get('idBg', '#ffffff'), base: null };
 const segWait = new Map(); let segSeq = 0;
@@ -3335,13 +3339,13 @@ function lkRender() {
 }
 function lkPad() {
   const p = $('lkPad'); p.textContent = '';
-  const key = (label, fn, cls, aria) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; if (aria) b.setAttribute('aria-label', aria); b.onclick = fn; p.append(b); return b; };
+  const key = (label, fn, cls, aria) => { const b = document.createElement('button'); if (label.startsWith('@')) b.innerHTML = ic(label.slice(1), 'l'); else b.textContent = label; if (cls) b.className = cls; if (aria) b.setAttribute('aria-label', aria); b.onclick = fn; p.append(b); return b; };
   for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) key(String(n), () => lkDigit(String(n)));
-  if (LK.mode === 'check' && LOCK.bio && canBio()) key('Huella', () => AndroidBridge.bio(), 'sm');
-  else if (LK.mode !== 'check') key('OK', lkSubmit, 'sm', 'Continuar');
+  if (LK.mode === 'check' && LOCK.bio && canBio()) key('@fingerprint', () => AndroidBridge.bio(), 'sm', 'Usar huella');
+  else if (LK.mode !== 'check') key('@check', lkSubmit, 'sm', 'Continuar');
   else key('', () => {}, 'sm').style.visibility = 'hidden';
   key('0', () => lkDigit('0'));
-  key('⌫', () => { LK.pin = LK.pin.slice(0, -1); lkRender(); }, 'sm', 'Borrar');
+  key('@backspace', () => { LK.pin = LK.pin.slice(0, -1); lkRender(); }, 'sm', 'Borrar');
 }
 function lkDigit(c) {
   if (Date.now() < LK.until) return;
