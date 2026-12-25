@@ -1,6 +1,6 @@
 {
-  "versionCode": 11,
-  "versionName": "1.9.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.9.0/torogoz.apk",
-  "notas": "1.9.0: Herramientas PDF sobre el original: unir, dividir, organizar, rotar, comprimir, editar y firmar, números, marca de agua, proteger, desbloquear, Office a PDF, PDF a Word/Excel/texto/imágenes y comparar"
+  "versionCode": 12,
+  "versionName": "1.10.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.10.0/torogoz.apk",
+  "notas": "1.10.0: recorte preciso, Estudio de fotos, herramientas de imagen, QR y códigos, PDF (formularios, firma digital, notas, lector, abrir con), escáner de Google y nueva pantalla de carga"
 }
