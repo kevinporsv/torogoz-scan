@@ -1415,27 +1415,236 @@
   /** sheets: [{name, rows: [[celda]]}] — los números se guardan como números */
   S.xlsx = function (sheets) {
     const colName = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; };
-    const sheetXml = rows => {
+    const sheetXml = (rows, head) => {
       const widths = [];
       rows.forEach(r => r.forEach((c, j) => { widths[j] = Math.max(widths[j] || 8, Math.min(60, String(c).length + 2)); }));
       const cols = widths.length ? '<cols>' + widths.map((w, j) => `<col min="${j + 1}" max="${j + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>' : '';
       const data = rows.map((r, i) => `<row r="${i + 1}">` + r.map((c, j) => {
         const ref = colName(j) + (i + 1), v = String(c).trim();
         if (!v) return '';
+        if (head && i === 0) return `<c r="${ref}" t="inlineStr" s="1"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
         const num = v.replace(/^\$\s?/, '').replace(/,(?=\d{3}(\D|$))/g, '');
         if (/^-?\d+(\.\d+)?$/.test(num) && num.length < 15 && !/^0\d/.test(num)) return `<c r="${ref}"><v>${num}</v></c>`;
         return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
       }).join('') + '</row>').join('');
-      return X + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${cols}<sheetData>${data}</sheetData></worksheet>`;
+      const frz = head ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '';
+      return X + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${frz}${cols}<sheetData>${data}</sheetData></worksheet>`;
     };
     const names = sheets.map((s, i) => (s.name || 'Hoja ' + (i + 1)).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
     return zipOf([
       { name: '[Content_Types].xml', data: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>' },
       { name: '_rels/.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
       { name: 'xl/workbook.xml', data: X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + names.map((n, i) => `<sheet name="${xe(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>' },
-      { name: 'xl/_rels/workbook.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + '</Relationships>' },
-      ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s.rows) }))
+      { name: 'xl/_rels/workbook.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+      { name: 'xl/styles.xml', data: X + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B6B47"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>' },
+      ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s.rows, s.header) }))
     ]);
+  };
+
+  /* ======================= Listas, Excel y documentos ======================= */
+  /** Lee .xlsx (ya descomprimido con S.unzip) → [{name, rows:[[...]]}] */
+  S.readXlsx = async function (z) {
+    // las entradas del zip se leen con await e.get()
+    const T = {};
+    const keys = z instanceof Map ? [...z.keys()] : Object.keys(z);
+    for (const k of keys) if (/^xl\/(workbook\.xml|sharedStrings\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/.test(k)) {
+      const e = z instanceof Map ? z.get(k) : z[k];
+      const v = e && typeof e.get === 'function' ? await e.get() : e;
+      T[k] = typeof v === 'string' ? v : new TextDecoder().decode(v);
+    }
+    const dec = n => T[n] || '';
+    const un = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, d) => String.fromCharCode(+d)).replace(/&amp;/g, '&');
+    const ss = [...dec('xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => un([...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(x => x[1]).join('')));
+    const wb = dec('xl/workbook.xml'), rels = dec('xl/_rels/workbook.xml.rels');
+    const sheets = [...wb.matchAll(/<sheet\b[^>]*?name="([^"]*)"[^>]*?r:id="([^"]*)"/g)].map(m => {
+      const t = (rels.match(new RegExp(`Id="${m[2]}"[^>]*Target="([^"]*)"`)) || rels.match(new RegExp(`Target="([^"]*)"[^>]*Id="${m[2]}"`)) || [])[1] || '';
+      return { name: un(m[1]), path: t ? 'xl/' + t.replace(/^\/?xl\//, '').replace(/^\//, '') : '' };
+    });
+    if (!sheets.length) for (const k of keys) if (/^xl\/worksheets\/sheet\d+\.xml$/.test(k)) sheets.push({ name: k.match(/sheet(\d+)/)[1], path: k });
+    const col = s => { let n = 0; for (const ch of s) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+    return sheets.map(s => {
+      const xml = dec(s.path), rows = [];
+      for (const rm of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
+        const rn = +((rm[1].match(/r="(\d+)"/) || [])[1] || rows.length + 1) - 1, row = [];
+        for (const cm of rm[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+          const at = cm[1], inner = cm[2] || '', ref = (at.match(/r="([A-Z]+)\d+"/) || [])[1];
+          const t = (at.match(/t="(\w+)"/) || [])[1], v = (inner.match(/<v>([\s\S]*?)<\/v>/) || [])[1], is = [...inner.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(x => x[1]).join('');
+          const val = t === 's' ? ss[+v] || '' : t === 'inlineStr' ? un(is) : t === 'b' ? (v === '1' ? 'VERDADERO' : 'FALSO') : un(v || '');
+          row[ref ? col(ref) : row.length] = val;
+        }
+        rows[rn] = Array.from(row, x => x ?? '');
+      }
+      return { name: s.name, rows: Array.from(rows, r => r || []) };
+    });
+  };
+  /** CSV o texto con ; , o tabulador → filas */
+  S.readCsv = function (text) {
+    text = text.replace(/^\ufeff/, '');
+    const first = text.split(/\r?\n/)[0] || '';
+    const sep = [';', '\t', ',', '|'].map(c => [c, first.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+    const rows = []; let row = [], cur = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === sep) { row.push(cur); cur = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+      else cur += ch;
+    }
+    if (cur || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(r => r.some(c => String(c).trim()));
+  };
+  S.toCsv = rows => '\ufeff' + rows.map(r => r.map(c => { const s = String(c ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(';')).join('\r\n');
+
+  /** Zona de lectura mecánica (MRZ) de DUI, carné o pasaporte (TD1 y TD3), con dígitos verificadores */
+  S.parseMrz = function (text) {
+    const L = String(text || '').toUpperCase().split(/\n/).map(l => l.replace(/\s+/g, '').replace(/[«‹]/g, '<').replace(/[^A-Z0-9<]/g, '')).filter(l => l.length >= 28 && /</.test(l));
+    const cd = s => { const w = [7, 3, 1]; let t = 0; for (let i = 0; i < s.length; i++) { const c = s[i]; const v = c === '<' ? 0 : /\d/.test(c) ? +c : c.charCodeAt(0) - 55; t += v * w[i % 3]; } return t % 10; };
+    const ok = (s, d) => /\d/.test(d) && cd(s) === +d;
+    const fix = s => s.replace(/O/g, '0').replace(/[IL]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2');
+    const date = (s, past) => { s = fix(s); if (!/^\d{6}$/.test(s)) return ''; let y = +s.slice(0, 2); const now = new Date().getFullYear() % 100; y += past ? (y > now ? 1900 : 2000) : (y < 70 ? 2000 : 1900); return `${s.slice(4, 6)}/${s.slice(2, 4)}/${y}`; };
+    const names = s => { const [ap, nm] = s.split('<<'); const t = x => (x || '').split('<').filter(Boolean).map(w => w[0] + w.slice(1).toLowerCase()).join(' '); return { apellidos: t(ap), nombres: t(nm) }; };
+    // TD3: pasaporte, 2 líneas de 44
+    for (let i = 0; i + 1 < L.length; i++) if (L[i].length >= 40 && L[i + 1].length >= 40 && /^P/.test(L[i])) {
+      const a = L[i].padEnd(44, '<').slice(0, 44), b = L[i + 1].padEnd(44, '<').slice(0, 44);
+      return Object.assign({ tipo: 'Pasaporte', pais: a.slice(2, 5).replace(/</g, ''), numero: b.slice(0, 9).replace(/</g, ''), nacionalidad: b.slice(10, 13).replace(/</g, ''), nacimiento: date(b.slice(13, 19), true), sexo: { M: 'Masculino', F: 'Femenino' }[b[20]] || '', vence: date(b.slice(21, 27)), valido: ok(b.slice(0, 9), fix(b[9])) && ok(fix(b.slice(13, 19)), fix(b[19])) && ok(fix(b.slice(21, 27)), fix(b[27])) }, names(a.slice(5)));
+    }
+    // TD1: DUI y carnés, 3 líneas de 30
+    for (let i = 0; i + 2 < L.length; i++) if (L[i].length >= 28 && L[i + 1].length >= 28 && L[i + 2].length >= 20) {
+      const a = L[i].padEnd(30, '<').slice(0, 30), b = L[i + 1].padEnd(30, '<').slice(0, 30), c = L[i + 2];
+      if (!/^[A-Z][A-Z<]/.test(a) || !/\d{6}/.test(fix(b.slice(0, 6)))) continue;
+      const num = a.slice(5, 14).replace(/</g, ''), extra = a.slice(15, 30).replace(/</g, '');
+      let dui = '';
+      // en el DUI salvadoreño el número de 9 dígitos va como 8+verificador: 01234567-8
+      const d9 = (num + extra).replace(/\D/g, '');
+      if (a.slice(2, 5) === 'SLV') { const m = (a.slice(5, 30)).replace(/\D/g, '').slice(0, 9); if (m.length === 9) dui = m.slice(0, 8) + '-' + m[8]; }
+      return Object.assign({ tipo: a.slice(2, 5) === 'SLV' && /^I/.test(a) ? 'DUI' : 'Documento de identidad', pais: a.slice(2, 5).replace(/</g, ''), numero: dui || num, nacimiento: date(b.slice(0, 6), true), sexo: { M: 'Masculino', F: 'Femenino' }[b[7]] || '', vence: date(b.slice(8, 14)), nacionalidad: b.slice(15, 18).replace(/</g, ''), valido: ok(fix(b.slice(0, 6)), fix(b[6])) && ok(fix(b.slice(8, 14)), fix(b[14])) }, names(c));
+    }
+    return null;
+  };
+
+  /** Datos de un recibo o factura (El Salvador y en general) */
+  S.parseReceipt = function (text) {
+    const lines = String(text || '').split(/\n/).map(l => l.trim()).filter(Boolean);
+    const money = s => { const m = s.replace(/\s/g, '').match(/\$?(\d{1,3}(?:[.,]\d{3})*[.,]\d{2}|\d+[.,]\d{2})(?!\d)/g); if (!m) return null; const v = m[m.length - 1].replace('$', ''); const norm = /,\d{2}$/.test(v) ? v.replace(/\./g, '').replace(',', '.') : v.replace(/,/g, ''); return +norm; };
+    let total = null;
+    for (const pat of [/total\s*a\s*pagar/i, /^\s*total\b(?!.*(sin|item|art|cant))/i, /\btotal\b/i, /importe|monto/i]) {
+      for (let i = lines.length - 1; i >= 0 && total == null; i--) if (pat.test(lines[i])) { total = money(lines[i]); if (total == null && lines[i + 1]) total = money(lines[i + 1]); }
+      if (total != null) break;
+    }
+    if (total == null) { const all = lines.map(money).filter(v => v != null); if (all.length) total = Math.max(...all); }
+    const dm = text.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/) || text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+    let fecha = '';
+    if (dm) fecha = dm[1].length === 4 ? `${dm[3]}/${dm[2]}/${dm[1]}` : `${dm[1].padStart(2, '0')}/${dm[2].padStart(2, '0')}/${dm[3].length === 2 ? '20' + dm[3] : dm[3]}`;
+    const nit = (text.match(/\b\d{4}[-\s]?\d{6}[-\s]?\d{3}[-\s]?\d\b/) || [''])[0].replace(/\s/g, '-');
+    const nrc = ((text.match(/N\.?\s?R\.?\s?C\.?\s*[:#]?\s*([0-9]{1,7}-?[0-9])/i) || [])[1]) || '';
+    const comercio = (lines.find(l => /[A-Za-zÁÉÍÓÚÑ]{3}/.test(l) && !/factura|ticket|recibo|fecha|nit|nrc|tel|cliente/i.test(l)) || '').slice(0, 60);
+    return { comercio, fecha, total, nit, nrc };
+  };
+
+  /* ======================= Mejoras del escaneo ======================= */
+  /** Quita dedos que entran por los bordes: piel pegada al borde → se rellena con lo de alrededor */
+  S.removeFingers = function (cv, rgb) {
+    const W = rgb.cols, H = rgb.rows, ycc = new cv.Mat();
+    cv.cvtColor(rgb, ycc, cv.COLOR_RGB2YCrCb);
+    const lo = new cv.Mat(H, W, cv.CV_8UC3, new cv.Scalar(30, 138, 77)), hi = new cv.Mat(H, W, cv.CV_8UC3, new cv.Scalar(250, 178, 130));
+    const skin = new cv.Mat(); cv.inRange(ycc, lo, hi, skin); lo.delete(); hi.delete(); ycc.delete();
+    // solo lo que toca el borde y está en la franja exterior (12 %)
+    const lab = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat();
+    const n = cv.connectedComponentsWithStats(skin, lab, st, ce, 8);
+    const keep = new Uint8Array(n); const bx = W * 0.12, by = H * 0.12;
+    for (let i = 1; i < n; i++) {
+      const x = st.intAt(i, 0), y = st.intAt(i, 1), w = st.intAt(i, 2), hh = st.intAt(i, 3), a = st.intAt(i, 4);
+      const touch = x <= 2 || y <= 2 || x + w >= W - 2 || y + hh >= H - 2;
+      const inBand = (x + w < bx || x > W - bx || y + hh < by || y > H - by) || (w < W * 0.3 && hh < H * 0.3);
+      if (touch && inBand && a > W * H * 0.0008) keep[i] = 1;
+    }
+    const L = lab.data32S, m = new cv.Mat(H, W, cv.CV_8U, new cv.Scalar(0)), md = m.data; let any = 0;
+    for (let i = 0; i < W * H; i++) if (keep[L[i]]) { md[i] = 255; any++; }
+    [skin, lab, st, ce].forEach(x => x.delete());
+    if (!any) { m.delete(); return false; }
+    const k = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(15, 15)); cv.dilate(m, m, k); k.delete();
+    cv.inpaint(rgb, m, rgb, 9, cv.INPAINT_TELEA); m.delete();
+    return true;
+  };
+  /** Quita reflejos del flash: manchas casi blancas y sin color más claras que el papel de alrededor */
+  S.removeGlare = function (cv, rgb) {
+    const W = rgb.cols, H = rgb.rows, hsv = new cv.Mat(); cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
+    const ch = new cv.MatVector(); cv.split(hsv, ch); const s = ch.get(1), v = ch.get(2); ch.delete(); hsv.delete();
+    const bg = new cv.Mat(); cv.blur(v, bg, new cv.Size(Math.max(15, (W / 12) | 1), Math.max(15, (W / 12) | 1)));
+    const m = new cv.Mat(H, W, cv.CV_8U, new cv.Scalar(0)), md = m.data, vd = v.data, sd = s.data, bd = bg.data; let any = 0;
+    for (let i = 0; i < W * H; i++) if (vd[i] > 240 && sd[i] < 30 && vd[i] > bd[i] + 18) { md[i] = 255; any++; }
+    [s, v, bg].forEach(x => x.delete());
+    if (any < W * H * 0.0005) { m.delete(); return false; }
+    const k = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(7, 7)); cv.dilate(m, m, k); k.delete();
+    cv.inpaint(rgb, m, rgb, 7, cv.INPAINT_TELEA); m.delete();
+    return true;
+  };
+  /** Alisa páginas de libro: las líneas de texto curvas se enderezan.
+      Se mide en franjas verticales cuánto suben o bajan las líneas respecto del centro y se corrige. */
+  S.flattenText = function (cv, rgb) {
+    const W = rgb.cols, H = rgb.rows, gray = new cv.Mat(); cv.cvtColor(rgb, gray, cv.COLOR_RGB2GRAY);
+    const sc = Math.min(1, 900 / W), w = Math.round(W * sc), hh = Math.round(H * sc), sm = new cv.Mat();
+    cv.resize(gray, sm, new cv.Size(w, hh), 0, 0, cv.INTER_AREA); gray.delete();
+    const bin = new cv.Mat(); cv.adaptiveThreshold(sm, bin, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY_INV, 25, 15); sm.delete();
+    // texto a manchas horizontales
+    const k = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(Math.max(9, w / 40 | 0), 3)); cv.morphologyEx(bin, bin, cv.MORPH_CLOSE, k); k.delete();
+    const N = 16, bands = 3, sw = Math.floor(w / N), d = bin.data;
+    const prof = (x0, y0, y1) => { const p = new Float32Array(y1 - y0); for (let y = y0; y < y1; y++) { let s = 0; for (let x = x0; x < x0 + sw; x++) s += d[y * w + x]; p[y - y0] = s; } return p; };
+    const maxS = Math.round(hh * 0.04), shifts = [];
+    for (let b = 0; b < bands; b++) {
+      const y0 = Math.floor(hh * b / bands), y1 = Math.floor(hh * (b + 1) / bands);
+      const ref = prof(Math.floor(N / 2) * sw, y0, y1), row = [];
+      let prev = 0;
+      for (let i = 0; i < N; i++) {
+        const p = prof(i * sw, y0, y1); let best = 0, bv = -1;
+        for (let s = -maxS; s <= maxS; s++) { let c = 0; for (let y = maxS; y < p.length - maxS; y++) c += p[y] * ref[y + s]; if (c > bv) { bv = c; best = s; } }
+        row.push(best);
+      }
+      // curva suave (parábola por mínimos cuadrados) para no seguir el ruido
+      const xs = row.map((_, i) => (i + 0.5) / N - 0.5);
+      let S0 = 0, S1 = 0, S2 = 0, S3 = 0, S4 = 0, T0 = 0, T1 = 0, T2 = 0;
+      xs.forEach((x, i) => { const y = row[i]; S0++; S1 += x; S2 += x * x; S3 += x ** 3; S4 += x ** 4; T0 += y; T1 += x * y; T2 += x * x * y; });
+      const det = (a) => a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+      const M = [[S0, S1, S2], [S1, S2, S3], [S2, S3, S4]], D = det(M) || 1;
+      const sol = [0, 1, 2].map(j => det(M.map((r, i) => r.map((v, c) => c === j ? [T0, T1, T2][i] : v))) / D);
+      shifts.push(x => (sol[0] + sol[1] * x + sol[2] * x * x) / sc);
+    }
+    bin.delete();
+    const maxShift = Math.max(...[0, 1, 2].flatMap(b => [-0.5, 0, 0.5].map(x => Math.abs(shifts[b](x) - shifts[b](0)))));
+    if (maxShift < 1.5) return false;
+    const mapX = new cv.Mat(H, W, cv.CV_32FC1), mapY = new cv.Mat(H, W, cv.CV_32FC1), mx = mapX.data32F, my = mapY.data32F;
+    const colShift = [0, 1, 2].map(b => { const a = new Float32Array(W); const c0 = shifts[b](0); for (let x = 0; x < W; x++) a[x] = shifts[b](x / W - 0.5) - c0; return a; });
+    for (let y = 0; y < H; y++) {
+      const t = y / H * bands - 0.5, b0 = Math.max(0, Math.min(bands - 1, Math.floor(t))), b1 = Math.min(bands - 1, b0 + 1), f = Math.max(0, Math.min(1, t - b0));
+      for (let x = 0; x < W; x++) { const i = y * W + x; mx[i] = x; my[i] = y + colShift[b0][x] * (1 - f) + colShift[b1][x] * f; }
+    }
+    const out = new cv.Mat(); cv.remap(rgb, out, mapX, mapY, cv.INTER_LINEAR, cv.BORDER_REPLICATE, new cv.Scalar());
+    out.copyTo(rgb); [out, mapX, mapY].forEach(x => x.delete());
+    return true;
+  };
+  /** Une fotos de un recibo largo de arriba hacia abajo buscando dónde se repiten */
+  S.stitch = function (cv, mats) {
+    const W = Math.min(...mats.map(m => m.cols));
+    const rs = mats.map(m => { const r = new cv.Mat(); cv.resize(m, r, new cv.Size(W, Math.round(m.rows * W / m.cols)), 0, 0, cv.INTER_AREA); return r; });
+    let acc = rs[0].clone();
+    for (let i = 1; i < rs.length; i++) {
+      const A = acc, B = rs[i];
+      const th = Math.min(Math.round(A.rows * 0.12), Math.round(B.rows * 0.2), 260);
+      const tpl = A.roi(new cv.Rect(0, A.rows - th, W, th));
+      const zone = B.roi(new cv.Rect(0, 0, W, Math.min(B.rows, Math.round(B.rows * 0.7))));
+      const g1 = new cv.Mat(), g2 = new cv.Mat(); cv.cvtColor(tpl, g1, cv.COLOR_RGBA2GRAY); cv.cvtColor(zone, g2, cv.COLOR_RGBA2GRAY);
+      const res = new cv.Mat(); cv.matchTemplate(g2, g1, res, cv.TM_CCOEFF_NORMED);
+      const mm = cv.minMaxLoc(res); [g1, g2, res].forEach(x => x.delete()); tpl.delete(); zone.delete();
+      // si no se encuentra la parte repetida se pegan una debajo de la otra
+      const cut = mm.maxVal > 0.55 ? mm.maxLoc.y + th : 0;
+      const restH = B.rows - cut, out = new cv.Mat(A.rows + restH, W, A.type());
+      A.copyTo(out.roi(new cv.Rect(0, 0, W, A.rows)));
+      if (restH > 0) B.roi(new cv.Rect(0, cut, W, restH)).copyTo(out.roi(new cv.Rect(0, A.rows, W, restH)));
+      A.delete(); acc = out;
+    }
+    rs.forEach(r => r.delete());
+    return acc;
   };
   /** slides: [{data: jpeg, w, h}] — una página por diapositiva, centrada (16:9) */
   S.pptx = function (slides, opts = {}) {

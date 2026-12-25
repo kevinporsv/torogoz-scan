@@ -95,6 +95,16 @@ class MainActivity : FragmentActivity() {
     }
     /** Escáner de documentos de Google (ML Kit): detecta y recorta la hoja con IA */
     @Volatile private var centroDp = 0f
+    @Volatile private var destino: JSONObject? = null
+
+    /** Archivo de respaldo elegido una vez; después se reescribe solo */
+    private val elegirRespaldo = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) { js("window.nativeBackupFile && window.nativeBackupFile('')"); return@registerForActivityResult }
+        runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        getSharedPreferences("respaldo", MODE_PRIVATE).edit().putString("uri", uri.toString()).apply()
+        val n = runCatching { contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else "" } }.getOrNull() ?: "respaldo"
+        js("window.nativeBackupFile && window.nativeBackupFile(${JSONObject.quote(n)})")
+    }
 
     private val escanerGoogle = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
         if (r.resultCode != RESULT_OK) { js("window.nativeGScan && window.nativeGScan(null)"); return@registerForActivityResult }
@@ -418,12 +428,16 @@ class MainActivity : FragmentActivity() {
         if (conTexto) {
             val t = Tasks.await(lectorTexto.process(img))
             val lineas = JSONArray()
+            val palabras = JSONArray()
             for (b in t.textBlocks) for (l in b.lines) {
                 val r = l.boundingBox ?: continue
                 lineas.put(JSONArray().put(l.text).put(r.left / w).put(r.top / h).put(r.width() / w).put(r.height() / h))
+                // palabras con su posición: sirven para separar columnas de tablas
+                for (e in l.elements) { val q = e.boundingBox ?: continue; palabras.put(JSONArray().put(e.text).put(q.left / w).put(q.top / h).put(q.width() / w).put(q.height() / h)) }
             }
             res.put("text", t.text)
             res.put("lines", lineas)
+            res.put("words", palabras)
         }
         val codigos = JSONArray()
         for (c in Tasks.await(lectorCodigos.process(img))) {
@@ -740,14 +754,38 @@ class MainActivity : FragmentActivity() {
         fun finishShare(): Boolean {
             if (file == null) return false
             val lista = files.toList()
+            val d = destino; destino = null
             return try {
                 out?.close()
                 out = null
-                runOnUiThread { share(lista, false) }
+                runOnUiThread { if (d != null) enviarA(lista, d) else share(lista, false) }
                 true
             } catch (e: Exception) {
                 false
             }
+        }
+
+        /** El próximo archivo va directo a un contacto: {"t":"wa","n":"50370000000"} o {"t":"mail","to":"a@b.com"} */
+        @JavascriptInterface fun setTarget(json: String) { destino = runCatching { JSONObject(json) }.getOrNull() }
+
+        /** Copia el archivo recibido al respaldo elegido (puede estar en Google Drive) */
+        @JavascriptInterface
+        fun finishBackup(): Boolean {
+            val f = file ?: return false
+            return try {
+                out?.close(); out = null
+                val u = getSharedPreferences("respaldo", MODE_PRIVATE).getString("uri", null) ?: return false
+                Thread {
+                    val ok = try { contentResolver.openOutputStream(Uri.parse(u), "wt")?.use { o -> f.inputStream().use { it.copyTo(o) } } != null } catch (e: Exception) { false }
+                    js("window.nativeBackupDone && window.nativeBackupDone($ok)")
+                }.start()
+                true
+            } catch (e: Exception) { false }
+        }
+        @JavascriptInterface fun pickBackup() { runOnUiThread { elegirRespaldo.launch("Documenta respaldo.zip") } }
+        @JavascriptInterface fun backupName(): String {
+            val u = getSharedPreferences("respaldo", MODE_PRIVATE).getString("uri", null) ?: return ""
+            return runCatching { contentResolver.query(Uri.parse(u), arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else "" } ?: "" }.getOrDefault("respaldo")
         }
     }
 
@@ -827,6 +865,30 @@ class MainActivity : FragmentActivity() {
         } catch (e: Exception) {
             Toast.makeText(this, "No se pudo guardar: ${e.message}", Toast.LENGTH_LONG).show()
             return false
+        }
+    }
+
+    /** Envío rápido a un contacto guardado (WhatsApp o correo) */
+    private fun enviarA(lista: List<File>, d: JSONObject) {
+        val uris = ArrayList(lista.map { FileProvider.getUriForFile(this, "$packageName.fileprovider", it) })
+        val tipo = if (lista.all { mimeOf(it) == mimeOf(lista[0]) }) mimeOf(lista[0]) else "*/*"
+        val send = (if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+                    else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris))
+            .setType(tipo).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newUri(contentResolver, lista[0].name, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+        if (d.optString("t") == "wa") {
+            val num = d.optString("n").filter { it.isDigit() }
+            send.putExtra("jid", "$num@s.whatsapp.net")
+            for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+                try { startActivity(Intent(send).setPackage(pkg)); return } catch (e: Exception) { }
+            }
+            Toast.makeText(this, "WhatsApp no está instalado", Toast.LENGTH_LONG).show()
+            share(lista, false)
+        } else {
+            send.putExtra(Intent.EXTRA_EMAIL, arrayOf(d.optString("to")))
+            send.putExtra(Intent.EXTRA_SUBJECT, lista[0].nameWithoutExtension)
+            send.selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+            try { startActivity(send) } catch (e: Exception) { Toast.makeText(this, "No hay una app de correo instalada", Toast.LENGTH_LONG).show() }
         }
     }
 
