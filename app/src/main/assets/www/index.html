@@ -5265,6 +5265,22 @@ async function nativeTap(c, x, y) {
     return mc;
   } catch (e) { return null; }
 }
+/** Personas de la foto (modelo de personas) al tamaño W×H, con un pequeño margen. null si no hay. */
+function sdPeopleAt(it, W, H) {
+  if (!it.person) return null;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.filter = `blur(${Math.max(1, Math.round(Math.max(W, H) * 0.004))}px)`; g.drawImage(it.person, 0, 0, W, H); g.filter = 'none';
+  return c;
+}
+/** ¿El punto tocado está sobre una persona? */
+function sdOnPerson(it, x, y) {
+  if (!it.person) return false;
+  const c = document.createElement('canvas'); c.width = it.person.width; c.height = it.person.height;
+  const g = c.getContext('2d'); g.drawImage(it.person, 0, 0);
+  const px = Math.round(x / it.work.width * (c.width - 1)), py = Math.round(y / it.work.height * (c.height - 1));
+  const a = g.getImageData(px, py, 1, 1).data[3]; c.width = 0;
+  return a > 127;
+}
 async function sdWand([x, y], add) {
   const it = sdCur(); if (!(await needCV())) return;
   // 1) en el teléfono: el modelo de selección con un toque reconoce el objeto entero
@@ -5274,6 +5290,8 @@ async function sdWand([x, y], add) {
     if (obj) {
       const W = it.work.width, H = it.work.height, g = it.mask.getContext('2d');
       const ref = await sdRefineMask(it.work, obj);
+      // al quitar un objeto que no es persona, las personas quedan protegidas (no se va una cara por tocar un adorno)
+      if (!add && !sdOnPerson(it, x, y)) { const pp = sdPeopleAt(it, W, H); if (pp) { const rg = ref.getContext('2d'); rg.globalCompositeOperation = 'destination-out'; rg.drawImage(pp, 0, 0); pp.width = 0; } }
       sdPush(it, { kind: 'mask', x: 0, y: 0, data: g.getImageData(0, 0, W, H) });
       g.save(); g.globalCompositeOperation = add ? 'lighten' : 'destination-out'; g.drawImage(ref, 0, 0); g.restore();
       ref.width = obj.width = 0;
@@ -5335,6 +5353,7 @@ async function sdWand([x, y], add) {
     const t = document.createElement('canvas'); t.width = w; t.height = hh; t.getContext('2d').putImageData(img, 0, 0);
     const g = it.mask.getContext('2d');
     sdPush(it, { kind: 'mask', x: 0, y: 0, data: g.getImageData(0, 0, W, H) });
+    if (!add && !sdOnPerson(it, x, y)) { const pp = sdPeopleAt(it, t.width, t.height); if (pp) { const tg2 = t.getContext('2d'); tg2.globalCompositeOperation = 'destination-out'; tg2.drawImage(pp, 0, 0); pp.width = 0; } }
     g.save(); g.globalCompositeOperation = add ? 'source-over' : 'destination-out'; g.filter = 'blur(1px)'; g.drawImage(t, 0, 0, W, H); g.restore();
     it.bbox = sdBBox(it.mask) || it.bbox; it.fg = null;
   } catch (e) { toast(add ? 'No se pudo agregar esa parte.' : 'No se pudo quitar esa parte.'); }
