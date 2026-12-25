@@ -1,6 +1,6 @@
 {
-  "versionCode": 25,
-  "versionName": "1.17.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.17.0/torogoz.apk",
-  "notas": "Lupa: visión nocturna, mapa de calor (falso), bordes, amarillo sobre negro, ayuda para daltonismo"
+  "versionCode": 26,
+  "versionName": "1.17.1",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.17.1/torogoz.apk",
+  "notas": "1.17.1: DUI (0 leído como O, número ICAO verificado, nombre completo con el frente), fotos parecidas, acceso a foto vieja"
 }
