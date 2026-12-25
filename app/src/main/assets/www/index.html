@@ -116,7 +116,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
       <label class="btn big alt" for="gal"><svg class="ic l" aria-hidden="true"><use href="#i-image"/></svg><span><b>Galería</b><small>Una o varias fotos</small></span></label>
     </div>
     <div class="tools4">
-      <label class="tile" for="pdfIn"><svg class="ic" aria-hidden="true"><use href="#i-pdf"/></svg><span>Importar PDF</span></label>
+      <button class="tile" id="pdfHub" type="button"><svg class="ic" aria-hidden="true"><use href="#i-pdf"/></svg><span>Herramientas PDF</span></button>
       <label class="tile" for="qrCam" id="qrLbl" hidden><svg class="ic" aria-hidden="true"><use href="#i-qr"/></svg><span>Leer QR</span></label>
       <label class="tile" for="idIn"><svg class="ic" aria-hidden="true"><use href="#i-idphoto"/></svg><span>Foto de carné</span></label>
       <label class="tile" for="cntIn"><svg class="ic" aria-hidden="true"><use href="#i-count"/></svg><span>Contar objetos</span></label>
@@ -282,6 +282,71 @@ button:disabled{opacity:.45;cursor:default;transform:none}
   <button id="camDone" hidden>Listo</button>
 </div>
 </section>
+
+<!-- ============ HERRAMIENTAS PDF ============ -->
+<section id="vPdf" class="full lightfull" hidden>
+<div class="bar"><button id="pdfClose" class="ib" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2>Herramientas PDF</h2></div>
+<div class="fbody"><p class="note" style="margin:0 0 6px">Trabajan sobre el PDF original, en tu teléfono y sin internet.</p><h3 class="pgh">Organizar</h3><div class="ptg"><button class="ptile" data-tool="merge"><svg class="ic" aria-hidden="true"><use href="#i-merge"/></svg><b>Unir PDF</b><small>Junta varios en uno</small></button><button class="ptile" data-tool="split"><svg class="ic" aria-hidden="true"><use href="#i-split"/></svg><b>Dividir</b><small>Por rangos o páginas</small></button><button class="ptile" data-tool="organize"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg><b>Organizar páginas</b><small>Ordena, gira y quita</small></button><button class="ptile" data-tool="rotate"><svg class="ic" aria-hidden="true"><use href="#i-rotate"/></svg><b>Rotar</b><small>Gira todas o algunas</small></button></div><h3 class="pgh">Optimizar y editar</h3><div class="ptg"><button class="ptile" data-tool="compress"><svg class="ic" aria-hidden="true"><use href="#i-weight"/></svg><b>Comprimir</b><small>Menos peso, buena calidad</small></button><button class="ptile" data-tool="edit"><svg class="ic" aria-hidden="true"><use href="#i-pen"/></svg><b>Editar y firmar</b><small>Firma, texto, tapar</small></button><button class="ptile" data-tool="numbers"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg><b>Números de página</b><small>Página 1 de 10</small></button><button class="ptile" data-tool="watermark"><svg class="ic" aria-hidden="true"><use href="#i-drop2"/></svg><b>Marca de agua</b><small>Texto en diagonal</small></button></div><h3 class="pgh">Seguridad</h3><div class="ptg"><button class="ptile" data-tool="protect"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><b>Proteger</b><small>Con contraseña</small></button><button class="ptile" data-tool="unlock"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg><b>Desbloquear</b><small>Quita la contraseña</small></button></div><h3 class="pgh">Convertir</h3><div class="ptg"><button class="ptile" data-tool="office"><svg class="ic" aria-hidden="true"><use href="#i-word"/></svg><b>Word, Excel o PowerPoint a PDF</b><small>.docx .xlsx .pptx</small></button><button class="ptile" data-tool="images"><svg class="ic" aria-hidden="true"><use href="#i-jpg"/></svg><b>Imágenes a PDF</b><small>Fotos en un PDF</small></button><button class="ptile" data-tool="topng"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><b>PDF a imágenes</b><small>Una JPG por página</small></button><button class="ptile" data-tool="toword"><svg class="ic" aria-hidden="true"><use href="#i-word"/></svg><b>PDF a Word</b><small>Texto editable</small></button><button class="ptile" data-tool="toexcel"><svg class="ic" aria-hidden="true"><use href="#i-excel"/></svg><b>PDF a Excel</b><small>Tablas en celdas</small></button><button class="ptile" data-tool="totext"><svg class="ic" aria-hidden="true"><use href="#i-txt"/></svg><b>PDF a texto</b><small>Archivo .txt</small></button></div><h3 class="pgh">Más</h3><div class="ptg"><button class="ptile" data-tool="compare"><svg class="ic" aria-hidden="true"><use href="#i-split"/></svg><b>Comparar PDF</b><small>Qué cambió entre dos versiones</small></button><button class="ptile" data-tool="open"><svg class="ic" aria-hidden="true"><use href="#i-scan"/></svg><b>Abrir como escaneo</b><small>Para filtros y OCR</small></button></div></div>
+</section>
+<section id="vTool" class="full lightfull" hidden>
+<div class="bar"><button id="toolBack" class="ib" aria-label="Volver" title="Volver"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg></button><h2 id="toolTitle">Herramienta</h2></div>
+<div class="fbody">
+  <p id="toolHelp" class="note" style="margin:0 0 12px"></p>
+  <div id="toolFiles" class="tfiles"></div>
+  <label class="btn addf" id="toolAdd"><svg class="ic s" aria-hidden="true"><use href="#i-plus"/></svg><span>Elegir PDF</span></label>
+  <div id="toolOpts"></div>
+  <div id="toolPages" class="tpages"></div>
+</div>
+<div class="tact"><p id="toolStat" class="note"></p><button id="toolGo" class="pri"><svg class="ic s" aria-hidden="true"><use href="#i-check"/></svg><span>Listo</span></button></div>
+</section>
+<input type="file" id="ptIn" accept="application/pdf" multiple hidden>
+<input type="file" id="ofIn" accept=".docx,.xlsx,.pptx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden>
+<input type="file" id="imIn" accept="image/*" multiple hidden>
+<style>
+.lightfull{background:var(--bg);color:var(--ink)}
+.lightfull .bar{background:var(--card);border-bottom:1px solid var(--line)}
+.lightfull .bar button{color:var(--ink)}
+.lightfull .bar .ib{background:var(--mist)}
+.fbody{flex:1;overflow:auto;padding:14px var(--pad) 24px;max-width:860px;width:100%;margin:0 auto}
+.pgh{font-size:var(--fs-s);color:var(--soft);margin:16px 2px 8px;font-weight:750}
+.ptg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,calc(50% - 5px)),1fr));grid-auto-rows:minmax(118px,auto);gap:10px}
+.ptile{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;padding:12px 8px;background:var(--card);box-shadow:var(--sh)}
+.ptile .ic{color:var(--g2);width:26px;height:26px;margin-bottom:2px}
+.ptile b{font-size:var(--fs-s);font-weight:750;line-height:1.2}
+.ptile small{font-size:12px;color:var(--soft);font-weight:600;line-height:1.25}
+.tfiles{display:grid;gap:8px}
+.tfile{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--card)}
+.tfile .ic{color:var(--red);flex:none}
+.tfile div{flex:1;min-width:0}
+.tfile b{display:block;font-size:var(--fs-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tfile small{color:var(--soft);font-size:12.5px}
+.tfile button{min-height:36px;width:36px;padding:0;border:0;background:transparent;color:var(--soft)}
+.addf{width:100%;margin:10px 0 4px;border-style:dashed;color:var(--g2);gap:6px}
+#toolOpts .opt:first-child{margin-top:12px}
+#toolOpts .inp{margin-top:2px}
+.tpages{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(110px,calc(33.3% - 6px)),1fr));gap:10px;margin-top:14px}
+.tpg{position:relative;border:1px solid var(--line);border-radius:var(--r-s);background:var(--card);padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:0;font-weight:650;font-size:12px;color:var(--soft)}
+.tpg canvas{max-width:100%;max-height:150px;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .15s;margin:auto 0}
+.tpg[aria-pressed=true]{outline:3px solid var(--g);outline-offset:-1px}
+.tpg.off{opacity:.35}
+.tpg .pc{display:flex;gap:2px;width:100%;justify-content:center}
+.tpg .pc button{min-height:32px;width:32px;padding:0;border:0;background:transparent;color:var(--soft);border-radius:8px}
+.tact{display:flex;align-items:center;gap:10px;padding:10px var(--pad) 12px;border-top:1px solid var(--line);background:var(--card)}
+.tact p{flex:1;margin:0}
+.tact button{gap:6px;padding:10px 18px}
+.pctrow{display:flex;gap:12px;align-items:center;margin-top:4px}.pctrow input{flex:1;accent-color:var(--g2);height:40px}.pctrow output{font-weight:700;min-width:3.5em;text-align:right}
+.posg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--mist);padding:4px;border-radius:var(--r-m);max-width:260px}
+.posg button{min-height:38px;border:0;background:transparent;border-radius:var(--r-s);font-size:12px;padding:4px}
+.posg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px #0002}
+.diff{font:500 14px/1.45 Manrope,system-ui,sans-serif;display:grid;gap:4px}
+.diff div{padding:6px 10px;border-radius:8px;overflow-wrap:anywhere}
+.diff .add{background:#00a86222;border-left:4px solid var(--g)}
+.diff .del{background:#c2362f1f;border-left:4px solid var(--red);text-decoration:line-through;text-decoration-color:#c2362f88}
+.diff small{color:var(--soft);font-size:11.5px;margin-right:6px}
+.diff .chg{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--hl)}
+.diff ins{text-decoration:none;background:#00a86233;color:var(--g2);font-weight:700;border-radius:3px;padding:0 2px}
+.diff del{background:#c2362f22;color:var(--red);border-radius:3px;padding:0 2px}
+</style>
 
 <!-- ============ FOTO DE CARNÉ ============ -->
 <section id="vId" class="full" hidden style="background:var(--bg);color:var(--ink)">
@@ -813,6 +878,8 @@ if (window.AndroidBridge) {
     if (vis('sigDlg')) { document.getElementById('sigDlg').hidden = true; return true; }
     if (vis('vMark')) return click('mkCancel');
     if (vis('vCam')) return click('camClose');
+    if (vis('vTool')) return click('toolBack');
+    if (vis('vPdf')) return click('pdfClose');
     if (vis('ctDlg')) return click('ctNo');
     if (vis('expDlg')) { document.getElementById('expDlg').hidden = true; return true; }
     if (vis('vId')) return click('idClose');
@@ -1586,13 +1653,22 @@ $('rvMark').onclick = async () => {
   const base = document.createElement('canvas'); cv.imshow(base, out); out.delete();
   await loadSigs(it.ann);
   unbusy();
-  Object.assign(MK, { ann: JSON.parse(JSON.stringify(it.ann || [])), undo: [], sel: -1, base, it, drag: null });
+  Object.assign(MK, { ann: JSON.parse(JSON.stringify(it.ann || [])), undo: [], sel: -1, base, it, drag: null, onDone: null });
   $('adjPanel').hidden = true;
   $('vMark').hidden = false;
   layoutMark();
   setTool(MK.tool === 'sig' || MK.tool === 'stamp' || MK.tool === 'text' ? 'move' : MK.tool);
   requestAnimationFrame(() => { layoutMark(); drawMark(); });
 };
+/** Abre el editor de marcas sobre una imagen cualquiera (por ejemplo, una página de un PDF). */
+async function openMarkEditor(base, ann, onDone) {
+  await loadSigs(ann);
+  Object.assign(MK, { ann: JSON.parse(JSON.stringify(ann || [])), undo: [], sel: -1, base, it: { rot: 0 }, drag: null, onDone });
+  $('vMark').hidden = false;
+  layoutMark();
+  setTool('move');
+  requestAnimationFrame(() => { layoutMark(); drawMark(); });
+}
 function layoutMark() {
   const st = $('mkStage'), d = window.devicePixelRatio || 1;
   const W = st.clientWidth, H = st.clientHeight, b = MK.base;
@@ -1733,9 +1809,11 @@ function setToolKeepSel(t) { const s = MK.sel; setTool(t); MK.sel = s; renderMkO
 addEventListener('resize', () => { if (!$('vMark').hidden) { layoutMark(); drawMark(); } });
 $('mkCancel').onclick = async () => {
   if (MK.undo.length && !(await ask('¿Salir sin guardar las marcas?', 'Salir'))) return;
+  MK.onDone = null;
   $('vMark').hidden = true;
 };
 $('mkOk').onclick = () => {
+  if (MK.onDone) { const f = MK.onDone; MK.onDone = null; $('vMark').hidden = true; f(MK.ann.filter(a => !(a.t === 'path' && a.pts.length < 2))); return; }
   const it = MK.it;
   it.ann = MK.ann.filter(a => !(a.t === 'path' && a.pts.length < 2));
   touch(it, false);
@@ -3570,6 +3648,424 @@ window.__appActionRun = async a => {
   if (a === 'scan') { if (!$('vCam').hidden) return; await goHome(); openCam(false); }
   else if (a === 'qr') { if (!$('vCam').hidden) camSetMode('qr'); else { await goHome(); openCam(false, 'qr'); } }
   else if (a.startsWith('doc:')) { if (!$('vCam').hidden) camClose(false); openDoc(a.slice(4)); }
+};
+
+/* ---------- Herramientas PDF (sobre el archivo original) ---------- */
+let ptLibP = null;
+function loadPdfTools() {
+  if (!ptLibP) ptLibP = new Promise((res, rej) => {
+    const add = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('No se pudo cargar ' + src)); document.head.append(s); });
+    add('pdfjs/pdf-lib.min.js').then(() => add('pdftools.js')).then(() => res(window.PdfTools), e => { ptLibP = null; rej(e); });
+  });
+  return ptLibP;
+}
+const PT = { tool: null, files: [], sel: new Set(), order: [], ann: {}, o: {} };
+const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const baseName = n => String(n || 'documento').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'documento';
+const TOOLDEF = {
+  merge: { title: 'Unir PDF', help: 'Elige dos o más PDF. Se unen en el orden de la lista; usa las flechas para cambiarlo.', multi: true, min: 2, go: 'Unir PDF' },
+  split: { title: 'Dividir PDF', help: 'Separa el PDF en varios archivos.', go: 'Dividir' },
+  organize: { title: 'Organizar páginas', help: 'Mueve, gira o quita páginas. Toca una página para elegirla.', pages: 'organize', go: 'Guardar PDF' },
+  rotate: { title: 'Rotar PDF', help: 'Elige las páginas a girar (o ninguna para girarlas todas).', pages: 'select', go: 'Rotar' },
+  compress: { title: 'Comprimir PDF', help: 'Vuelve a guardar las fotos que lleva dentro con menos peso. El texto no pierde calidad.', go: 'Comprimir' },
+  edit: { title: 'Editar y firmar', help: 'Toca una página para poner tu firma, texto, sellos, resaltar o tapar datos.', pages: 'edit', go: 'Guardar PDF' },
+  numbers: { title: 'Números de página', help: 'Agrega el número a cada página.', go: 'Agregar números' },
+  watermark: { title: 'Marca de agua', help: 'Agrega un texto sobre todas las páginas.', go: 'Agregar marca' },
+  protect: { title: 'Proteger PDF', help: 'Para abrir el PDF hará falta la contraseña (cifrado AES de 128 bits).', go: 'Proteger' },
+  unlock: { title: 'Desbloquear PDF', help: 'Quita la contraseña de un PDF del que sabes la clave.', go: 'Desbloquear' },
+  office: { title: 'Word, Excel o PowerPoint a PDF', help: 'Elige un archivo .docx, .xlsx o .pptx. Los diseños muy elaborados pueden verse más simples.', accept: 'office', go: 'Convertir a PDF' },
+  images: { title: 'Imágenes a PDF', help: 'Elige una o varias fotos; cada una va en su página.', accept: 'images', multi: true, go: 'Crear PDF' },
+  topng: { title: 'PDF a imágenes', help: 'Cada página se guarda como una imagen JPG.', go: 'Convertir' },
+  toword: { title: 'PDF a Word', help: 'Pasa el texto del PDF a un Word editable. Para PDF escaneados usa «Abrir como escaneo».', go: 'Convertir a Word' },
+  toexcel: { title: 'PDF a Excel', help: 'Pasa las tablas del PDF a celdas de Excel.', go: 'Convertir a Excel' },
+  totext: { title: 'PDF a texto', help: 'Saca todo el texto del PDF en un archivo .txt.', go: 'Convertir' },
+  compare: { title: 'Comparar PDF', help: 'Elige la versión anterior y luego la nueva. Te muestro qué texto se agregó o se quitó.', multi: true, min: 2, max: 2, go: 'Comparar' }
+};
+$('pdfHub').onclick = () => { $('vPdf').hidden = false; loadPdfTools().catch(() => {}); };
+$('pdfClose').onclick = () => { $('vPdf').hidden = true; };
+for (const b of $('vPdf').querySelectorAll('.ptile')) b.onclick = () => openTool(b.dataset.tool);
+$('toolBack').onclick = async () => {
+  if (PT.files.length && PT.dirty && !(await ask('¿Salir sin guardar los cambios?', 'Salir'))) return;
+  $('vTool').hidden = true; PT.files.forEach(f => f.pdf && f.pdf.destroy && f.pdf.destroy()); PT.files = [];
+};
+function openTool(k) {
+  if (k === 'open') { $('pdfIn').click(); return; }
+  Object.assign(PT, { tool: k, files: [], sel: new Set(), order: [], ann: {}, o: {}, dirty: false });
+  const d = TOOLDEF[k];
+  $('toolTitle').textContent = d.title; $('toolHelp').textContent = d.help;
+  $('toolGo').querySelector('span').textContent = d.go;
+  $('toolAdd').htmlFor = d.accept === 'office' ? 'ofIn' : d.accept === 'images' ? 'imIn' : 'ptIn';
+  $('ptIn').multiple = !!d.multi;
+  $('vTool').hidden = false;
+  renderTool();
+  loadPdfTools().catch(e => toast(e.message));
+  setTimeout(() => $('toolAdd').click(), 150);
+}
+async function pdfjsDoc(bytes, password) { const lib = await loadPdfJs(); return lib.getDocument({ data: bytes.slice(), password, standardFontDataUrl: new URL('pdfjs/standard_fonts/', location.href).href, isEvalSupported: false }).promise; }
+async function addPdfFiles(list) {
+  const T = await loadPdfTools();
+  const d = TOOLDEF[PT.tool];
+  for (const f of list) {
+    if (d.max && PT.files.length >= d.max) { toast(`Esta herramienta usa ${d.max} archivos.`); break; }
+    busy(`Abriendo ${f.name}…`); await frame();
+    let bytes = new Uint8Array(await f.arrayBuffer());
+    try {
+      if (T.isEncrypted(bytes) && PT.tool !== 'unlock') {
+        // con contraseña: primero se prueba sin clave (solo protegido contra cambios); si no, se pide
+        let ok = null, again = false;
+        try { ok = await T.unlock(bytes, ''); } catch (e) { ok = null; }
+        while (!ok) {
+          unbusy();
+          const pw = await askPdfPassword(f.name, again);
+          if (pw === null) break;
+          busy('Abriendo…'); await frame();
+          try { ok = await T.unlock(bytes, pw); } catch (e) { if (e.code !== 'pw') throw e; again = true; }
+        }
+        if (!ok) { unbusy(); continue; }
+        bytes = ok;
+      }
+      let pdf = null, n = 0;
+      if (PT.tool === 'unlock' && T.isEncrypted(bytes)) n = await T.pageCount(bytes).catch(() => 0);
+      else { pdf = await pdfjsDoc(bytes); n = pdf.numPages; }
+      PT.files.push({ name: f.name, bytes, pdf, n, size: bytes.length, enc: T.isEncrypted(bytes) });
+    } catch (e) { toast(`No se pudo abrir «${f.name}»: ${e.message || e}`); }
+    unbusy();
+  }
+  if (d.pages && PT.files[0]) PT.order = Array.from({ length: PT.files[0].n }, (_, i) => ({ i, rot: 0 }));
+  renderTool();
+}
+$('ptIn').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addPdfFiles(f); });
+$('ofIn').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { PT.files = [{ name: f.name, file: f, size: f.size }]; renderTool(); } });
+$('imIn').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; for (const x of f) PT.files.push({ name: x.name, file: x, size: x.size }); renderTool(); });
+
+function renderTool() {
+  const d = TOOLDEF[PT.tool], box = $('toolFiles'); box.textContent = '';
+  PT.files.forEach((f, i) => {
+    const r = document.createElement('div'); r.className = 'tfile';
+    r.innerHTML = ic(d.accept === 'images' ? 'image' : d.accept === 'office' ? 'file' : 'pdf');
+    const t = document.createElement('div'); const b = document.createElement('b'); b.textContent = (PT.tool === 'compare' ? (i ? 'Nueva: ' : 'Anterior: ') : '') + f.name;
+    const s = document.createElement('small'); s.textContent = (f.n ? `${f.n} ${f.n === 1 ? 'página' : 'páginas'} · ` : '') + fmtSize(f.size) + (f.enc ? ' · con contraseña' : '');
+    t.append(b, s); r.append(t);
+    if (d.multi) {
+      const mk = (icon, label, fn, dis) => { const x = document.createElement('button'); x.innerHTML = ic(icon, 's'); x.setAttribute('aria-label', label); x.disabled = dis; x.onclick = fn; r.append(x); };
+      mk('back', 'Subir', () => { [PT.files[i - 1], PT.files[i]] = [PT.files[i], PT.files[i - 1]]; renderTool(); }, i === 0);
+      mk('x', 'Quitar', () => { PT.files.splice(i, 1); renderTool(); });
+      r.lastChild.previousSibling.querySelector('svg').style.transform = 'rotate(90deg)';
+    }
+    box.append(r);
+  });
+  const one = !d.multi && PT.files.length >= 1;
+  $('toolAdd').hidden = one || (d.max && PT.files.length >= d.max);
+  $('toolAdd').querySelector('span').textContent = d.accept === 'office' ? 'Elegir archivo' : d.accept === 'images' ? (PT.files.length ? 'Agregar fotos' : 'Elegir fotos') : PT.files.length ? 'Agregar otro PDF' : 'Elegir PDF';
+  renderToolOpts();
+  renderToolPages();
+  const ready = PT.files.length >= (d.min || 1);
+  $('toolGo').disabled = !ready;
+  $('toolStat').textContent = ready ? '' : d.min > 1 ? `Elige al menos ${d.min} archivos` : '';
+}
+const segHtml = (id, opts, val) => `<div class="seg" id="${id}">` + opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === val}">${l}</button>`).join('') + '</div>';
+function bindSeg(id, key, after) { for (const b of $(id).children) b.onclick = () => { PT.o[key] = b.dataset.v; for (const x of $(id).children) x.setAttribute('aria-pressed', String(x === b)); if (after) after(); }; }
+function renderToolOpts() {
+  const o = PT.o, box = $('toolOpts'), k = PT.tool, f = PT.files[0];
+  box.textContent = '';
+  if (!PT.files.length && !['images'].includes(k)) return;
+  if (k === 'split') {
+    o.mode = o.mode || 'ranges';
+    box.innerHTML = `<div class="opt"><b>Cómo dividir</b>${segHtml('spMode', [['ranges', 'Por rangos'], ['each', 'Cada página'], ['every', 'Cada N']], o.mode)}</div>` +
+      (o.mode === 'ranges' ? `<div class="opt"><b>Rangos (cada uno es un archivo)</b><input id="spR" class="inp" placeholder="Ej.: 1-3, 4, 5-${f ? f.n : 8}" value="${o.ranges || ''}" inputmode="text"></div>` : '') +
+      (o.mode === 'every' ? `<div class="opt"><b>Páginas por archivo</b><input id="spN" class="inp" type="number" min="1" value="${o.n || 2}"></div>` : '');
+    bindSeg('#spMode'.slice(1), 'mode', renderToolOpts);
+    if ($('spR')) $('spR').oninput = e => o.ranges = e.target.value;
+    if ($('spN')) $('spN').oninput = e => o.n = +e.target.value;
+  } else if (k === 'rotate') {
+    o.ang = o.ang || '90';
+    box.innerHTML = `<div class="opt"><b>Girar</b>${segHtml('rtA', [['90', 'Derecha'], ['270', 'Izquierda'], ['180', 'Al revés']], o.ang)}</div>`;
+    bindSeg('rtA', 'ang');
+  } else if (k === 'compress') {
+    o.lvl = o.lvl || 'mid';
+    box.innerHTML = `<div class="opt"><b>Nivel</b>${segHtml('cpL', [['low', 'Baja'], ['mid', 'Recomendada'], ['high', 'Fuerte']], o.lvl)}</div>`;
+    bindSeg('cpL', 'lvl');
+  } else if (k === 'numbers') {
+    Object.assign(o, Object.assign({ pos: 'bc', fmt: 'de', start: 1, size: 11 }, o));
+    const pos = [['tl', 'Arriba izq.'], ['tc', 'Arriba'], ['tr', 'Arriba der.'], ['bl', 'Abajo izq.'], ['bc', 'Abajo'], ['br', 'Abajo der.']];
+    box.innerHTML = `<div class="opt"><b>Posición</b><div class="posg" id="nPos">${pos.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === o.pos}">${l}</button>`).join('')}</div></div>
+      <div class="opt"><b>Formato</b>${segHtml('nFmt', [['n', '1'], ['pagina', 'Página 1'], ['de', 'Página 1 de N'], ['slash', '1 / N']], o.fmt)}</div>
+      <div class="opt"><b>Empezar en</b><input id="nStart" class="inp" type="number" min="0" value="${o.start}"></div>`;
+    bindSeg('nPos', 'pos'); bindSeg('nFmt', 'fmt');
+    $('nStart').oninput = e => o.start = +e.target.value || 1;
+  } else if (k === 'watermark') {
+    Object.assign(o, Object.assign({ text: 'CONFIDENCIAL', mode: 'diag', color: '#c62828', op: 18 }, o));
+    box.innerHTML = `<div class="opt"><b>Texto</b><input id="wmT" class="inp" maxlength="60" value=""></div>
+      <div class="opt"><b>Estilo</b>${segHtml('wmM', [['diag', 'Diagonal'], ['tile', 'Mosaico'], ['center', 'Centrado']], o.mode)}</div>
+      <div class="opt"><b>Color</b>${segHtml('wmC', [['#c62828', 'Rojo'], ['#1a3fb0', 'Azul'], ['#6b7a72', 'Gris'], ['#111111', 'Negro']], o.color)}</div>
+      <div class="opt"><b>Transparencia</b><div class="pctrow"><input type="range" id="wmO" min="8" max="60" step="2" value="${o.op}" aria-label="Opacidad"><output id="wmOo">${o.op} %</output></div></div>`;
+    $('wmT').value = o.text; $('wmT').oninput = e => o.text = e.target.value;
+    bindSeg('wmM', 'mode'); bindSeg('wmC', 'color');
+    $('wmO').oninput = e => { o.op = +e.target.value; $('wmOo').textContent = o.op + ' %'; };
+  } else if (k === 'protect') {
+    box.innerHTML = `<div class="opt"><b>Contraseña</b><input id="prP" class="inp" type="password" autocomplete="new-password"></div><div class="opt"><b>Repite la contraseña</b><input id="prP2" class="inp" type="password" autocomplete="new-password"></div>`;
+  } else if (k === 'unlock') {
+    box.innerHTML = f && f.enc ? `<div class="opt"><b>Contraseña del PDF</b><input id="ulP" class="inp" type="password" autocomplete="off"><p class="note" style="margin:6px 0 0">Si el PDF abre sin clave y solo tiene bloqueos de edición o impresión, déjala vacía.</p></div>` : (f ? `<p class="note">Este PDF no tiene contraseña.</p>` : '');
+  } else if (k === 'images') {
+    o.paper = o.paper || 'ajustada';
+    box.innerHTML = `<div class="opt"><b>Tamaño de hoja</b>${segHtml('imP', [['ajustada', 'Como la foto'], ['carta', 'Carta'], ['a4', 'A4']], o.paper)}</div>`;
+    bindSeg('imP', 'paper');
+  } else if (k === 'topng') {
+    o.q = o.q || '2';
+    box.innerHTML = `<div class="opt"><b>Calidad</b>${segHtml('tpQ', [['1.4', 'Normal'], ['2', 'Alta'], ['3', 'Máxima']], o.q)}</div>`;
+    bindSeg('tpQ', 'q');
+  } else if (k === 'edit') {
+    o.flat = o.flat ?? true;
+    box.innerHTML = `<label class="chk" style="margin-top:8px"><svg class="ic s"><use href="#i-shield"/></svg><span>Al tapar datos, borrar de verdad el texto de abajo (esa página queda como imagen)</span><input type="checkbox" id="edFlat" role="switch" ${o.flat ? 'checked' : ''}></label>`;
+    $('edFlat').onchange = e => o.flat = e.target.checked;
+  }
+}
+const thumbObs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { thumbObs.unobserve(e.target); e.target.__draw && e.target.__draw(); } }, { rootMargin: '300px' });
+async function renderThumb(pdf, i, canvas, maxW) {
+  const pg = await pdf.getPage(i + 1);
+  const v1 = pg.getViewport({ scale: 1 }), sc = maxW / v1.width;
+  const vp = pg.getViewport({ scale: sc * (window.devicePixelRatio || 1) });
+  canvas.width = vp.width; canvas.height = vp.height; canvas.style.width = (vp.width / (window.devicePixelRatio || 1)) + 'px';
+  await pg.render({ canvasContext: canvas.getContext('2d'), viewport: vp, background: 'white' }).promise;
+}
+function renderToolPages() {
+  const d = TOOLDEF[PT.tool], box = $('toolPages'); box.textContent = '';
+  const f = PT.files[0];
+  if (!d.pages || !f || !f.pdf) return;
+  PT.order.forEach((o, k) => {
+    const t = document.createElement('div'); t.className = 'tpg';
+    const c = document.createElement('canvas'); c.style.transform = `rotate(${o.rot}deg)`;
+    c.__draw = () => renderThumb(f.pdf, o.i, c, 100);
+    thumbObs.observe(c);
+    const lab = document.createElement('span'); lab.textContent = `Página ${o.i + 1}`;
+    t.append(c, lab);
+    if (d.pages === 'select' || d.pages === 'edit') {
+      t.setAttribute('role', 'button'); t.tabIndex = 0;
+      t.setAttribute('aria-pressed', String(d.pages === 'select' ? PT.sel.has(o.i) : !!(PT.ann[o.i] && PT.ann[o.i].length)));
+      if (d.pages === 'edit' && PT.ann[o.i] && PT.ann[o.i].length) lab.textContent += ' · editada';
+      t.onclick = () => d.pages === 'select' ? (PT.sel.has(o.i) ? PT.sel.delete(o.i) : PT.sel.add(o.i), renderToolPages()) : editPdfPage(o.i);
+    } else {
+      const pc = document.createElement('div'); pc.className = 'pc';
+      const mk = (icon, label, fn, dis) => { const b = document.createElement('button'); b.innerHTML = ic(icon, 's'); b.setAttribute('aria-label', label); b.title = label; b.disabled = !!dis; b.onclick = fn; pc.append(b); };
+      mk('left', 'Mover antes', () => { [PT.order[k - 1], PT.order[k]] = [PT.order[k], PT.order[k - 1]]; PT.dirty = true; renderToolPages(); }, k === 0);
+      mk('rotate', 'Girar', () => { o.rot = (o.rot + 90) % 360; PT.dirty = true; c.style.transform = `rotate(${o.rot}deg)`; });
+      mk('trash', 'Quitar', () => { PT.order.splice(k, 1); PT.dirty = true; renderToolPages(); }, PT.order.length === 1);
+      mk('right', 'Mover después', () => { [PT.order[k + 1], PT.order[k]] = [PT.order[k], PT.order[k + 1]]; PT.dirty = true; renderToolPages(); }, k === PT.order.length - 1);
+      t.append(pc);
+    }
+    box.append(t);
+  });
+  if (d.pages === 'select') $('toolStat').textContent = PT.sel.size ? `${PT.sel.size} ${PT.sel.size === 1 ? 'página elegida' : 'páginas elegidas'}` : 'Se giran todas';
+}
+async function renderPageCanvas(pdf, i, maxSide) {
+  const pg = await pdf.getPage(i + 1), v1 = pg.getViewport({ scale: 1 });
+  const vp = pg.getViewport({ scale: maxSide / Math.max(v1.width, v1.height) });
+  const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  await pg.render({ canvasContext: c.getContext('2d'), viewport: vp, background: 'white' }).promise;
+  return { c, vw: v1.width, vh: v1.height };
+}
+async function editPdfPage(i) {
+  busy('Abriendo la página…'); await frame();
+  const { c } = await renderPageCanvas(PT.files[0].pdf, i, 1800);
+  unbusy();
+  openMarkEditor(c, PT.ann[i] || [], ann => { PT.ann[i] = ann; PT.dirty = true; renderToolPages(); });
+}
+/** Pasa las marcas del editor (fracciones de la página) a dibujos del PDF (puntos) */
+async function annToOps(ann, vw, vh) {
+  const ops = [];
+  for (const a of ann) {
+    if (a.t === 'path') {
+      const pts = []; for (let k = 0; k < a.pts.length; k += 2) pts.push([a.pts[k] * vw, a.pts[k + 1] * vh]);
+      ops.push({ t: 'line', pts, w: a.w * vw, color: a.kind === 'erase' ? '#ffffff' : a.color, opacity: a.kind === 'hl' ? 0.45 : 1, mult: a.kind === 'hl' });
+    } else if (a.t === 'text') ops.push({ t: 'text', x: a.x * vw, y: a.y * vh, size: a.s * vw, color: a.color, lines: textLines(a) });
+    else if (a.t === 'rect') ops.push({ t: 'rect', x: a.x * vw, y: a.y * vh, w: a.w * vw, h: a.h * vh, color: a.style === 'white' ? '#ffffff' : '#000000' });
+    else if (a.t === 'sig') { const s = await db.get('sigs', a.sig); if (s) ops.push({ t: 'img', png: new Uint8Array(await s.blob.arrayBuffer()), x: a.x * vw, y: a.y * vh, w: a.w * vw, h: a.h * vh }); }
+    else if (a.t === 'stamp') {
+      // el sello se dibuja como imagen nítida (3 px por punto)
+      const k = 3, W = vw * k, H = vh * k, z = stampSize(a, W);
+      const c = document.createElement('canvas'); c.width = Math.ceil(z.w * 1.15); c.height = Math.ceil(z.h * 1.6);
+      const g = c.getContext('2d'); g.translate(-a.x * W + z.w * 0.075, -a.y * H + z.h * 0.3);
+      drawAnn(g, [a], W, H);
+      ops.push({ t: 'img', png: new Uint8Array(await (await toBlob(c, 'image/png')).arrayBuffer()), x: a.x * vw - z.w * 0.075 / k, y: a.y * vh - z.h * 0.3 / k, w: c.width / k, h: c.height / k });
+    }
+  }
+  return ops;
+}
+async function pdfTextLines(f) {
+  const pages = [];
+  for (let i = 1; i <= f.pdf.numPages; i++) {
+    const pg = await f.pdf.getPage(i), vp = pg.getViewport({ scale: 1 }), tc = await pg.getTextContent();
+    const items = [];
+    for (const it of tc.items) {
+      if (!it.str || !it.str.trim()) continue;
+      const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]);
+      const hh = Math.hypot(it.transform[2], it.transform[3]) || 10;
+      items.push([it.str, x / vp.width, (y - hh) / vp.height, (it.width || it.str.length * hh * 0.5) / vp.width, hh / vp.height]);
+    }
+    pages.push(items);
+  }
+  return pages;
+}
+/** Diferencia palabra por palabra, con un poco de contexto alrededor de cada cambio */
+function wordDiff(a, b) {
+  const A = a.split(/\s+/), B = b.split(/\s+/), n = A.length, m = B.length;
+  const frag = document.createDocumentFragment();
+  if (n * m > 250000) { const d = document.createElement('del'); d.textContent = a; const i = document.createElement('ins'); i.textContent = ' ' + b; frag.append(d, i); return frag; }
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const ops = []; let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { ops.push(['=', A[i]]); i++; j++; }
+    else if (j < m && (i >= n || dp[i][j + 1] >= dp[i + 1][j])) { ops.push(['+', B[j]]); j++; }
+    else { ops.push(['-', A[i]]); i++; }
+  }
+  const near = ops.map((o, k) => o[0] !== '=' || ops.slice(Math.max(0, k - 6), k + 7).some(p => p[0] !== '='));
+  let gap = false;
+  ops.forEach((o, k) => {
+    if (!near[k]) { if (!gap) { frag.append(' … '); gap = true; } return; }
+    gap = false;
+    if (o[0] === '=') frag.append(o[1] + ' ');
+    else { const e = document.createElement(o[0] === '+' ? 'ins' : 'del'); e.textContent = o[1]; frag.append(e, ' '); }
+  });
+  return frag;
+}
+async function saveOut(list) {
+  const d = await dlP; if (!d) return toast('Las descargas no están disponibles en esta vista.');
+  try {
+    if (list.length === 1) await d.save(list[0]);
+    else if (d.saveMany) await d.saveMany(list);
+    else for (const x of list) await d.save(x);
+    PT.dirty = false;
+    if (!window.AndroidBridge) toast(list.length === 1 ? 'Guardado' : `${list.length} archivos guardados`);
+  } catch (e) { saveError(e, 'el archivo'); }
+}
+const pdfBlob = b => new Blob([b], { type: 'application/pdf' });
+async function recodeImg(input, maxSide, q) {
+  let src;
+  if (input instanceof Uint8Array) src = await createImageBitmap(new Blob([input], { type: 'image/jpeg' }));
+  else { const c0 = document.createElement('canvas'); c0.width = input.w; c0.height = input.h; c0.getContext('2d').putImageData(new ImageData(input.rgba, input.w, input.h), 0, 0); src = c0; }
+  const c = scaledCanvas(src, src.width, src.height, maxSide);
+  if (src.close) src.close();
+  const b = await toBlob(c, 'image/jpeg', q); const out = { data: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height, gray: input.gray };
+  c.width = c.height = 0; return out;
+}
+$('toolGo').onclick = async () => {
+  const T = await loadPdfTools().catch(e => { toast(e.message); return null; }); if (!T) return;
+  const k = PT.tool, o = PT.o, f = PT.files[0], nm = f ? baseName(f.name) : 'documento';
+  busy('Trabajando…'); await frame();
+  try {
+    if (k === 'merge') { const b = await T.merge(PT.files.map(x => x.bytes)); unbusy(); return saveOut([{ filename: `${nm} (unido).pdf`, data: pdfBlob(b) }]); }
+    if (k === 'split') {
+      let groups;
+      if (o.mode === 'each') groups = Array.from({ length: f.n }, (_, i) => [i]);
+      else if (o.mode === 'every') { const n = Math.max(1, o.n || 2); groups = []; for (let i = 0; i < f.n; i += n) groups.push(Array.from({ length: Math.min(n, f.n - i) }, (_, j) => i + j)); }
+      else groups = T.parseRanges(o.ranges || '', f.n);
+      const outs = await T.split(f.bytes, groups); unbusy();
+      return saveOut(outs.map((b, i) => ({ filename: `${nm} (${groups[i].length === 1 ? 'pág. ' + (groups[i][0] + 1) : 'págs. ' + (groups[i][0] + 1) + '-' + (groups[i][groups[i].length - 1] + 1)}).pdf`, data: pdfBlob(b) })));
+    }
+    if (k === 'organize') { const b = await T.organize(f.bytes, PT.order); unbusy(); return saveOut([{ filename: `${nm} (organizado).pdf`, data: pdfBlob(b) }]); }
+    if (k === 'rotate') { const ang = +(o.ang || 90); const b = await T.organize(f.bytes, Array.from({ length: f.n }, (_, i) => ({ i, rot: !PT.sel.size || PT.sel.has(i) ? ang : 0 }))); unbusy(); return saveOut([{ filename: `${nm} (rotado).pdf`, data: pdfBlob(b) }]); }
+    if (k === 'compress') {
+      const b = await T.compress(f.bytes, o.lvl || 'mid', recodeImg, (i, n) => { $('busyTxt').textContent = `Comprimiendo imagen ${i} de ${n}…`; });
+      unbusy();
+      if (b.length >= f.size * 0.97) return toast('Este PDF ya está optimizado: no se pudo reducir más sin perder calidad.');
+      toast(`De ${fmtSize(f.size)} a ${fmtSize(b.length)} (−${Math.round((1 - b.length / f.size) * 100)} %)`);
+      return saveOut([{ filename: `${nm} (comprimido).pdf`, data: pdfBlob(b) }]);
+    }
+    if (k === 'numbers') { const b = await T.pageNumbers(f.bytes, { pos: o.pos, fmt: o.fmt, start: o.start }); unbusy(); return saveOut([{ filename: `${nm} (numerado).pdf`, data: pdfBlob(b) }]); }
+    if (k === 'watermark') { if (!String(o.text || '').trim()) { unbusy(); return toast('Escribe el texto de la marca de agua.'); } const b = await T.watermark(f.bytes, { text: o.text, mode: o.mode, color: o.color, opacity: (o.op || 18) / 100 }); unbusy(); return saveOut([{ filename: `${nm} (marca de agua).pdf`, data: pdfBlob(b) }]); }
+    if (k === 'protect') {
+      const p1 = $('prP').value, p2 = $('prP2').value; unbusy();
+      if (!p1) return toast('Escribe la contraseña.');
+      if (p1 !== p2) return toast('Las contraseñas no coinciden.');
+      busy('Protegiendo…'); await frame();
+      const b = await T.protect(f.bytes, p1); unbusy(); return saveOut([{ filename: `${nm} (protegido).pdf`, data: pdfBlob(b) }]);
+    }
+    if (k === 'unlock') {
+      if (!f.enc) { unbusy(); return toast('Este PDF no tiene contraseña.'); }
+      try { const b = await T.unlock(f.bytes, $('ulP') ? $('ulP').value : ''); unbusy(); return saveOut([{ filename: `${nm} (sin contraseña).pdf`, data: pdfBlob(b) }]); }
+      catch (e) { unbusy(); return toast(e.code === 'pw' ? 'Contraseña incorrecta.' : 'No se pudo desbloquear: ' + e.message); }
+    }
+    if (k === 'office') {
+      const ext = (f.name.match(/\.(docx|xlsx|pptx)$/i) || [])[1];
+      if (!ext) { unbusy(); return toast('Elige un archivo .docx, .xlsx o .pptx. Los formatos viejos (.doc, .xls, .ppt) no se pueden convertir aquí.'); }
+      const zip = await S.unzip(f.file);
+      const b = await T[{ docx: 'docxToPdf', xlsx: 'xlsxToPdf', pptx: 'pptxToPdf' }[ext.toLowerCase()]](zip); unbusy();
+      return saveOut([{ filename: `${nm}.pdf`, data: pdfBlob(b) }]);
+    }
+    if (k === 'images') {
+      const imgs = [];
+      for (let i = 0; i < PT.files.length; i++) {
+        $('busyTxt').textContent = `Imagen ${i + 1} de ${PT.files.length}…`; await frame();
+        const bmp = await openBitmap(PT.files[i].file); const c = scaledCanvas(bmp, bmp.width, bmp.height, 3000); bmp.close && bmp.close();
+        const data = new Uint8Array(await (await toBlob(c, 'image/jpeg', 0.9)).arrayBuffer()); imgs.push({ data, w: c.width, h: c.height, cs: '/DeviceRGB', bpc: 8, filter: '/DCTDecode' }); c.width = c.height = 0;
+      }
+      const b = S.buildPdf(imgs, { perSheet: 1, paper: o.paper || 'ajustada', scale: 'fill' }); unbusy();
+      return saveOut([{ filename: `${PT.files.length > 1 ? 'Imágenes' : nm}.pdf`, data: b }]);
+    }
+    if (k === 'topng') {
+      const out = [];
+      for (let i = 0; i < f.n; i++) {
+        $('busyTxt').textContent = `Página ${i + 1} de ${f.n}…`; await frame();
+        const pg = await f.pdf.getPage(i + 1), vp = pg.getViewport({ scale: +(o.q || 2) });
+        const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        await pg.render({ canvasContext: c.getContext('2d'), viewport: vp, background: 'white' }).promise;
+        out.push({ filename: `${nm} - ${String(i + 1).padStart(2, '0')}.jpg`, data: await toBlob(c, 'image/jpeg', 0.92) }); c.width = c.height = 0;
+      }
+      unbusy(); return saveOut(out);
+    }
+    if (k === 'toword' || k === 'toexcel' || k === 'totext') {
+      const pages = await pdfTextLines(f);
+      if (!pages.some(p => p.length)) { unbusy(); return toast('Este PDF no tiene texto (es escaneado). Usa «Abrir como escaneo» para leerlo con OCR.', { label: 'Abrir', fn: () => importPdfs([new File([f.bytes], f.name, { type: 'application/pdf' })], null) }); }
+      unbusy();
+      if (k === 'toword') return saveOut([{ filename: `${nm}.docx`, data: S.docx(pages.map((p, i) => ({ title: pages.length > 1 ? `Página ${i + 1}` : '', paras: S.paragraphs(p) })), { title: nm }) }]);
+      if (k === 'toexcel') return saveOut([{ filename: `${nm}.xlsx`, data: S.xlsx(pages.map((p, i) => ({ name: `Página ${i + 1}`, rows: S.tableRows(p) }))) }]);
+      const t = pages.map((p, i) => (pages.length > 1 ? `— Página ${i + 1} —\n` : '') + S.paragraphs(p).map(x => x.replace(/\t/g, '    ')).join('\n\n')).join('\n\n');
+      return saveOut([{ filename: `${nm}.txt`, data: new Blob(['\ufeff' + t.replace(/\n/g, '\r\n')], { type: 'text/plain' }) }]);
+    }
+    if (k === 'compare') {
+      const lines = async x => (await pdfTextLines(x)).flatMap((p, i) => S.paragraphs(p).flatMap(t => t.split('\t').join('   ').split('\n')).map(t => ({ page: i + 1, text: t })));
+      const A = await lines(PT.files[0]), B = await lines(PT.files[1]);
+      if (!A.length && !B.length) { unbusy(); return toast('Estos PDF no tienen texto para comparar (son escaneados).'); }
+      const diff = T.diffLines(A, B); unbusy();
+      const adds = diff.filter(x => x.op === '+').length, dels = diff.filter(x => x.op === '-').length;
+      openSheet('Comparación', adds || dels ? `${Math.max(adds, dels)} ${Math.max(adds, dels) === 1 ? 'cambio' : 'cambios'}. En verde lo que trae la versión nueva; en rojo lo que se quitó.` : 'Los dos PDF tienen el mismo texto.');
+      $('shTxt').hidden = true; $('shTools').hidden = true; $('shActs').hidden = true;
+      const box = $('shCodes'); box.textContent = ''; const wrapD = document.createElement('div'); wrapD.className = 'diff';
+      const ch = diff.filter(x => x.op !== '=');
+      for (let q = 0; q < ch.length; q++) {
+        const x = ch[q], y = ch[q + 1];
+        const r = document.createElement('div'); const s = document.createElement('small');
+        if (x.op === '-' && y && y.op === '+') {
+          // párrafo cambiado: solo se marcan las palabras distintas
+          r.className = 'chg'; s.textContent = `pág. ${y.pb}`; r.append(s, wordDiff(x.text, y.text)); q++;
+        } else { r.className = x.op === '+' ? 'add' : 'del'; s.textContent = `pág. ${x.op === '+' ? x.pb : x.pa}`; r.append(s, x.text); }
+        wrapD.append(r);
+      }
+      box.append(wrapD);
+      return;
+    }
+    if (k === 'edit') {
+      const edits = [];
+      for (const [i, ann] of Object.entries(PT.ann)) {
+        if (!ann || !ann.length) continue;
+        const idx = +i;
+        $('busyTxt').textContent = `Aplicando cambios en la página ${idx + 1}…`; await frame();
+        const pg = await f.pdf.getPage(idx + 1), v1 = pg.getViewport({ scale: 1 });
+        if (o.flat !== false && ann.some(a => a.t === 'rect')) {
+          // tapar de verdad: la página se vuelve imagen con lo tapado ya quemado
+          const { c } = await renderPageCanvas(f.pdf, idx, 2400);
+          await loadSigs(ann); drawAnn(c.getContext('2d'), ann, c.width, c.height);
+          edits.push({ page: idx, flatten: { jpeg: new Uint8Array(await (await toBlob(c, 'image/jpeg', 0.9)).arrayBuffer()) } });
+          c.width = c.height = 0;
+        } else edits.push({ page: idx, ops: await annToOps(ann, v1.width, v1.height) });
+      }
+      if (!edits.length) { unbusy(); return toast('Toca una página para editarla primero.'); }
+      const b = await T.applyEdits(f.bytes, edits); unbusy();
+      return saveOut([{ filename: `${nm} (editado).pdf`, data: pdfBlob(b) }]);
+    }
+    unbusy();
+  } catch (e) { unbusy(); toast('No se pudo completar: ' + (e.message || e)); }
 };
 
 /* ---------- Bloqueo con PIN o huella ---------- */

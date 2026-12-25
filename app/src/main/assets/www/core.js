@@ -1083,7 +1083,8 @@
     }
     return out;
   }
-  S._aes = (key, block) => aesBlock(aesKeys(key), block); S._md5 = md5;
+  S._aes = (key, block) => aesBlock(aesKeys(key), block); S._md5 = md5; S._rc4 = (k, d) => rc4(k, d);
+  S.makeEncryption = pw => makeEncryption(pw); S.padPw = pw => padPw(pw); S.PADPW = () => PADPW;
   const PADPW = new Uint8Array([0x28, 0xBF, 0x4E, 0x5E, 0x4E, 0x75, 0x8A, 0x41, 0x64, 0x00, 0x4E, 0x56, 0xFF, 0xFA, 0x01, 0x08, 0x2E, 0x2E, 0x00, 0xB6, 0xD0, 0x68, 0x3E, 0x80, 0x2F, 0x0C, 0xA9, 0xFE, 0x64, 0x53, 0x69, 0x7A]);
   function padPw(pw) {
     const out = new Uint8Array(32); let n = 0;
@@ -1109,7 +1110,7 @@
     return {
       id: hex(id),
       dict: `<< /Filter /Standard /V 4 /R 4 /Length 128 /CF << /StdCF << /AuthEvent /DocOpen /CFM /AESV2 /Length 16 >> >> /StmF /StdCF /StrF /StdCF /O <${hex(O)}> /U <${hex(U)}> /P ${P} >>`,
-      stream: (num, data) => aesCbc(md5(cat(key, new Uint8Array([num & 255, (num >> 8) & 255, (num >> 16) & 255, 0, 0]), new Uint8Array([0x73, 0x41, 0x6c, 0x54]))), data)
+      stream: (num, data, gen = 0) => aesCbc(md5(cat(key, new Uint8Array([num & 255, (num >> 8) & 255, (num >> 16) & 255, gen & 255, (gen >> 8) & 255]), new Uint8Array([0x73, 0x41, 0x6c, 0x54]))), data)
     };
   }
 
@@ -1216,16 +1217,17 @@
     const out = new Map();
     for (let p = 0, k = 0; k < n; k++) {
       if (cv.getUint32(p, true) !== 0x02014b50) throw new Error('Respaldo dañado');
-      const method = cv.getUint16(p + 10, true), crc = cv.getUint32(p + 16, true), size = cv.getUint32(p + 20, true);
+      const method = cv.getUint16(p + 10, true), crc = cv.getUint32(p + 16, true), csz = cv.getUint32(p + 20, true), size = cv.getUint32(p + 24, true);
       const nl = cv.getUint16(p + 28, true), xl = cv.getUint16(p + 30, true), cl = cv.getUint16(p + 32, true), lo = cv.getUint32(p + 42, true);
       const name = td.decode(cd.subarray(p + 46, p + 46 + nl));
       out.set(name, {
         size, get: async () => {
-          if (method !== 0) throw new Error('Formato de respaldo no compatible');
+          if (method !== 0 && method !== 8) throw new Error('Formato de archivo no compatible');
           const lh = new DataView((await buf(lo, lo + 30)).buffer);
           const start = lo + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
-          const data = await buf(start, start + size);
-          if (crc32(data) !== crc) throw new Error('Respaldo dañado: ' + name);
+          let data = await buf(start, start + csz);
+          if (method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+          if (crc32(data) !== crc) throw new Error('Archivo dañado: ' + name);
           return data;
         }
       });
@@ -1241,21 +1243,36 @@
   /** Agrupa las líneas del OCR ([texto,x,y,w,h] en fracciones) en párrafos, en orden de lectura. */
   S.paragraphs = function (lines) {
     if (!lines || !lines.length) return [];
+    const fix = t => String(t).replace(/[\uF0B7\uF0A7\uF076\uF0D8\uF0FC\uF06E]/g, '•');
     // primero une lo que está en la misma fila (por ejemplo, etiqueta y valor)
-    const raw = lines.map(l => ({ t: l[0], x: l[1], y: l[2], w: l[3], h: l[4], cy: l[2] + l[4] / 2 })).sort((a, b) => a.cy - b.cy);
+    const raw = lines.map(l => ({ t: fix(l[0]), x: l[1], y: l[2], w: l[3], h: l[4], cy: l[2] + l[4] / 2 })).sort((a, b) => a.cy - b.cy);
     const L = [];
     for (const l of raw) {
       const r = L[L.length - 1];
-      if (r && Math.abs(l.cy - r.cy) < Math.min(l.h, r.h) * 0.6) { r.parts.push(l); }
+      if (r && Math.abs(l.cy - r.cy) < Math.min(l.h, r.h) * 0.6) r.parts.push(l);
       else L.push({ cy: l.cy, h: l.h, parts: [l] });
     }
-    for (const r of L) { r.parts.sort((a, b) => a.x - b.x); r.t = r.parts.map(p => p.t).join('\t'); r.x = r.parts[0].x; r.y = Math.min(...r.parts.map(p => p.y)); r.h = Math.max(...r.parts.map(p => p.h)); }
+    for (const r of L) {
+      r.parts.sort((a, b) => a.x - b.x);
+      // partes separadas por un espacio grande van con tabulador; las pegadas, con espacio o juntas
+      let t = r.parts[0].t;
+      for (let k = 1; k < r.parts.length; k++) { const a = r.parts[k - 1], b = r.parts[k], gap = b.x - (a.x + a.w); t += gap > a.h * 1.2 ? '\t' : gap > a.h * 0.12 ? ' ' : ''; t += b.t; }
+      r.t = t.replace(/•\s*\t/g, '• '); r.x = r.parts[0].x; r.y = Math.min(...r.parts.map(p => p.y)); r.h = Math.max(...r.parts.map(p => p.h));
+      r.right = Math.max(...r.parts.map(p => p.x + p.w));
+    }
     const hs = L.map(l => l.h).sort((a, b) => a - b), mh = hs[hs.length >> 1] || 0.02;
+    const maxRight = Math.max(...L.map(l => l.right));
     const out = []; let cur = null, prev = null;
     for (const l of L) {
       const gap = prev ? l.y - (prev.y + prev.h) : 0;
-      const indent = prev ? Math.abs(l.x - prev.x) > 0.08 : false;
-      if (!cur || gap > mh * 0.9 || indent || /[.:;!?]$/.test(prev.t) && gap > mh * 0.4) { cur = []; out.push(cur); }
+      const brk = !cur || gap > mh * 0.75
+        || /\t/.test(l.t) || /\t/.test(prev.t)                           // filas de tabla
+        || Math.abs(l.h - prev.h) > 0.12 * Math.max(l.h, prev.h)          // cambia el tamaño: título
+        || /^([•▪◦·\-–]|\(?\d{1,2}[.)]\s|[a-z][.)]\s)/.test(l.t)        // viñeta o número
+        || Math.abs(l.x - prev.x) > 0.06                                  // sangría distinta
+        || (prev.right < maxRight - 0.12 && /[.:;!?»”")]$/.test(prev.t))  // renglón corto que termina en punto
+        || (/[.:;!?]$/.test(prev.t) && gap > mh * 0.35);
+      if (brk) { cur = []; out.push(cur); }
       cur.push(l.t); prev = l;
     }
     return out.map(p => p.join(' ').replace(/ +/g, ' ').replace(/ ?\t ?/g, '\t').replace(/(\w)- (\w)/g, '$1$2').trim()).filter(Boolean);
@@ -1263,7 +1280,7 @@
   /** Convierte las líneas del OCR en filas y columnas (para Excel). */
   S.tableRows = function (lines) {
     if (!lines || !lines.length) return [];
-    const L = lines.map(l => ({ t: l[0], x: l[1], y: l[2], w: l[3], h: l[4], cy: l[2] + l[4] / 2 })).sort((a, b) => a.cy - b.cy);
+    const L = lines.map(l => ({ t: String(l[0]).replace(/[\uF0B7\uF0A7\uF076\uF0D8\uF0FC\uF06E]/g, '•'), x: l[1], y: l[2], w: l[3], h: l[4], cy: l[2] + l[4] / 2 })).sort((a, b) => a.cy - b.cy);
     const rows = [];
     for (const l of L) {
       const r = rows[rows.length - 1];
