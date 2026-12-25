@@ -4046,7 +4046,9 @@ $('idIn').addEventListener('change', async e => {
     if (NAT && AndroidBridge.segment) {
       $('busyTxt').textContent = 'Quitando el fondo…'; await frame();
       try {
-        const mc = (await nativeSegment(c)).mask;
+        const seg = await nativeSegment(c), mc = seg.mask;
+        // foto de carné: solo la persona (fuera hamacas, cortinas, muebles detrás de la cabeza)
+        if (seg.person) sdPersonGate(mc, seg.person, true, 0.006);
         ID.mask = await sdPostMask(c, mc); ID.base = autoFrame(ID.mask, c.width, c.height);
         // con la cara detectada el encuadre es más exacto (cabeza centrada y a la altura correcta)
         const fs = await findFaces(c);
@@ -5025,7 +5027,7 @@ function sdScrapClean(mask, person) {
 }
 /** Fotos de personas: deja solo lo que el modelo de personas también ve como persona (con un margen),
     así se cortan adornos, piso o muebles pegados a la gente. Si no hay personas, no cambia nada. */
-function sdPersonGate(mask, person, force) {
+function sdPersonGate(mask, person, force, margin = 0.012) {
   const s = Math.min(1, 640 / Math.max(mask.width, mask.height)), w = Math.max(1, Math.round(mask.width * s)), hh = Math.max(1, Math.round(mask.height * s));
   const pc = document.createElement('canvas'); pc.width = w; pc.height = hh; const pg = pc.getContext('2d');
   pg.imageSmoothingQuality = 'high'; pg.drawImage(person, 0, 0, w, hh);
@@ -5036,7 +5038,7 @@ function sdPersonGate(mask, person, force) {
   for (let i = 3; i < M.length; i += 4) { const p = P.data[i] > 128, m = M[i] > 128; if (p) pa++; if (m) ma++; if (p && m) both++; }
   if (!ma || (!force && both < ma * 0.5) || pa < 50) return false;          // no hay (suficientes) personas
   // margen: el modelo de personas es más tosco en el borde; el detalle fino lo pone la otra máscara
-  const r = Math.max(2, Math.round(Math.max(w, hh) * 0.012));
+  const r = Math.max(1, Math.round(Math.max(w, hh) * margin));
   const g2 = document.createElement('canvas'); g2.width = w; g2.height = hh; const gg = g2.getContext('2d');
   gg.filter = `blur(${r}px)`; gg.drawImage(pc, 0, 0);
   const G = gg.getImageData(0, 0, w, hh);
