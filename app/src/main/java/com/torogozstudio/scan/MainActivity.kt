@@ -184,6 +184,15 @@ class MainActivity : FragmentActivity() {
         web.addJavascriptInterface(Bridge(), "AndroidBridge")
 
         web.webViewClient = object : WebViewClient() {
+            // si el motor de la pantalla se queda sin memoria, Android cerraría la app: se vuelve a abrir
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                Toast.makeText(this@MainActivity, "Se acabó la memoria con esa foto. Prueba de nuevo o con una foto más pequeña.", Toast.LENGTH_LONG).show()
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+                recreate()
+                return true
+            }
+
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 assetLoader.shouldInterceptRequest(request.url)?.also {
                     // el motor de imagen se compila mientras se descarga (más rápido) solo con este tipo
@@ -545,12 +554,17 @@ class MainActivity : FragmentActivity() {
                 try {
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
                     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalArgumentException("imagen no válida")
-                    val ss = com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(
-                        com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder()
-                            .enableForegroundConfidenceMask()
-                            .enableMultipleSubjects(com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.SubjectResultOptions.Builder().enableConfidenceMask().build())
-                            .build())
-                    val r = Tasks.await(ss.process(InputImage.fromBitmap(bmp, 0)))
+                    // primero con cada persona/objeto por separado; si el teléfono no puede, solo la máscara general
+                    fun cliente(varios: Boolean) = com.google.mlkit.vision.segmentation.subject.SubjectSegmentation.getClient(
+                        com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().apply {
+                            if (varios) enableMultipleSubjects(com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions.SubjectResultOptions.Builder().enableConfidenceMask().build())
+                        }.build())
+                    var ss = cliente(true)
+                    val r = try { Tasks.await(ss.process(InputImage.fromBitmap(bmp, 0))) } catch (e: Throwable) {
+                        if (e.message?.contains("download", true) == true || e.message?.contains("waiting", true) == true) throw e
+                        try { ss.close() } catch (x: Throwable) { }
+                        System.gc(); ss = cliente(false); Tasks.await(ss.process(InputImage.fromBitmap(bmp, 0)))
+                    }
                     val buf = r.foregroundConfidenceMask ?: throw IllegalStateException("no se encontró a nadie en la foto")
                     // máscara de confianza → PNG en el canal alfa
                     fun png(fb: java.nio.FloatBuffer, w: Int, h: Int): String {
@@ -563,14 +577,14 @@ class MainActivity : FragmentActivity() {
                     }
                     val res = JSONObject().put("w", bmp.width).put("h", bmp.height).put("fg", png(buf, bmp.width, bmp.height))
                     val lista = org.json.JSONArray()
-                    for (s in r.subjects) {
+                    for (s in r.subjects.take(6)) {
                         val cm = s.confidenceMask ?: continue
                         lista.put(JSONObject().put("x", s.startX).put("y", s.startY).put("w", s.width).put("h", s.height).put("m", png(cm, s.width, s.height)))
                     }
                     res.put("subjects", lista)
                     bmp.recycle(); ss.close()
                     js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})")
-                } catch (e: Exception) {
+                } catch (e: Throwable) {   // también falta de memoria: se avisa en vez de cerrar la app
                     js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
                 }
             }

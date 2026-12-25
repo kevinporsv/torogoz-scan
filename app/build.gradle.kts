@@ -11,8 +11,8 @@ android {
         applicationId = "com.torogozstudio.scan"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.13.1"
+        versionCode = 19
+        versionName = "1.13.2"
         // Solo procesadores de celulares: ML Kit trae librerías nativas y así el APK pesa menos
         ndk { abiFilters += listOf("arm64-v8a") } // solo teléfonos de 64 bits: APK más liviano
     }

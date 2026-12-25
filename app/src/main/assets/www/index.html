@@ -4675,40 +4675,44 @@ function sdNote(t) { $('sdNote').hidden = !t; $('sdNote').textContent = t || '';
 async function sdRefineMask(work, mask) {
   if (!(await needCV())) return mask;
   const W = work.width, H = work.height;
-  const s = Math.min(1, 2000 / Math.max(W, H)), w = Math.round(W * s), hh = Math.round(H * s);
-  const gc = scaledCanvas(work, W, H, 2000), mc = document.createElement('canvas'); mc.width = w; mc.height = hh;
+  // filtro guiado con poca memoria: cada matriz se libera apenas deja de usarse
+  const gc = scaledCanvas(work, W, H, 1600), w = gc.width, hh = gc.height;
+  const mc = document.createElement('canvas'); mc.width = w; mc.height = hh;
   const mg = mc.getContext('2d'); mg.imageSmoothingQuality = 'high'; mg.drawImage(mask, 0, 0, w, hh);
-  const mats = [];
-  const M = () => { const m = new cv.Mat(); mats.push(m); return m; };
+  const live = new Set(); const K = m => (live.add(m), m); const D = (...ms) => ms.forEach(m => { if (m && live.has(m)) { m.delete(); live.delete(m); } });
   try {
-    const rgba = cv.imread(gc); mats.push(rgba);
-    const gray = M(); cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY);
-    const I = M(); gray.convertTo(I, cv.CV_32F, 1 / 255);
-    const ma = cv.imread(mc); mats.push(ma);
-    const ch = new cv.MatVector(); cv.split(ma, ch); const a8 = ch.get(3); ch.delete(); mats.push(a8);
-    const p = M(); a8.convertTo(p, cv.CV_32F, 1 / 255);
+    const rgba = K(cv.imread(gc)); gc.width = gc.height = 0;
+    const gray = K(new cv.Mat()); cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY); D(rgba);
+    const I = K(new cv.Mat()); gray.convertTo(I, cv.CV_32F, 1 / 255); D(gray);
+    const ma = K(cv.imread(mc)); mc.width = mc.height = 0;
+    const ch = new cv.MatVector(); cv.split(ma, ch); const a8 = K(ch.get(3)); for (let i = 0; i < 3; i++) ch.get(i).delete(); ch.delete(); D(ma);
+    const p = K(new cv.Mat()); a8.convertTo(p, cv.CV_32F, 1 / 255); D(a8);
     const r = Math.max(3, Math.round(Math.max(w, hh) / 300)), ks = new cv.Size(2 * r + 1, 2 * r + 1), eps = 0.0008;
-    const box = (src) => { const d = M(); cv.boxFilter(src, d, cv.CV_32F, ks); return d; };
-    const mul = (a, b) => { const d = M(); cv.multiply(a, b, d); return d; };
-    const mI = box(I), mP = box(p), mII = box(mul(I, I)), mIP = box(mul(I, p));
-    const vI = M(); cv.subtract(mII, mul(mI, mI), vI);
-    const cIP = M(); cv.subtract(mIP, mul(mI, mP), cIP);
-    const den = M(); cv.add(vI, new cv.Mat(vI.rows, vI.cols, cv.CV_32F, new cv.Scalar(eps)), den); mats.push(den);
-    const A = M(); cv.divide(cIP, den, A);
-    const B = M(); cv.subtract(mP, mul(A, mI), B);
-    const q = M(); cv.add(mul(box(A), I), box(B), q);
+    const box = s => { const d = K(new cv.Mat()); cv.boxFilter(s, d, cv.CV_32F, ks); return d; };
+    const mulBox = (x, y) => { const t = K(new cv.Mat()); cv.multiply(x, y, t); const d = box(t); D(t); return d; };
+    const mI = box(I), mP = box(p);
+    const mII = mulBox(I, I), mIP = mulBox(I, p); D(p);
+    const t1 = K(new cv.Mat()); cv.multiply(mI, mI, t1); cv.subtract(mII, t1, mII); D(t1);       // mII = varianza
+    const t2 = K(new cv.Mat()); cv.multiply(mI, mP, t2); cv.subtract(mIP, t2, mIP); D(t2);       // mIP = covarianza
+    const e = K(new cv.Mat(mII.rows, mII.cols, cv.CV_32F, new cv.Scalar(eps))); cv.add(mII, e, mII); D(e);
+    const A = K(new cv.Mat()); cv.divide(mIP, mII, A); D(mIP, mII);
+    const t3 = K(new cv.Mat()); cv.multiply(A, mI, t3); cv.subtract(mP, t3, mP); D(t3, mI);        // mP = B
+    const mA = box(A); D(A); const mB = box(mP); D(mP);
+    cv.multiply(mA, I, mA); cv.add(mA, mB, mA); D(mB, I);
     // curva suave: lo casi transparente desaparece y lo casi opaco queda sólido (sin halo ni bordes lavados)
-    const out = new ImageData(w, hh), qd = q.data32F, od = out.data;
+    const out = new ImageData(w, hh), qd = mA.data32F, od = out.data;
     for (let k = 0; k < w * hh; k++) {
       let v = (qd[k] - 0.18) / 0.64; v = v < 0 ? 0 : v > 1 ? 1 : v; v = v * v * (3 - 2 * v);
       od[4 * k] = od[4 * k + 1] = od[4 * k + 2] = 255; od[4 * k + 3] = Math.round(v * 255);
     }
+    D(mA);
     const t = document.createElement('canvas'); t.width = w; t.height = hh; t.getContext('2d').putImageData(out, 0, 0);
     const res = document.createElement('canvas'); res.width = W; res.height = H;
     const rg = res.getContext('2d'); rg.imageSmoothingQuality = 'high'; rg.drawImage(t, 0, 0, W, H);
+    t.width = t.height = 0;
     return res;
   } catch (e) { return mask; }
-  finally { for (const m of mats) try { m.delete(); } catch (e) {} }
+  finally { for (const m of live) try { m.delete(); } catch (e) {} }
 }
 /** Limpia la máscara de ML Kit: quita restos sueltos, repasa el borde con grabCut (aprende los colores de
     la persona y del fondo, así se lleva pedazos de adornos pegados) y termina con el borde fino. */
@@ -5063,7 +5067,7 @@ $('sdIn').addEventListener('change', async e => {
   SD.items = items; SD.i = 0; SD.tab = 'bg';
   $('vStudio').hidden = false;
   sdThumbs(); sdOpts(); sdRender();
-  for (const it of items) await sdPrepare(it);
+  await sdPrepare(items[0]);   // las demás se preparan al abrirlas (o al guardar): menos memoria
   sdOpts();
 });
 $('sdBgIn').addEventListener('change', async e => {
@@ -5164,7 +5168,7 @@ function sdPush(it, entry) {
   it.undo.push(entry); it.redo = [];
   const full = it.work.width * it.work.height;
   let tot = it.undo.reduce((a, u) => a + u.data.width * u.data.height, 0);
-  while (it.undo.length > 1 && (it.undo.length > 12 || tot > full * 3)) { const x = it.undo.shift(); tot -= x.data.width * x.data.height; }
+  while (it.undo.length > 1 && (it.undo.length > 12 || tot > full * 1.5)) { const x = it.undo.shift(); tot -= x.data.width * x.data.height; }
 }
 /** Varita: quita el pedazo tocado (crece por color parecido dentro del recorte) */
 async function sdWand([x, y]) {
