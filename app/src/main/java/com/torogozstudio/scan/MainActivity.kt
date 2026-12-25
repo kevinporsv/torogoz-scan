@@ -423,7 +423,9 @@ class MainActivity : FragmentActivity() {
         val codigos = JSONArray()
         for (c in Tasks.await(lectorCodigos.process(img))) {
             val v = c.rawValue ?: continue
-            codigos.put(JSONObject().put("type", tipoCodigo(c.format)).put("value", v).put("url", c.url?.url ?: ""))
+            val o = JSONObject().put("type", tipoCodigo(c.format)).put("value", v).put("url", c.url?.url ?: "")
+            c.boundingBox?.let { r -> o.put("box", JSONArray().put(r.left / w).put(r.top / h).put(r.width() / w).put(r.height() / h)) }
+            codigos.put(o)
         }
         res.put("codes", codigos)
         bmp.recycle()
@@ -725,11 +727,28 @@ class MainActivity : FragmentActivity() {
                 false
             }
         }
+
+        /** Igual que finish, pero abre directo el menú de compartir de Android */
+        @JavascriptInterface
+        fun finishShare(): Boolean {
+            if (file == null) return false
+            val lista = files.toList()
+            return try {
+                out?.close()
+                out = null
+                runOnUiThread { share(lista, false) }
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
     }
 
     private fun mimeOf(f: File) = when (f.extension.lowercase()) {
         "jpg", "jpeg" -> "image/jpeg"
         "png" -> "image/png"
+        "webp" -> "image/webp"
+        "csv" -> "text/csv"
         "zip" -> "application/zip"
         "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

@@ -249,13 +249,15 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #vCam{background:#000}
 #camStage{flex:1;position:relative;overflow:hidden}
 #camVid,#camOv{position:absolute;inset:0;width:100%;height:100%}
+#vCam.qr #camOv{cursor:pointer}
 #camVid{object-fit:contain;background:#000}
 #camFlash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
 #camHint{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#0e1411cc;color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;font-weight:650;width:max-content;max-width:calc(100% - 24px);text-align:center;line-height:1.3}
 #vCam .bar button{background:#ffffff1a;color:#fff;border:0;font-size:14px;padding:8px 12px;min-height:44px;gap:6px}
 #vCam .bar .ib{padding:0}
 #vCam .bar button[aria-pressed=true]{background:#fff;color:#14201a}
-#vCam .bar #camAuto[aria-pressed=true]{background:var(--hl);color:#14201a}
+#vCam .bar #camAuto[aria-pressed=true],#vCam .bar #camAim[aria-pressed=true],#vCam .bar #camList[aria-pressed=true]{background:var(--hl);color:#14201a}
+#vCam .bar #camAim,#vCam .bar #camList{gap:4px;padding:8px 10px;font-size:13.5px}
 #camModes{display:flex;gap:4px;overflow-x:auto;padding:8px 10px 2px;scrollbar-width:none;justify-content:safe center}
 #camModes button{flex:none;background:transparent;border:0;color:#ffffffb0;font-size:14px;font-weight:650;padding:8px 10px;min-height:40px;border-radius:999px}
 #camModes button{gap:6px}
@@ -269,7 +271,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #camDone{justify-self:end;background:var(--g);color:#fff;border:0;font-weight:650;font-size:16px;min-height:54px;padding:8px 12px;gap:4px;border-radius:var(--r-m);white-space:nowrap}
 #camSys{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:#0e1411cc;color:#fff;border:0;font-size:13px;font-weight:650;min-height:36px;padding:6px 12px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
 </style>
-<div class="bar"><button id="camClose" class="ib" aria-label="Cerrar la cámara" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2 id="camTitle">Escanear</h2><button id="camTorch" class="ib" hidden aria-pressed="false" aria-label="Flash" title="Flash"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg></button><button id="camAuto" aria-pressed="true" title="Captura automática"><svg class="ic s" aria-hidden="true"><use href="#i-auto"/></svg><span>Auto</span></button></div>
+<div class="bar"><button id="camClose" class="ib" aria-label="Cerrar la cámara" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2 id="camTitle">Escanear</h2><button id="camTorch" class="ib" hidden aria-pressed="false" aria-label="Flash" title="Flash"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg></button><button id="camList" hidden aria-pressed="false" title="Guardar en una lista"><svg class="ic s" aria-hidden="true"><use href="#i-list"/></svg><span>Lista</span></button><button id="camAim" hidden aria-pressed="false" title="Leer solo el de la mira"><svg class="ic s" aria-hidden="true"><use href="#i-scan"/></svg><span>Mira</span></button><button id="camAuto" aria-pressed="true" title="Captura automática"><svg class="ic s" aria-hidden="true"><use href="#i-auto"/></svg><span>Auto</span></button></div>
 <div id="camStage">
   <video id="camVid" playsinline muted autoplay></video>
   <canvas id="camOv"></canvas>
@@ -306,7 +308,9 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 <section id="vGen" class="full lightfull" hidden>
 <style>
 #genActs{display:flex;gap:8px;flex:1;justify-content:flex-end;min-width:0}
-#genActs button{flex:1 1 0;min-width:0;max-width:220px;white-space:nowrap;padding:10px 8px}
+#genActs button{flex:1 1 auto;min-width:fit-content;max-width:220px;white-space:nowrap;padding:10px 12px}
+#vGen .tact{flex-wrap:wrap}
+#vGen #genStat{flex:1 1 140px;margin:0}
 #genActs button span{overflow:hidden;text-overflow:ellipsis}
 #vGen .tact #genStat:empty{display:none}
 #genPrev{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 0 4px}
@@ -363,7 +367,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #sdOpts .seg .two-l small{font-size:10.5px;white-space:nowrap}
 .sdlab{font-size:13px;font-weight:700;color:var(--soft);text-align:center;margin:0}
 </style>
-<div class="bar"><button id="sdClose" class="ib" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2>Estudio</h2><small id="sdCount"></small><button id="sdSave" class="pri"><svg class="ic s" aria-hidden="true"><use href="#i-download"/></svg><span>Guardar</span></button></div>
+<div class="bar"><button id="sdClose" class="ib" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2>Estudio</h2><small id="sdCount"></small><button id="sdShare" class="ib" aria-label="Compartir" title="Compartir"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg></button><button id="sdSave" class="pri"><svg class="ic s" aria-hidden="true"><use href="#i-download"/></svg><span>Guardar</span></button></div>
 <div id="sdStage"><canvas id="sdCv" aria-label="Vista previa de la foto"></canvas><span id="sdNote" hidden></span></div>
 <div id="sdThumbs" hidden></div>
 <div id="sdPanel">
@@ -419,7 +423,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
   <div id="toolOpts"></div>
   <div id="toolPages" class="tpages"></div>
 </div>
-<div class="tact"><p id="toolStat" class="note"></p><button id="toolGo" class="pri"><svg class="ic s" aria-hidden="true"><use href="#i-check"/></svg><span>Listo</span></button></div>
+<div class="tact"><p id="toolStat" class="note"></p><button id="toolShare" type="button" aria-label="Compartir el resultado" title="Compartir"><svg class="ic s" aria-hidden="true"><use href="#i-share"/></svg><span>Compartir</span></button><button id="toolGo" class="pri"><svg class="ic s" aria-hidden="true"><use href="#i-check"/></svg><span>Listo</span></button></div>
 </section>
 <input type="file" id="ptIn" accept="application/pdf" multiple hidden>
 <input type="file" id="ofIn" accept=".docx,.xlsx,.pptx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden>
@@ -671,6 +675,9 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .sub{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px 12px;background:var(--bg)}
 .sub .inp,.sub select{min-height:44px}
 .sub button{min-height:44px;padding:6px 12px;font-size:var(--fs-s)}
+.exphead{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.exphead h2{margin:0}
+.exphead button{min-height:40px;padding:0 14px;gap:6px;font-size:14px;flex:none}
 .main2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
 .main2 button{justify-content:center;text-align:left;gap:10px;min-height:64px;padding:10px 12px}
 .main2 button span{display:flex;flex-direction:column;min-width:0}
@@ -724,7 +731,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
   </div>
   <p id="ocrStat" class="note" hidden></p>
   <div class="exp">
-    <h2>Exportar</h2>
+    <div class="exphead"><h2>Exportar</h2><button id="expShare" type="button" title="Compartir el PDF (liviano)"><svg class="ic s" aria-hidden="true"><use href="#i-share"/></svg><span>Compartir</span></button></div>
     <div class="opt" id="optPer"><b>Escaneos por hoja</b><div class="seg" id="segPer"></div></div>
     <div class="opt"><b>Tamaño de hoja</b><div class="seg" id="segPaper"></div></div>
     <div class="opt" id="optScale"><b>Tamaño de la imagen en la hoja</b><div class="seg" id="segScale"></div>
@@ -883,6 +890,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
   <h3 style="margin-top:22px"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg>Apariencia</h3>
   <div class="seg" id="themeSeg" role="group" aria-label="Tema"><button data-t="auto">Automático</button><button data-t="light">Claro</button><button data-t="dark">Oscuro</button></div>
   <label class="chk" style="margin-top:8px"><svg class="ic s" aria-hidden="true"><use href="#i-text"/></svg><span>Nombrar documentos según su tipo</span><input type="checkbox" id="autoKind" role="switch"></label>
+  <label class="chk" style="margin-top:8px"><svg class="ic s" aria-hidden="true"><use href="#i-qr"/></svg><span>Códigos: leer solo el que está en la mira (útil si hay varios juntos)</span><input type="checkbox" id="qrAim" role="switch"></label>
   <label class="chk" style="margin-top:8px" id="gScanRow" hidden><svg class="ic s" aria-hidden="true"><use href="#i-scan"/></svg><span>Escanear con la IA de Google (detecta mejor los bordes)</span><input type="checkbox" id="gScan" role="switch"></label>
   <h3 style="margin-top:22px"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>Copia de seguridad</h3>
   <p class="note" style="margin:-4px 0 10px">Guarda todos tus documentos, firmas y carpetas en un solo archivo. Para tenerlo en Google Drive, elige «Compartir» y luego Drive.</p>
@@ -1029,7 +1037,8 @@ if (window.AndroidBridge) {
           for (let j = 0; j < sub.length; j += 32768) s += String.fromCharCode.apply(null, sub.subarray(j, j + 32768));
           AndroidBridge.append(btoa(s));
         }
-        if (!AndroidBridge.finish()) throw { code: 'unavailable' };
+        if (!(window.__shareNext && AndroidBridge.finishShare ? AndroidBridge.finishShare() : AndroidBridge.finish())) throw { code: 'unavailable' };
+        window.__shareNext = false;
         return { status: 'saved' };
       },
       saveMany: async list => {
@@ -1046,7 +1055,8 @@ if (window.AndroidBridge) {
             AndroidBridge.append(btoa(s));
           }
         }
-        if (!AndroidBridge.finish()) throw { code: 'unavailable' };
+        if (!(window.__shareNext && AndroidBridge.finishShare ? AndroidBridge.finishShare() : AndroidBridge.finish())) throw { code: 'unavailable' };
+        window.__shareNext = false;
         return { status: 'saved' };
       }
     }
@@ -3037,6 +3047,7 @@ $('pct').addEventListener('input', e => { layout.pct = +e.target.value; store.se
 
 $('pdfMax').onclick = () => exportPdf(false);
 $('pdfLight').onclick = () => exportPdf(true);
+$('expShare').onclick = () => shareNext(() => exportPdf(true));
 
 /* ---------- Cámara en vivo: bordes, captura automática, modos ---------- */
 const LIVE_OK = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
@@ -3072,7 +3083,8 @@ function camSetMode(k) {
   CAM.mode = k; CAM.stable = 0; CAM.last = null; CAM.cardStep = 0; CAM.armed = true;
   const m = CAM_MODES.find(x => x.k === k);
   $('camTitle').textContent = m.title; camHint(m.hint);
-  $('camShot').hidden = k === 'qr'; $('camAuto').hidden = k === 'qr';
+  $('camShot').hidden = k === 'qr'; $('camAuto').hidden = k === 'qr'; $('camAim').hidden = k !== 'qr'; $('camList').hidden = k !== 'qr'; camAimUi();
+  $('vCam').classList.toggle('qr', k === 'qr');
   $('camSys').htmlFor = k === 'qr' ? 'qrGal' : (CAM.keepDoc ? 'cam2' : 'cam');
   $('camSys').querySelector('span').textContent = k === 'qr' ? 'Leer de una foto' : 'Cámara del teléfono';
   camModeBtns(); camDraw(null);
@@ -3134,6 +3146,19 @@ function camDraw(pts, good) {
     g.strokeStyle = '#fff'; g.lineWidth = 3; g.strokeRect(q.x, q.y, q.w, q.h);
     if (m.k === 'pass') { g.setLineDash([8, 6]); g.beginPath(); g.moveTo(q.x, q.y + q.h * 0.62); g.lineTo(q.x + q.w, q.y + q.h * 0.62); g.stroke(); g.setLineDash([]); }
   }
+  if (m.k === 'qr' && CAM.codes && Date.now() - (CAM.codesAt || 0) < 1500) {
+    g.lineWidth = 3; g.font = '700 13px Manrope, system-ui, sans-serif';
+    const pick = qrPick(CAM.codes);
+    for (const c of CAM.codes) {
+      if (!c.box) continue;
+      const x = r.x + c.box[0] * r.w, y = r.y + c.box[1] * r.h, w = c.box[2] * r.w, hh = c.box[3] * r.h, on = pick.includes(c);
+      g.strokeStyle = on ? '#00d27a' : '#ffffffcc'; g.fillStyle = on ? '#00d27a33' : '#ffffff22';
+      g.beginPath(); g.roundRect ? g.roundRect(x, y, w, hh, 6) : g.rect(x, y, w, hh); g.fill(); g.stroke();
+      const t = c.value.length > 22 ? c.value.slice(0, 21) + '…' : c.value, tw = g.measureText(t).width + 12;
+      g.fillStyle = on ? '#00a862' : '#14201ae6'; g.beginPath(); g.roundRect ? g.roundRect(x, Math.max(0, y - 24), tw, 20, 6) : g.rect(x, y - 24, tw, 20); g.fill();
+      g.fillStyle = '#fff'; g.fillText(t, x + 6, Math.max(14, y - 9));
+    }
+  }
   if (m.k === 'qr') {
     const s = Math.min(r.w, r.h) * 0.62, x = r.x + (r.w - s) / 2, y = r.y + (r.h - s) / 2, k = s / 5;
     g.strokeStyle = '#ffd400'; g.lineWidth = 5; g.lineCap = 'round';
@@ -3188,6 +3213,31 @@ async function camTick() {
   } catch (e) { /* un cuadro malo no detiene la cámara */ }
   finally { CAM.busy = false; }
 }
+/* Códigos en la cámara: se dibujan todos; se lee el que está en la mira o el que tocas */
+function qrInAim(c) {
+  if (!c.box) return true;
+  const [x, y, w, hh] = c.box, r = camRect(), s = Math.min(r.w, r.h) * 0.62;
+  // la mira en fracciones del cuadro de video
+  const ax = 0.5, ay = 0.5, mw = s / r.w / 2, mh = s / r.h / 2;
+  const cx = x + w / 2, cy = y + hh / 2;
+  return Math.abs(cx - ax) < mw && Math.abs(cy - ay) < mh;
+}
+function qrPick(codes) {
+  if (!store.get('qrAim', false)) return codes;
+  const inAim = codes.filter(qrInAim);
+  if (!inAim.length) return [];
+  // el más cercano al centro de la mira
+  const d = c => c.box ? Math.hypot(c.box[0] + c.box[2] / 2 - 0.5, c.box[1] + c.box[3] / 2 - 0.5) : 0;
+  return [inAim.sort((a, b) => d(a) - d(b))[0]];
+}
+function qrAccept(codes) {
+  if (!codes.length || $('vCam').hidden || CAM.mode !== 'qr') return;
+  if (CAM.cont) { contAdd(codes); return; }
+  if (navigator.vibrate) navigator.vibrate(60);
+  camClose(false);
+  openSheet(codes.length === 1 ? codes[0].type : 'Códigos encontrados', '');
+  renderCodes(codes); $('shTxt').hidden = true; $('shActs').hidden = true; $('shTools').hidden = true;
+}
 async function camQr() {
   if (CAM.qrBusy) return;
   CAM.qrBusy = true;
@@ -3195,17 +3245,22 @@ async function camQr() {
     const f = camFrame(1280); if (!f) return;
     let codes = [];
     if (NAT) codes = (await nativeScan('codes', (await toB64(await toBlob(f, 'image/jpeg', 0.85), 1280)))).codes || [];
-    else if ('BarcodeDetector' in window) codes = (await new BarcodeDetector().detect(f)).map(c => ({ type: c.format.toUpperCase(), value: c.rawValue }));
+    else if ('BarcodeDetector' in window) codes = (await new BarcodeDetector().detect(f)).map(c => ({ type: c.format.toUpperCase(), value: c.rawValue, box: [c.boundingBox.x / f.width, c.boundingBox.y / f.height, c.boundingBox.width / f.width, c.boundingBox.height / f.height] }));
     f.width = f.height = 0;
-    if (codes.length && CAM.cont && !$('vCam').hidden) { contAdd(codes); return; }
-    if (codes.length && CAM.mode === 'qr' && !$('vCam').hidden) {
-      if (navigator.vibrate) navigator.vibrate(60);
-      camClose(false);
-      openSheet(codes.length === 1 ? codes[0].type : 'Códigos encontrados', '');
-      renderCodes(codes); $('shTxt').hidden = true; $('shActs').hidden = true; $('shTools').hidden = true;
-    }
+    CAM.codes = codes; CAM.codesAt = Date.now();
+    if (CAM.mode === 'qr' && !$('vCam').hidden) camDraw(null);
+    const pick = qrPick(codes);
+    if (pick.length) qrAccept(pick);
+    else if (codes.length) camHint(codes.length === 1 ? 'Pon el código dentro de la mira, o tócalo' : `${codes.length} códigos: apunta la mira al que quieres, o tócalo`);
   } catch (e) {} finally { CAM.qrBusy = false; }
 }
+// tocar un código en pantalla lo elige
+$('camOv').addEventListener('click', e => {
+  if (CAM.mode !== 'qr' || !CAM.codes || Date.now() - CAM.codesAt > 2500) return;
+  const r = camRect(), b = $('camOv').getBoundingClientRect(), x = (e.clientX - b.left - r.x) / r.w, y = (e.clientY - b.top - r.y) / r.h;
+  const hit = CAM.codes.filter(c => c.box && x > c.box[0] - 0.03 && x < c.box[0] + c.box[2] + 0.03 && y > c.box[1] - 0.03 && y < c.box[1] + c.box[3] + 0.03);
+  if (hit.length) qrAccept([hit[0]]);
+});
 async function camCapture() {
   if (CAM.capturing || !CAM.stream) return;
   CAM.capturing = true;
@@ -3247,6 +3302,19 @@ async function camFinish() {
   const files = shots.map((s, i) => new File([s.blob], `camara_${i + 1}.jpg`, { type: 'image/jpeg' }));
   processFiles(files, { book: shots.map(s => s.book) });
 }
+function camAimUi() {
+  const aim = store.get('qrAim', false);
+  $('camAim').setAttribute('aria-pressed', String(aim)); $('camAim').setAttribute('aria-label', aim ? 'Leyendo solo el código de la mira' : 'Leyendo cualquier código');
+  $('camList').setAttribute('aria-pressed', String(!!CAM.cont));
+  if ($('qrAim')) $('qrAim').checked = aim;
+}
+$('camAim').onclick = () => { const v = !store.get('qrAim', false); store.set('qrAim', v); camAimUi(); camDraw(null); toast(v ? 'Solo lee el código que está en la mira (o el que toques)' : 'Lee cualquier código que vea'); };
+$('camList').onclick = () => {
+  if (CAM.cont) { if (CAM.list.length) contFinish(); else { CAM.cont = false; $('camTitle').textContent = 'Leer QR o código'; $('camDone').hidden = true; camAimUi(); } return; }
+  const pend = store.get('contList', []);
+  CAM.cont = true; CAM.list = pend.slice(); CAM.listId = null; store.set('contList', CAM.list); contUi(); camAimUi();
+  toast(pend.length ? `Sigues la lista sin terminar (${pend.length})` : 'Lista activada: cada código se guarda. Toca «Listo» al terminar.');
+};
 $('camShot').onclick = () => camCapture();
 $('camDone').onclick = () => camFinish();
 $('camThumb').onclick = () => camFinish();
@@ -3832,6 +3900,8 @@ async function afterOcr(page) {
 function renderIfHome() { if (!$('vHome').hidden) renderHome(); }
 $('autoKind').checked = store.get('autoKind', true);
 $('gScanRow').hidden = !(NAT && AndroidBridge.googleScan);
+$('qrAim').checked = store.get('qrAim', false);
+$('qrAim').onchange = e => store.set('qrAim', e.target.checked);
 $('gScan').checked = store.get('gScan', false);
 $('gScan').onchange = e => { store.set('gScan', e.target.checked); $('camLbl').querySelector('small').textContent = e.target.checked ? 'Con la IA de Google' : 'Bordes y captura automática'; };
 if (store.get('gScan', false) && NAT && AndroidBridge.googleScan) $('camLbl').querySelector('small').textContent = 'Con la IA de Google';
@@ -3997,7 +4067,7 @@ function renderTool() {
   renderToolOpts();
   renderToolPages();
   const ready = PT.files.length >= (d.min || 1) && (!EXTRA_READY[PT.tool] || EXTRA_READY[PT.tool]());
-  $('toolGo').disabled = !ready;
+  $('toolGo').disabled = !ready; $('toolShare').disabled = !ready; $('toolShare').hidden = PT.tool === 'compare';
   $('toolStat').textContent = ready ? '' : d.min > 1 ? `Elige al menos ${d.min} archivos` : '';
 }
 const segHtml = (id, opts, val) => `<div class="seg" id="${id}">` + opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === val}">${l}</button>`).join('') + '</div>';
@@ -4166,7 +4236,10 @@ function wordDiff(a, b) {
   });
   return frag;
 }
-async function saveOut(list) {
+/** Guarda archivos (con opciones: Descargas, compartir, correo, imprimir) o los comparte directo */
+async function saveOut(list, opts = {}) {
+  const share = opts.share || SHARE.next; SHARE.next = false;
+  window.__shareNext = !!share;
   const d = await dlP; if (!d) return toast('Las descargas no están disponibles en esta vista.');
   try {
     if (list.length === 1) await d.save(list[0]);
@@ -4177,6 +4250,9 @@ async function saveOut(list) {
   } catch (e) { saveError(e, 'el archivo'); }
 }
 const pdfBlob = b => new Blob([b], { type: 'application/pdf' });
+// «Compartir» en cualquier pantalla: el próximo archivo que se genere abre directo el menú de compartir
+const SHARE = { next: false, t: 0 };
+function shareNext(go) { SHARE.next = true; window.__shareNext = true; clearTimeout(SHARE.t); SHARE.t = setTimeout(() => { SHARE.next = false; window.__shareNext = false; }, 120000); go(); }
 async function recodeImg(input, maxSide, q) {
   let src;
   if (input instanceof Uint8Array) src = await createImageBitmap(new Blob([input], { type: 'image/jpeg' }));
@@ -4186,6 +4262,7 @@ async function recodeImg(input, maxSide, q) {
   const b = await toBlob(c, 'image/jpeg', q); const out = { data: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height, gray: input.gray };
   c.width = c.height = 0; return out;
 }
+$('toolShare').onclick = () => shareNext(() => $('toolGo').click());
 $('toolGo').onclick = async () => {
   const T = await loadPdfTools().catch(e => { toast(e.message); return null; }); if (!T) return;
   const k = PT.tool, o = PT.o, f = PT.files[0], nm = f ? baseName(f.name) : 'documento';
@@ -4642,6 +4719,7 @@ $('sdClose').onclick = async () => {
   for (const it of SD.items) { URL.revokeObjectURL(it.thumb); it.work.width = it.work.height = 0; if (it.mask) it.mask.width = it.mask.height = 0; }
   SD.items = [];
 };
+$('sdShare').onclick = () => shareNext(() => $('sdSave').click());
 $('sdSave').onclick = async () => {
   if (!SD.items.length) return;
   busy('Preparando…'); await frame();
@@ -5358,7 +5436,7 @@ for (const b of $('vCode').querySelectorAll('.ptile[data-code]')) b.onclick = ()
 function codeAction(k) {
   if (k === 'cam') { if (!CODE_OK()) return toast('Leer códigos con la cámara funciona en la app del teléfono.'); openCam(false, 'qr'); return; }
   if (k === 'photo') { $('qrGal').click(); return; }
-  if (k === 'cont') { if (!CODE_OK()) return toast('El escaneo continuo funciona en la app del teléfono.'); CAM.cont = true; CAM.list = []; openCam(false, 'qr'); contUi(); return; }
+  if (k === 'cont') { if (!CODE_OK()) return toast('El escaneo continuo funciona en la app del teléfono.'); startCont(); return; }
   if (k === 'hist') return showHistory();
   openGen(k);
 }
@@ -5370,11 +5448,31 @@ function saveHist(codes) {
   store.set('codeHist', h.slice(0, 300));
 }
 { const orig = renderCodes; renderCodes = function (codes) { saveHist(codes || []); return orig(codes); }; }
-function showHistory() {
+function showHistory(tab) {
   const h = codeHist();
   openGen('hist');
   const box = $('genForm'); box.innerHTML = '';
-  if (!h.length) { box.innerHTML = '<p class="note" style="text-align:center;margin-top:30px">Todavía no has leído códigos. Lo que leas con la cámara o desde fotos aparece aquí.</p>'; return; }
+  tab = tab || 'codes';
+  const lists = store.get('codeLists', []);
+  box.insertAdjacentHTML('beforeend', `<div class="seg" id="hTab" style="margin-bottom:12px"><button type="button" data-v="codes" aria-pressed="${tab === 'codes'}">Códigos (${h.length})</button><button type="button" data-v="lists" aria-pressed="${tab === 'lists'}">Listas (${lists.length})</button></div>`);
+  for (const b of $('hTab').children) b.onclick = () => showHistory(b.dataset.v);
+  if (tab === 'lists') {
+    if (!lists.length) { box.insertAdjacentHTML('beforeend', '<p class="note" style="text-align:center;margin-top:30px">Las listas del escaneo continuo se guardan aquí.</p>'); genActs([['Nuevo escaneo', 'list', () => { $('vGen').hidden = true; startCont(); }]]); return; }
+    const l = document.createElement('div'); l.className = 'clist';
+    for (const L of lists) {
+      const r = document.createElement('div'); r.className = 'citem'; r.style.cursor = 'pointer';
+      const tot = L.items.reduce((a, x) => a + x.n, 0);
+      r.innerHTML = `${ic('list')}<div><b></b><small></small></div><button type="button" aria-label="Borrar lista" title="Borrar lista">${ic('trash', 's')}</button>`;
+      r.querySelector('b').textContent = L.name; r.querySelector('small').textContent = `${L.items.length} códigos · ${tot} lecturas`;
+      r.querySelector('div').onclick = () => showList(L.id);
+      r.querySelector('button').onclick = async () => { if (await ask(`¿Borrar «${L.name}»?`, 'Borrar')) { store.set('codeLists', store.get('codeLists', []).filter(x => x.id !== L.id)); showHistory('lists'); } };
+      l.append(r);
+    }
+    box.append(l);
+    genActs([['Nuevo escaneo', 'list', () => { $('vGen').hidden = true; startCont(); }]]);
+    return;
+  }
+  if (!h.length) { box.insertAdjacentHTML('beforeend', '<p class="note" style="text-align:center;margin-top:30px">Todavía no has leído códigos. Lo que leas con la cámara o desde fotos aparece aquí.</p>'); return; }
   const q = document.createElement('input'); q.className = 'inp'; q.type = 'search'; q.placeholder = 'Buscar en el historial'; q.setAttribute('aria-label', 'Buscar en el historial');
   const list = document.createElement('div'); list.className = 'clist'; list.style.marginTop = '10px';
   const draw = () => {
@@ -5397,48 +5495,90 @@ function exportCodes(rows, name) {
   const data = [['Código', 'Tipo', 'Cantidad', 'Fecha']].concat(rows.map(r => [r.v, r.t || '', r.n || 1, r.at ? new Date(r.at).toLocaleString('es-SV') : '']));
   saveOut([{ filename: `${name}.xlsx`, data: S.xlsx([{ name: 'Códigos', rows: data }]) }]);
 }
-/* escaneo continuo */
+/* escaneo continuo: la lista se guarda con cada lectura, así no se pierde aunque se cierre la app */
+async function startCont(list) {
+  let cur = list || null;
+  const pend = store.get('contList', []);
+  if (!cur && pend.length) {
+    const v = await pickOption('Lista sin terminar', `Tienes ${pend.length} ${pend.length === 1 ? 'código' : 'códigos'} de la última vez.`, [{ label: 'Seguir con esa lista', v: 'go' }, { label: 'Guardarla y empezar una nueva', v: 'new' }]);
+    if (v === null) return;
+    if (v === 'go') cur = pend; else { saveList(pend); }
+  }
+  CAM.cont = true; CAM.list = cur || []; CAM.listId = list && list.id || null;
+  store.set('contList', CAM.list);
+  openCam(false, 'qr'); contUi();
+}
+function saveList(items, id) {
+  if (!items.length) return null;
+  const lists = store.get('codeLists', []);
+  let L = id && lists.find(x => x.id === id);
+  if (L) { L.items = items; L.at = Date.now(); }
+  else { L = { id: uid(), name: 'Lista ' + new Date().toLocaleString('es-SV', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(',', ''), at: Date.now(), items }; lists.unshift(L); }
+  store.set('codeLists', lists.slice(0, 40));
+  return L;
+}
+function listText(L) {
+  const tot = L.items.reduce((a, x) => a + x.n, 0);
+  return `${L.name}\n` + L.items.map(x => `${x.v}${x.n > 1 ? ' × ' + x.n : ''}`).join('\n') + `\n— ${L.items.length} códigos, ${tot} lecturas`;
+}
+
 function contUi() {
   const n = CAM.list.length, tot = CAM.list.reduce((a, x) => a + x.n, 0);
   $('camDone').hidden = !n; $('camDone').textContent = n ? `Listo (${tot})` : 'Listo';
+  if ($('camList')) $('camList').setAttribute('aria-pressed', 'true');
   $('camTitle').textContent = n ? `${n} ${n === 1 ? 'código' : 'códigos'} · ${tot} ${tot === 1 ? 'lectura' : 'lecturas'}` : 'Escaneo continuo';
 }
 function contAdd(codes) {
   const now = Date.now(); let added = false;
   for (const c of codes) {
-    if (CAM.lastCode === c.value && now - CAM.lastAt < 1800) continue; // el mismo código seguido no cuenta doble
-    CAM.lastCode = c.value; CAM.lastAt = now;
+    // un código que sigue a la vista no cuenta doble: vuelve a contar cuando sale y entra otra vez
+    CAM.seen = CAM.seen || new Map();
+    const last = CAM.seen.get(c.value); CAM.seen.set(c.value, now);
+    if (last && now - last < 1800) continue;
     const it = CAM.list.find(x => x.v === c.value);
     if (it) { it.n++; it.at = now; } else CAM.list.unshift({ v: c.value, t: c.type, n: 1, at: now });
     added = true; camHint(`✓ ${c.value}`);
   }
-  if (added) { if (navigator.vibrate) navigator.vibrate(40); saveHist(codes); contUi(); }
+  if (added) { if (navigator.vibrate) navigator.vibrate(40); saveHist(codes); store.set('contList', CAM.list); contUi(); }
 }
 function contFinish() {
-  const list = CAM.list.slice(); CAM.cont = false; CAM.list = [];
+  const items = CAM.list.slice(), id = CAM.listId; CAM.cont = false; CAM.list = []; CAM.listId = null;
+  store.set('contList', []);
   camClose(false); $('camTitle').textContent = 'Escanear';
-  openGen('contres');
+  const L = saveList(items, id);
+  if (L) showList(L.id);
+}
+function showList(id) {
+  const lists = store.get('codeLists', []), L = lists.find(x => x.id === id); if (!L) return;
+  openGen('contres'); $('genTitle').textContent = L.name;
   const box = $('genForm'); box.innerHTML = '';
-  const tot = list.reduce((a, x) => a + x.n, 0);
-  $('genStat').textContent = `${list.length} ${list.length === 1 ? 'código' : 'códigos'} · ${tot} lecturas`;
+  const persist = () => saveList(L.items, L.id);
   const l = document.createElement('div'); l.className = 'clist';
   const draw = () => {
     l.textContent = '';
-    list.forEach((it, i) => {
+    if (!L.items.length) l.innerHTML = '<p class="note" style="text-align:center">La lista está vacía.</p>';
+    L.items.forEach((it, i) => {
       const r = document.createElement('div'); r.className = 'citem';
-      r.innerHTML = `<span class="n"></span><div><b></b><small></small></div><button type="button" aria-label="Restar uno" title="Restar uno">${ic('minus', 's')}</button><button type="button" aria-label="Sumar uno" title="Sumar uno">${ic('plus', 's')}</button>`;
+      r.innerHTML = `<button type="button" class="n" aria-label="Cambiar cantidad" title="Cambiar cantidad"></button><div><b></b><small></small></div><button type="button" aria-label="Restar uno" title="Restar uno">${ic('minus', 's')}</button><button type="button" aria-label="Sumar uno" title="Sumar uno">${ic('plus', 's')}</button>`;
       r.querySelector('.n').textContent = it.n; r.querySelector('b').textContent = it.v; r.querySelector('small').textContent = it.t || 'Código';
-      const [m, p] = r.querySelectorAll('button');
-      m.onclick = () => { it.n--; if (it.n <= 0) list.splice(i, 1); draw(); }; p.onclick = () => { it.n++; draw(); };
+      r.querySelector('.n').onclick = async () => { const v = parseInt(await askText(String(it.n), 'Cantidad', 'Guardar'), 10); if (v >= 0) { if (v === 0) L.items.splice(i, 1); else it.n = v; persist(); draw(); } };
+      const [, m, p] = r.querySelectorAll('button');
+      m.onclick = () => { it.n--; if (it.n <= 0) L.items.splice(i, 1); persist(); draw(); }; p.onclick = () => { it.n++; persist(); draw(); };
       l.append(r);
     });
-    const t2 = list.reduce((a, x) => a + x.n, 0); $('genStat').textContent = `${list.length} ${list.length === 1 ? 'código' : 'códigos'} · ${t2} lecturas`;
+    const t2 = L.items.reduce((a, x) => a + x.n, 0); $('genStat').textContent = `${L.items.length} ${L.items.length === 1 ? 'código' : 'códigos'} · ${t2} lecturas`;
   };
-  box.append(l); draw();
-  genActs([['Copiar', 'copy', () => { const t = list.map(x => `${x.v}\t${x.n}`).join('\n'); window.AndroidBridge ? AndroidBridge.copyText(t) : navigator.clipboard.writeText(t); toast('Lista copiada'); }], ['Excel', 'excel', () => exportCodes(list, 'Conteo ' + new Date().toLocaleDateString('es-SV').replace(/\//g, '-'))]]);
+  const top = document.createElement('div'); top.className = 'fbtns four'; top.style.marginBottom = '12px';
+  const mk = (label, icon, fn) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = ic(icon) + `<span>${label}</span>`; b.onclick = fn; top.append(b); };
+  mk('Seguir', 'camera', () => { $('vGen').hidden = true; startCont(Object.assign(L.items.slice(), { id: L.id })); });
+  mk('Copiar', 'copy', () => { const t = listText(L); window.AndroidBridge ? AndroidBridge.copyText(t) : navigator.clipboard && navigator.clipboard.writeText(t); toast('Lista copiada'); });
+  mk('CSV', 'txt', () => saveOut([{ filename: `${L.name.replace(/[\\/:*?"<>|]/g, '-')}.csv`, data: new Blob(['\ufeffCódigo;Tipo;Cantidad\r\n' + L.items.map(x => `"${x.v.replace(/"/g, '""')}";${x.t || ''};${x.n}`).join('\r\n')], { type: 'text/csv' }) }]));
+  mk('Renombrar', 'pen', async () => { const v = (await askText(L.name, 'Nombre de la lista', 'Guardar')).slice(0, 60); if (v) { L.name = v; persist(); $('genTitle').textContent = v; } });
+  box.append(top, l); draw();
+  genActs([['Compartir', 'share', () => { if (window.AndroidBridge && AndroidBridge.shareText) AndroidBridge.shareText(listText(L)); else toast('Compartir funciona en la app del teléfono.'); }], ['Excel', 'excel', () => exportCodes(L.items, L.name.replace(/[\\/:*?"<>|]/g, '-'))]]);
 }
 $('camDone').addEventListener('click', e => { if (CAM.cont) { e.stopImmediatePropagation(); contFinish(); } }, true);
-$('camClose').addEventListener('click', e => { if (CAM.cont && CAM.list.length) { e.stopImmediatePropagation(); contFinish(); } else if (CAM.cont) { CAM.cont = false; $('camTitle').textContent = 'Escanear'; } }, true);
+$('camClose').addEventListener('click', e => { if (CAM.cont && CAM.list.length) { e.stopImmediatePropagation(); contFinish(); } else if (CAM.cont) { CAM.cont = false; $('camTitle').textContent = 'Escanear'; } camAimUi(); }, true);
 /* pantalla para crear */
 const GEN = { k: null, o: {} };
 function genActs(list) {
@@ -5538,7 +5678,7 @@ function genQrDraw() {
   i.addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const bmp = await openBitmap(f); GEN.o.logo = scaledCanvas(bmp, bmp.width, bmp.height, 400); bmp.close && bmp.close(); genQrForm(); }); }
 async function genSave(share) {
   if (!GEN.canvas) return toast('Primero completa los datos.');
-  await saveOut([{ filename: `${(GEN.name || 'codigo').replace(/[\\/:*?"<>|#%&']+/g, '').trim() || 'codigo'}.png`, data: await toBlob(GEN.canvas, 'image/png') }]);
+  await saveOut([{ filename: `${(GEN.name || 'codigo').replace(/[\\/:*?"<>|#%&']+/g, '').trim() || 'codigo'}.png`, data: await toBlob(GEN.canvas, 'image/png') }], { share });
 }
 /* --- códigos de barras --- */
 const BFMTS = [['EAN13', 'EAN-13'], ['UPC', 'UPC-A'], ['EAN8', 'EAN-8'], ['CODE128', 'Code 128'], ['CODE39', 'Code 39'], ['ITF14', 'ITF-14'], ['codabar', 'Codabar']];
@@ -5857,11 +5997,11 @@ $('rdPrev').onclick = () => rdSearch(-1);
 $('rdMore').onclick = async () => {
   const file = { name: RD.name, bytes: RD.bytes };
   const v = await pickOption(RD.name.replace(/\.pdf$/i, ''), `${RD.pdf.numPages} ${RD.pdf.numPages === 1 ? 'página' : 'páginas'} · ${fmtSize(RD.bytes.length)}`, [
-    { label: 'Guardar o compartir', v: 'save' }, { label: 'Llenar formulario', v: 'form' }, { label: 'Editar y firmar', v: 'edit' },
+    { label: 'Compartir', v: 'share' }, { label: 'Guardar', v: 'save' }, { label: 'Llenar formulario', v: 'form' }, { label: 'Editar y firmar', v: 'edit' },
     { label: 'Resaltar y comentar', v: 'annot' }, { label: 'Firma digital', v: 'certsign' }, { label: 'Agregar escaneos', v: 'insert' },
     { label: 'Otras herramientas PDF', v: 'hub' }, { label: 'Guardar en Documenta como escaneo', v: 'scan' }]);
   if (!v) return;
-  if (v === 'save') return saveOut([{ filename: /\.pdf$/i.test(RD.name) ? RD.name : RD.name + '.pdf', data: pdfBlob(RD.bytes) }]);
+  if (v === 'save' || v === 'share') return saveOut([{ filename: /\.pdf$/i.test(RD.name) ? RD.name : RD.name + '.pdf', data: pdfBlob(RD.bytes) }], { share: v === 'share' });
   if (v === 'hub') { PT.pending = file; $('vPdf').hidden = false; loadPdfTools().catch(() => {}); toast('Elige una herramienta: el PDF ya va cargado.'); return; }
   if (v === 'scan') { $('rdBack').click(); return importPdfs([new File([RD.bytes], RD.name, { type: 'application/pdf' })], null); }
   openToolWith(v, file);
