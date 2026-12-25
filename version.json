@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "1.13.1",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.13.1/torogoz.apk",
-  "notas": "1.13.1: filtros dejan el papel blanco puro y sin rastro de sombra; limpieza de orillas oscuras del fondo antes y después del filtro"
+  "versionCode": 19,
+  "versionName": "1.13.2",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.13.2/torogoz.apk",
+  "notas": "1.13.2: quitar fondo sin cerrar la app (mitad de memoria, error de memoria atrapado, respaldo sin separar objetos, recuperación si la pantalla se cae)"
 }
