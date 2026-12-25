@@ -1,6 +1,6 @@
 {
-  "versionCode": 15,
-  "versionName": "1.11.2",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.11.2/torogoz.apk",
-  "notas": "1.11.2: pantalla de inicio de Android igual a la pantalla de carga (verde, mismo logo, sin destello blanco)"
+  "versionCode": 16,
+  "versionName": "1.12.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.12.0/torogoz.apk",
+  "notas": "Pantalla de carga: bloquea los toques desde el primer instante"
 }
