@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.6.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.6.0/torogoz.apk",
-  "notas": "1.6.0: foto de carné con fondo blanco, tarjeta a contacto, contar objetos, traducir sin internet, leer en voz alta, Word, Excel, PowerPoint y texto"
+  "versionCode": 9,
+  "versionName": "1.7.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.7.0/torogoz.apk",
+  "notas": "1.7.0: nueva interfaz con iconos, centrado y estilos uniformes, pantallas menos cargadas y adaptadas a cualquier tamaño"
 }
