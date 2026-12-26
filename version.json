@@ -1,6 +1,6 @@
 {
-  "versionCode": 30,
-  "versionName": "1.18.3",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.18.3/torogoz.apk",
-  "notas": "1.18.3: bordes probados con 38 casos (marcos, visores, fotos, dos hojas, poca luz, capturas oscuras)"
+  "versionCode": 31,
+  "versionName": "1.19.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.19.0/torogoz.apk",
+  "notas": "1.19.0: hojas onduladas — contorno real punto por punto, enderezado siguiendo el contorno, editor; probado con 46 casos"
 }
