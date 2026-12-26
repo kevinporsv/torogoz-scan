@@ -1107,6 +1107,9 @@ button:disabled{opacity:.45;cursor:default;transform:none}
   <label class="chk" style="margin-top:8px"><svg class="ic s" aria-hidden="true"><use href="#i-text"/></svg><span>Nombrar documentos según su tipo</span><input type="checkbox" id="autoKind" role="switch"></label>
   <label class="chk" style="margin-top:8px"><svg class="ic s" aria-hidden="true"><use href="#i-qr"/></svg><span>Códigos: leer solo el que está en la mira (útil si hay varios juntos)</span><input type="checkbox" id="qrAim" role="switch"></label>
   <label class="chk" style="margin-top:8px" id="gScanRow" hidden><svg class="ic s" aria-hidden="true"><use href="#i-scan"/></svg><span>Escanear con la IA de Google (detecta mejor los bordes)</span><input type="checkbox" id="gScan" role="switch"></label>
+  <h3 style="margin-top:22px"><svg class="ic" aria-hidden="true"><use href="#i-wand"/></svg>Modelos de IA</h3>
+  <p class="note" style="margin:-4px 0 10px">Se descargan la primera vez que usas cada función y quedan guardados en el teléfono. Funcionan sin internet después.</p>
+  <div class="clist" id="mdlList"></div>
   <h3 style="margin-top:22px"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>Copia de seguridad</h3>
   <p class="note" style="margin:-4px 0 10px">Guarda todos tus documentos, firmas y carpetas en un solo archivo. Para tenerlo en Google Drive, elige «Compartir» y luego Drive.</p>
   <div class="btnrow" style="margin-top:4px"><button id="bkMake" class="pri"><svg class="ic s" aria-hidden="true"><use href="#i-download"/></svg>Respaldar</button><label class="btn" for="bkIn"><svg class="ic s" aria-hidden="true"><use href="#i-refresh"/></svg>Restaurar</label></div>
@@ -1811,7 +1814,8 @@ async function processFiles(files, opts = {}) {
         continue;
       }
       // hoja ondulada: se alisa con IA de una vez (se puede apagar en Ajustes)
-      items.push(newItem({ src, auto, flat, more, pts: (auto || FULL()).slice(), ai: !!(auto && hasAI() && isWavy(auto)) }));
+      items.push(newItem({ src, auto, flat, more, pts: (auto || FULL()).slice(), ai: !!(auto && hasAI() && isWavy(auto) && modelReady('uvdoc')) }));
+      if (auto && hasAI() && isWavy(auto) && !modelReady('uvdoc') && !store.get('aiHint', false)) { store.set('aiHint', true); toast('Esta hoja viene ondulada: en Ajustes de la página puedes alisarla con IA.'); }
     } catch (e) {
       toast(`No se pudo abrir la foto ${i + 1}: ${e.message || e}`);
     }
@@ -1920,6 +1924,51 @@ async function srcMat(it, maxSide) {
 }
 /* Alisar con IA: UVDoc (MIT) calcula una malla de aplanado con la foto pequeña;
    la malla se aplica aquí a la hoja en resolución completa. Se guarda por página. */
+/* ===== Modelos de IA descargables (repositorio kevinporsv/torogoz-modelos) ===== */
+const MODELS = { uvdoc: { name: 'Alisar hojas con IA', mb: 30, what: 'Aplana hojas onduladas, arrugadas o curvas.' } };
+const MDLW = {};
+window.nativeModel = (k, st, a, b) => { const w = MDLW[k]; if (w) w(st, a, b); };
+function modelReady(k) { try { return !!(window.AndroidBridge && AndroidBridge.modelState && AndroidBridge.modelState(k) === 'ok'); } catch (e) { return false; } }
+function downloadModel(k) {
+  const M = MODELS[k];
+  return new Promise(res => {
+    busy(`Descargando ${M.name}…`);
+    MDLW[k] = (st, a, b) => {
+      if (st === 'progress') { $('busyTxt').textContent = `Descargando ${M.name}: ${(a / 1048576).toFixed(0)} de ${(b / 1048576).toFixed(0)} MB`; return; }
+      delete MDLW[k]; unbusy();
+      if (st === 'ok') { toast(`${M.name}: listo`); res(true); } else { toast(String(a)); res(false); }
+      renderModels();
+    };
+    try { AndroidBridge.modelDownload(k); } catch (e) { delete MDLW[k]; unbusy(); toast('Esta función necesita la app instalada en el teléfono.'); res(false); }
+  });
+}
+/* Pide permiso y descarga si hace falta. true = listo para usar */
+async function ensureModel(k) {
+  if (modelReady(k)) return true;
+  const M = MODELS[k], old = (() => { try { return AndroidBridge.modelState(k) === 'old'; } catch (e) { return false; } })();
+  const ok = await ask(`${old ? 'Hay una versión nueva de' : 'Para usar'} «${M.name}» ${old ? 'y hay que descargarla' : 'hay que descargar el modelo'} (${M.mb} MB). Se hace una sola vez y queda guardado en el teléfono.`, 'Descargar', 'Ahora no');
+  return ok ? downloadModel(k) : false;
+}
+function renderModels() {
+  const L = $('mdlList'); if (!L) return;
+  L.textContent = '';
+  for (const [k, M] of Object.entries(MODELS)) {
+    const ready = modelReady(k), r = document.createElement('div'); r.className = 'citem';
+    r.innerHTML = `${ic('wand')}<div><b></b><small></small></div><button type="button"></button>`;
+    r.querySelector('b').textContent = M.name;
+    r.querySelector('small').textContent = `${M.what} ${ready ? `Descargado · ${M.mb} MB` : `Sin descargar · ${M.mb} MB`}`;
+    const bt = r.querySelector('button');
+    bt.setAttribute('aria-label', ready ? 'Borrar' : 'Descargar'); bt.title = ready ? 'Borrar' : 'Descargar';
+    bt.innerHTML = ic(ready ? 'trash' : 'download', 's');
+    bt.onclick = async () => {
+      if (ready) { if (await ask(`¿Borrar «${M.name}»? Libera ${M.mb} MB; se vuelve a descargar si lo usas.`, 'Borrar', 'Cancelar')) { try { AndroidBridge.modelDelete(k); } catch (e) {} renderModels(); } }
+      else downloadModel(k);
+    };
+    L.append(r);
+  }
+}
+$('setBtn').addEventListener('click', renderModels);
+
 /* ¿Hoja ondulada o curva? (contorno detallado, o algún lado con curva notable) */
 function isWavy(n) {
   if (n.length > 16 && S.hasDetail(n, 0.005, true)) return true;
@@ -1932,7 +1981,7 @@ function isWavy(n) {
 }
 function hasAI() { try { return !!(window.AndroidBridge && AndroidBridge.hasUnwarp && AndroidBridge.hasUnwarp() === 'si'); } catch (e) { return false; } }
 async function aiWarp(m, it) {
-  if (!hasAI()) return null;
+  if (!hasAI() || !modelReady('uvdoc')) return null;
   const W = m.cols, H = m.rows, n = it.pts.length >= 16 ? it.pts : it.pts.concat(S.midsFor(it.pts));
   let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
   for (let i = 0; i < 4; i++) for (const p of S.sidePts(n, i)) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
@@ -2282,6 +2331,12 @@ async function splitBook(i, auto) {
 $('adjCorner').onchange = e => { const it = batch.items[cur]; it.corners = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
 $('adjMirror').onchange = e => { const it = batch.items[cur]; it.mirror = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
 $('adjInk').onchange = e => { const it = batch.items[cur]; it.noInk = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
+$('adjAi').addEventListener('change', async e => {
+  if (!e.target.checked || modelReady('uvdoc')) return;
+  e.stopImmediatePropagation();
+  e.target.checked = false;
+  if (await ensureModel('uvdoc')) { e.target.checked = true; const it = batch.items[cur]; it.ai = true; touch(it, true); updateHeader(); renderAround(); }
+}, true);
 for (const [id, key] of [['adjAi', 'ai'], ['adjBook', 'fixBook'], ['adjFing', 'noFing'], ['adjGlare', 'noGlare']]) $(id).onchange = e => { const it = batch.items[cur]; it[key] = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
 $('adjReset').onclick = () => { const it = batch.items[cur]; it.adj = { b: 0, c: 0, s: 0 }; if (it.noInk || it.mirror || it.fixBook || it.noFing || it.noGlare || it.ai) { it.noInk = it.mirror = it.fixBook = it.noFing = it.noGlare = it.ai = false; touch(it, true); } else touch(it, false); showAdj(); updateHeader(); renderAround(); };
 $('adjAll').onclick = () => {

@@ -420,6 +420,13 @@ class MainActivity : FragmentActivity() {
     /* ---------------- NFC ---------------- */
 
     @Volatile private var uvSes: ai.onnxruntime.OrtSession? = null
+    /** Modelos que se descargan la primera vez que se usan (repositorio kevinporsv/torogoz-modelos) */
+    private val modelos by lazy {
+        ModelStore(this, mapOf(
+            "uvdoc" to ModelStore.Modelo("Alisar hojas con IA", "uvdoc/uvdoc_grid.onnx", "9e15ad6fc0a598d4e71e8e4066ef803cfdac5582e5a08e463d075b44e456849c", 31600799L)
+        ))
+    }
+    private val hiloModelos = Executors.newSingleThreadExecutor()
     @Volatile private var nfcActivo = false
     @Volatile private var nfcEscribir: NdefMessage? = null
 
@@ -860,7 +867,25 @@ class MainActivity : FragmentActivity() {
         }
 
         /** ¿Está el modelo para alisar hojas onduladas (UVDoc)? */
-        @JavascriptInterface fun hasUnwarp(): String = try { assets.open("ai/uvdoc_grid.onnx").close(); "si" } catch (e: Exception) { "no" }
+        /** La función existe siempre; el modelo puede faltar por descargar (ver modelState) */
+        @JavascriptInterface fun hasUnwarp(): String = "si"
+
+        /* ---- Modelos descargables ---- */
+        /** "ok", "old" (versión vieja), "none" (sin descargar) o "?" */
+        @JavascriptInterface fun modelState(k: String): String = modelos.estado(k)
+        @JavascriptInterface fun modelBytes(k: String): String = modelos.ocupado(k).toString()
+        @JavascriptInterface fun modelDelete(k: String) { if (k == "uvdoc") { try { uvSes?.close() } catch (e: Exception) {}; uvSes = null }; modelos.borrar(k) }
+        /** Descarga con avance: window.nativeModel(k, "progress"|"ok"|"error", bajado o mensaje, total) */
+        @JavascriptInterface fun modelDownload(k: String) {
+            hiloModelos.execute {
+                try {
+                    modelos.descargar(k) { b, t -> js("window.nativeModel && window.nativeModel(${JSONObject.quote(k)}, 'progress', $b, $t)") }
+                    js("window.nativeModel && window.nativeModel(${JSONObject.quote(k)}, 'ok', 0, 0)")
+                } catch (e: Throwable) {
+                    js("window.nativeModel && window.nativeModel(${JSONObject.quote(k)}, 'error', ${JSONObject.quote(e.message ?: "No se pudo descargar")}, 0)")
+                }
+            }
+        }
 
         /** UVDoc (MIT): malla de aplanado 2×45×31 (en -1..1) para una hoja ondulada, arrugada o curva.
             La foto llega pequeña; la malla se aplica en la página a resolución completa. */
@@ -868,8 +893,8 @@ class MainActivity : FragmentActivity() {
             hilo.execute {
                 try {
                     val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
-                    val ses = uvSes ?: env.createSession(assets.open("ai/uvdoc_grid.onnx").use { it.readBytes() },
-                        ai.onnxruntime.OrtSession.SessionOptions().apply { setIntraOpNumThreads(4) }).also { uvSes = it }
+                    val ruta = modelos.ruta("uvdoc") ?: throw IllegalStateException("Falta descargar el modelo")
+                    val ses = uvSes ?: env.createSession(ruta, ai.onnxruntime.OrtSession.SessionOptions().apply { setIntraOpNumThreads(4) }).also { uvSes = it }
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
                     val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalArgumentException("imagen no válida")
                     val IW = 488; val IH = 712
