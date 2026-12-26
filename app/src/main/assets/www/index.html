@@ -314,7 +314,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 <div class="fbody"><p class="note" style="margin:0 0 6px">Todo se hace en tu teléfono, sin subir tus fotos a internet.</p>
 <label class="btn ptile wide" for="sdIn"><svg class="ic" aria-hidden="true"><use href="#i-studio"/></svg><span><b>Estudio de fotos</b><small>Quita el fondo, pon sombra y deja la foto lista para vender</small></span></label>
 <h3 class="pgh">Editar</h3><div class="ptg"><button class="ptile" data-tool="icrop"><svg class="ic" aria-hidden="true"><use href="#i-crop"/></svg><b>Recortar y girar</b><small>Libre o 1:1, 16:9…</small></button><button class="ptile" data-tool="imark"><svg class="ic" aria-hidden="true"><use href="#i-pen"/></svg><b>Texto y dibujo</b><small>Escribe, dibuja, sellos</small></button><button class="ptile" data-tool="iblur"><svg class="ic" aria-hidden="true"><use href="#i-eye-off"/></svg><b>Difuminar o tapar</b><small>Caras, placas, datos</small></button><button class="ptile" data-tool="ifilter"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg><b>Filtros y luz</b><small>Mejorar, B/N, sepia</small></button><button class="ptile" data-tool="iwm"><svg class="ic" aria-hidden="true"><use href="#i-drop2"/></svg><b>Marca de agua</b><small>Texto o logo</small></button><button class="ptile" data-tool="iframe"><svg class="ic" aria-hidden="true"><use href="#i-frame"/></svg><b>Marco y esquinas</b><small>Borde y redondeo</small></button></div>
-<h3 class="pgh">Convertir y optimizar</h3><div class="ptg"><button class="ptile" data-tool="iresize"><svg class="ic" aria-hidden="true"><use href="#i-resize"/></svg><b>Cambiar tamaño</b><small>Píxeles o porcentaje</small></button><button class="ptile" data-tool="icompress"><svg class="ic" aria-hidden="true"><use href="#i-weight"/></svg><b>Comprimir</b><small>Hasta el peso que elijas</small></button><button class="ptile" data-tool="iconvert"><svg class="ic" aria-hidden="true"><use href="#i-jpg"/></svg><b>Convertir</b><small>JPG, PNG, WEBP o PDF</small></button><button class="ptile" data-tool="istrip"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><b>Quitar datos ocultos</b><small>Ubicación y teléfono</small></button><button class="ptile" data-x="restore"><svg class="ic" aria-hidden="true"><use href="#i-wand"/></svg><b>Foto vieja o borrosa</b><small>Color, nitidez y grano</small></button><button class="ptile" data-x="dup"><svg class="ic" aria-hidden="true"><use href="#i-copies"/></svg><b>Fotos parecidas</b><small>Quédate con la mejor</small></button></div>
+<h3 class="pgh">Convertir y optimizar</h3><div class="ptg"><button class="ptile" data-tool="iresize"><svg class="ic" aria-hidden="true"><use href="#i-resize"/></svg><b>Cambiar tamaño</b><small>Píxeles o porcentaje</small></button><button class="ptile" data-tool="icompress"><svg class="ic" aria-hidden="true"><use href="#i-weight"/></svg><b>Comprimir</b><small>Hasta el peso que elijas</small></button><button class="ptile" data-tool="iconvert"><svg class="ic" aria-hidden="true"><use href="#i-jpg"/></svg><b>Convertir</b><small>JPG, PNG, WEBP o PDF</small></button><button class="ptile" data-tool="istrip"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><b>Quitar datos ocultos</b><small>Ubicación y teléfono</small></button><button class="ptile" data-tool="iupscale"><svg class="ic" aria-hidden="true"><use href="#i-wand"/></svg><b>Mejorar con IA</b><small>Ampliar o limpiar fotos</small></button><button class="ptile" data-x="restore"><svg class="ic" aria-hidden="true"><use href="#i-wand"/></svg><b>Foto vieja o borrosa</b><small>Color, nitidez y grano</small></button><button class="ptile" data-x="dup"><svg class="ic" aria-hidden="true"><use href="#i-copies"/></svg><b>Fotos parecidas</b><small>Quédate con la mejor</small></button></div>
 <h3 class="pgh">Varias fotos</h3><div class="ptg"><button class="ptile" data-tool="icollage"><svg class="ic" aria-hidden="true"><use href="#i-collage"/></svg><b>Collage</b><small>De 2 a 9 fotos</small></button></div></div>
 </section>
 
@@ -1034,6 +1034,12 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .sdq .seg button{min-height:44px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--card);font-weight:700}
 .sdq .seg button[aria-pressed=true]{background:var(--g2);border-color:var(--g2);color:#fff}
 .sdq small{font-size:12px;color:var(--soft)}
+.upg{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+.upg figure{margin:0;display:flex;flex-direction:column;gap:4px;align-items:center}
+.upg canvas{width:100%;height:auto;aspect-ratio:1;object-fit:contain;border-radius:var(--r-m);background:var(--mist);image-rendering:auto}
+.upg figcaption{font-size:12px;color:var(--soft);font-weight:700}
+.upv .upi{text-align:center}
+.upv .upw{color:var(--warn,#9a5b00);margin:6px 0 0}
 .dupg{margin-bottom:14px}
 .dupg b{display:block;font-size:13px;color:var(--soft);margin:0 0 6px}
 .dupgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -1936,6 +1942,8 @@ const MODELS = {
   birefnet: { name: 'Quitar fondo: calidad alta', mb: 172, what: 'Recorte fino de pelo, mallas y bordes. Unos 10 segundos por foto.' },
   birefnet1024: { name: 'Quitar fondo: calidad máxima', mb: 172, what: 'Aún más fino en pelo y bordes. Unos 20 segundos y el doble de memoria.' },
   migan: { name: 'Borrador mágico: bueno', mb: 28, what: 'Borra objetos pequeños y rellena con textura real. Unos 2 segundos.' },
+  esrgan: { name: 'Mejorar fotos: nítido', mb: 5, what: 'Limpia ruido y desenfoque, y amplía fotos ×2 o ×4. Rápido.' },
+  swin2sr: { name: 'Mejorar fotos: natural', mb: 54, what: 'Amplía fotos pequeñas con el resultado más fiel. Lento: solo fotos chicas.' },
   sam2: { name: 'Seleccionar tocando con IA', mb: 71, what: 'Tocas un objeto y se selecciona con bordes precisos, sin llevarse lo de al lado. Analiza cada foto una vez (unos 5 s).' },
   lama: { name: 'Borrador mágico: máximo', mb: 208, what: 'El mejor relleno, también en zonas grandes y al quitar personas. Unos 8 segundos.' }
 };
@@ -6978,6 +6986,7 @@ Object.assign(TOOLDEF, {
   icompress: Object.assign({ title: 'Comprimir', help: 'Baja el peso de las fotos hasta el máximo que elijas, con la mejor calidad posible.', multi: true, go: 'Comprimir' }, IMG_ONE),
   iconvert: Object.assign({ title: 'Convertir', help: 'Cambia el formato de las fotos, o júntalas en un PDF.', multi: true, go: 'Convertir' }, IMG_ONE),
   istrip: Object.assign({ title: 'Quitar datos ocultos', help: 'Borra la ubicación GPS, el modelo del teléfono y la fecha que guardan las fotos. La imagen no cambia.', multi: true, go: 'Guardar fotos' }, IMG_ONE),
+  iupscale: Object.assign({ title: 'Mejorar con IA', help: 'Limpia ruido y desenfoque, o amplía fotos pequeñas. No es para documentos ni códigos: la IA puede cambiar letras y números.', multi: true, go: 'Mejorar fotos' }, IMG_ONE),
   icollage: Object.assign({ title: 'Collage', help: 'Elige de 2 a 9 fotos para juntarlas en una sola.', multi: true, min: 2, max: 9, go: 'Crear collage' }, IMG_ONE)
 });
 const IT = { cache: new Map() };
@@ -7110,6 +7119,56 @@ function itCropApply(src, o) {
 }
 /* vista previa */
 let itPrevT = 0;
+/** Qué se le pasa al modelo y qué sale: el tamaño final queda en un máximo razonable para el teléfono */
+function upPlan(o, W, H) {
+  const what = o.what || 'fix', natural = what !== 'fix' && o.mode === 'natural';
+  const key = natural ? 'swin2sr' : 'esrgan';
+  let s, k;
+  if (what === 'fix') { s = 2; k = Math.min(0.5, 1600 / Math.max(W, H)); }            // a la mitad, ×4 y de vuelta: mismo tamaño
+  else { s = what === 'x4' ? 4 : 2; k = Math.min(1, 4096 / (Math.max(W, H) * s)); if (natural) k = Math.min(k, Math.sqrt(250000 / (W * H))); }
+  const inW = Math.max(16, Math.round(W * k)), inH = Math.max(16, Math.round(H * k));
+  const mp = inW * inH / 1e6, secs = Math.max(2, Math.round(mp * (natural ? 420 : 20)));
+  return { key, s, inW, inH, outW: inW * s, outH: inH * s, reduced: what !== 'fix' && k < 0.999, secs };
+}
+const fmtSecs = s => s < 60 ? `unos ${s} s` : `unos ${Math.round(s / 60)} min`;
+let upSeq = 0; const upProg = {};
+window.nativeSRp = (id, a, b) => { const f = upProg[id]; if (f) f(a, b); };
+async function upRun(c, key, s, prog) {
+  const id = 'sr' + (++upSeq); if (prog) upProg[id] = prog;
+  try {
+    const b64 = await new Promise((res, rej) => { segWait.set(id, { res, rej }); toBlob(c, 'image/png').then(b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(b); })).then(d => AndroidBridge.superRes(id, d, key, s)); });
+    const bmp = await createImageBitmap(await (await fetch('data:image/jpeg;base64,' + b64)).blob());
+    const out = document.createElement('canvas'); out.width = bmp.width; out.height = bmp.height; out.getContext('2d').drawImage(bmp, 0, 0); bmp.close && bmp.close();
+    return out;
+  } finally { delete upProg[id]; }
+}
+async function itUpPreview(box) {
+  const o = PT.o, f = PT.files[0], my = itPrevT;
+  const full = await itCanvas(f, 99999); if (my !== itPrevT) return;
+  const P = upPlan(o, full.width, full.height);
+  box.textContent = '';
+  const wrap = document.createElement('div'); wrap.className = 'iprev upv';
+  wrap.innerHTML = `<div class="upg"><figure><canvas></canvas><figcaption>Antes</figcaption></figure><figure><canvas></canvas><figcaption>Después</figcaption></figure></div><small class="upi"></small><p class="note upw" hidden></p>`;
+  box.append(wrap);
+  const [ca, cb] = wrap.querySelectorAll('canvas'), info = wrap.querySelector('.upi');
+  info.textContent = `${full.width} × ${full.height} px → ${P.outW} × ${P.outH} px · ${fmtSecs(P.secs)} por foto${P.reduced ? ' · la foto se achica antes para no pasar de 4096 px' + (P.key === 'swin2sr' ? ' (Natural trabaja hasta ~500 px)' : '') : ''}`;
+  // detalle del centro, a la escala final
+  const inp = scaledCanvasTo(full, P.inW, P.inH), T = P.key === 'swin2sr' ? 64 : 112;
+  const cw = Math.min(T, inp.width), ch = Math.min(T, inp.height), x0 = Math.round((inp.width - cw) / 2), y0 = Math.round((inp.height - ch) / 2);
+  const crop = document.createElement('canvas'); crop.width = cw; crop.height = ch; crop.getContext('2d').drawImage(inp, x0, y0, cw, ch, 0, 0, cw, ch);
+  // "antes": el mismo pedazo de la foto original, al mismo tamaño en pantalla
+  const k = full.width / P.inW; ca.width = cb.width = cw * P.s; ca.height = cb.height = ch * P.s;
+  const ag = ca.getContext('2d'); ag.imageSmoothingQuality = 'high'; ag.drawImage(full, x0 * k, y0 * k, cw * k, ch * k, 0, 0, ca.width, ca.height);
+  if (!(NAT && AndroidBridge.superRes)) { info.textContent += ' · la vista previa funciona en la app del teléfono'; }
+  else if (modelReady(P.key)) {
+    const bg = cb.getContext('2d'); bg.fillStyle = '#0001'; bg.fillRect(0, 0, cb.width, cb.height);
+    try { const r = await upRun(crop, P.key, P.s); if (my === itPrevT) cb.getContext('2d').drawImage(r, 0, 0, cb.width, cb.height); r.width = 0; } catch (e) { }
+  } else { const bg = cb.getContext('2d'); bg.fillStyle = '#0001'; bg.fillRect(0, 0, cb.width, cb.height); info.textContent += ' · descarga el modelo para ver la vista previa'; }
+  inp.width = crop.width = 0;
+  // ¿tiene texto? se avisa: la IA puede cambiar letras y números
+  if (NAT && o.txt === undefined) { o.txt = null; ocrFile(f.file, 1600).then(r => { o.txt = String(r.text || '').split(/\s+/).filter(w => w.length > 1).length; if (PT.o === o) itPreview(); }).catch(() => { o.txt = 0; }); }
+  if (o.txt >= 10) { const w = wrap.querySelector('.upw'); w.hidden = false; w.textContent = 'Esta foto tiene texto. La IA puede cambiar letras o números: revisa el resultado, o usa Filtros y luz → Nitidez si es un documento.'; }
+}
 async function itPreview() {
   const k = PT.tool, box = $('toolPages'); if (!TOOLDEF[k] || TOOLDEF[k].accept !== 'images' || !PT.files.length) return;
   const my = ++itPrevT;
@@ -7117,6 +7176,7 @@ async function itPreview() {
   const cs = await Promise.all(pv.map(f => itCanvas(f, 1000)));
   if (my !== itPrevT) return;
   const o = PT.o; let out;
+  if (k === 'iupscale') return itUpPreview(box);
   if (k === 'icollage') out = itCollage(cs, Object.assign({}, o, { max: 900 }));
   else if (k === 'ifilter') out = itFilter(cs[0], o);
   else if (k === 'iwm') out = itWatermark(cs[0], o);
@@ -7245,6 +7305,14 @@ Object.assign(EXTRA_OPTS, {
     $('iwS').oninput = e => { o.size = +e.target.value; itPreview(); }; $('iwO').oninput = e => { o.op = +e.target.value; itPreview(); };
     itPreview();
   },
+  iupscale(box, o) {
+    o.what = o.what || 'fix'; o.mode = o.mode || 'sharp';
+    box.innerHTML = optBox('Qué hacer', segHtml('iuW', [['fix', 'Mejorar<br>mismo tamaño'], ['x2', 'Ampliar<br>×2'], ['x4', 'Ampliar<br>×4']], o.what)) +
+      (o.what !== 'fix' ? optBox('Cómo', segHtml('iuM', [['sharp', 'Nítido<br>rápido'], ['natural', 'Natural<br>fotos chicas']], o.mode)) : '') +
+      `<p class="note" style="margin:6px 0 0">${o.what === 'fix' ? 'Quita ruido, grano y desenfoque leve sin cambiar el tamaño.' : o.mode === 'natural' ? 'El resultado más fiel, pero lento: para fotos pequeñas o recortes.' : 'Más nítida y con detalle. Puede inventar detalles finos (pelo, texturas).'}</p>`;
+    bindSeg('iuW', 'what', renderToolOpts); if ($('iuM')) bindSeg('iuM', 'mode', renderToolOpts);
+    itPreview();
+  },
   iframe(box, o) {
     if (!o.init) Object.assign(o, { init: true, bw: 4, bc: '#ffffff', rad: 8 });
     box.innerHTML = `<label class="sdrow" style="margin-top:12px"><span>Borde</span><input type="range" id="ifrB" min="0" max="20" value="${o.bw}" aria-label="Grosor del borde"></label>` +
@@ -7308,6 +7376,23 @@ Object.assign(EXTRA_GO, {
   async iwm(T, f, o, nm) { if (!o.logo && !(o.text || '').trim()) { unbusy(); return toast('Escribe un texto o elige un logo.'); } return itBatch(c => itWatermark(c, o), '(marca)'); },
   async iframe(T, f, o, nm) { return itBatch(c => itFrame(c, o), '(marco)', o.rad > 0 ? 'png' : null); },
   async iresize(T, f, o, nm) { return itBatch((c, full) => itResize(c, o, full), '(tamaño)'); },
+  async iupscale(T, f, o, nm) {
+    if (!(NAT && AndroidBridge.superRes)) { unbusy(); return toast('Esta función necesita la app instalada en el teléfono.'); }
+    const key = upPlan(o, 1000, 1000).key;
+    if (!modelReady(key)) { unbusy(); if (!(await ensureModel(key))) return; itPreview(); busy('Mejorando…'); }
+    const out = [], tag = o.what === 'x4' ? '(x4)' : o.what === 'x2' ? '(x2)' : '(mejorada)';
+    for (let i = 0; i < PT.files.length; i++) {
+      const fi = PT.files[i], pre = PT.files.length > 1 ? `Foto ${i + 1} de ${PT.files.length}: ` : '';
+      $('busyTxt').textContent = pre + 'mejorando…'; await frame();
+      const full = await itCanvas(fi, 99999), P = upPlan(o, full.width, full.height), inp = scaledCanvasTo(full, P.inW, P.inH);
+      let r;
+      try { r = await upRun(inp, P.key, P.s, (a, b) => { $('busyTxt').textContent = `${pre}mejorando… ${Math.round(a / b * 100)} %`; }); }
+      catch (e) { unbusy(); inp.width = 0; return toast(String(e && e.message || e).includes('memoria') ? 'Falta memoria para esta foto. Prueba con «Mejorar» o ×2.' : 'No se pudo mejorar la foto.'); }
+      inp.width = 0;
+      const ext = itExt(fi); out.push({ filename: `${baseName(fi.name)} ${tag}.${ext}`, data: await itBlob(r, ext, 0.94) }); r.width = 0;
+    }
+    unbusy(); await saveOut(out);
+  },
   async icompress(T, f, o, nm) {
     const out = [];
     for (let i = 0; i < PT.files.length; i++) {

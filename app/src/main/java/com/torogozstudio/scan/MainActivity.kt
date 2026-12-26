@@ -445,7 +445,9 @@ class MainActivity : FragmentActivity() {
             "migan" to ModelStore.Modelo("Borrador mágico: bueno", "migan/migan_pipeline_v2.onnx", "6f1f3530a1a2324b19752018ce756088b07973cda8d7d890034ace5c8a48c40b", 28079181L),
             "lama" to ModelStore.Modelo("Borrador mágico: máximo", "lama/lama_fp32.onnx", "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6", 208044816L),
             "sam2enc" to ModelStore.Modelo("Seleccionar tocando (análisis)", "sam2/sam2_tiny_encoder_int8.onnx", "bb93629d897c07493b3df46b1e40b2a27c9211f0ae623c748c6e801910bd730c", 53002795L),
-            "sam2dec" to ModelStore.Modelo("Seleccionar tocando (toques)", "sam2/sam2_tiny_decoder.onnx", "63584aef6183aa030df71fcef826fab3a55ab32853c3c075cf3d7cda6d6ca106", 21162352L)
+            "sam2dec" to ModelStore.Modelo("Seleccionar tocando (toques)", "sam2/sam2_tiny_decoder.onnx", "63584aef6183aa030df71fcef826fab3a55ab32853c3c075cf3d7cda6d6ca106", 21162352L),
+            "esrgan" to ModelStore.Modelo("Mejorar fotos: nítido", "esrgan/realesr_general_x4v3_t128.onnx", "a7cd14832b3fb84623c688c841c41b829ff62873b89bdc89943e6e1a1a8420c1", 4876685L),
+            "swin2sr" to ModelStore.Modelo("Mejorar fotos: natural", "swin2sr/swin2sr_realworld_x4.onnx", "987d88b356554161cbb8f67b7a8f4162cad6dc147839c344e3d5142140f25d6f", 53827735L)
         )
     private val modelos by lazy { ModelStore(this, catalogo) }
     private val hiloModelos = Executors.newSingleThreadExecutor()
@@ -1072,6 +1074,74 @@ class MainActivity : FragmentActivity() {
                     js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(out)})")
                 } catch (e: OutOfMemoryError) {
                     cerrarSam(); js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, 'memoria')")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+
+        /** Mejorar o ampliar una foto con IA, por bloques. key: esrgan (Real-ESRGAN, BSD-3) o swin2sr (Apache 2.0).
+            Ambos amplían ×4; "escala" (1, 2 o 4) es el tamaño final respecto de la foto recibida.
+            Avisa el avance con window.nativeSRp(id, hechos, total) y devuelve JPEG en base64. */
+        @JavascriptInterface fun superRes(id: String, b64: String, key: String, escala: Int) {
+            hiloModelos.execute {
+                try {
+                    val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
+                    val clave = if (key == "swin2sr") "swin2sr" else "esrgan"
+                    val ses = sesGrande(env, clave)
+                    val by = Base64.decode(b64, Base64.DEFAULT)
+                    val src = BitmapFactory.decodeByteArray(by, 0, by.size) ?: throw IllegalArgumentException("imagen no válida")
+                    val W = src.width; val H = src.height; val pin = IntArray(W * H); src.getPixels(pin, 0, W, 0, 0, W, H); src.recycle()
+                    val es = if (escala >= 4) 4 else if (escala >= 2) 2 else 1; val OW = W * es; val OH = H * es
+                    val pout = IntArray(OW * OH)
+                    val T = 128; val PAD = 8; val paso = T - 2 * PAD
+                    val total = ((H + paso - 1) / paso) * ((W + paso - 1) / paso); var hechos = 0
+                    val nombre = ses.inputNames.first()
+                    var y0 = 0
+                    while (y0 < H) {
+                        var x0 = 0
+                        while (x0 < W) {
+                            val ya = maxOf(0, y0 - PAD); val xa = maxOf(0, x0 - PAD)
+                            val bh = minOf(T, H - ya); val bw = minOf(T, W - xa)
+                            // esrgan pide bloques de 128 fijos; swin2sr medidas múltiplos de 16 (se rellena repitiendo la orilla)
+                            val th = if (clave == "esrgan") T else ((bh + 15) / 16) * 16
+                            val tw = if (clave == "esrgan") T else ((bw + 15) / 16) * 16
+                            val n = th * tw; val fb = java.nio.FloatBuffer.allocate(3 * n)
+                            for (yy in 0 until th) for (xx in 0 until tw) {
+                                val c = pin[(ya + minOf(yy, bh - 1)) * W + xa + minOf(xx, bw - 1)]; val i = yy * tw + xx
+                                fb.put(i, ((c shr 16) and 255) / 255f); fb.put(n + i, ((c shr 8) and 255) / 255f); fb.put(2 * n + i, (c and 255) / 255f)
+                            }
+                            ai.onnxruntime.OnnxTensor.createTensor(env, fb, longArrayOf(1, 3, th.toLong(), tw.toLong())).use { t ->
+                                ses.run(mapOf(nombre to t)).use { r ->
+                                    val o = (r[0] as ai.onnxruntime.OnnxTensor).floatBuffer
+                                    val sh = (r[0] as ai.onnxruntime.OnnxTensor).info.shape; val RH = sh[2].toInt(); val RW = sh[3].toInt(); val rn = RH * RW
+                                    // zona útil del bloque (sin el margen de solapamiento), llevada a la escala pedida
+                                    val oy = y0 - ya; val ox = x0 - xa; val hh = minOf(paso, H - y0); val ww = minOf(paso, W - x0)
+                                    val f = 4 / es
+                                    for (yy in 0 until hh * es) for (xx in 0 until ww * es) {
+                                        var sr = 0f; var sg = 0f; var sb = 0f
+                                        for (dy in 0 until f) for (dx in 0 until f) {
+                                            val sy = (oy * 4 + yy * f + dy); val sx = (ox * 4 + xx * f + dx); val si = sy * RW + sx
+                                            sr += o.get(si); sg += o.get(rn + si); sb += o.get(2 * rn + si)
+                                        }
+                                        val q = (f * f).toFloat()
+                                        val cr = (sr / q * 255f + .5f).toInt().coerceIn(0, 255); val cg = (sg / q * 255f + .5f).toInt().coerceIn(0, 255); val cb = (sb / q * 255f + .5f).toInt().coerceIn(0, 255)
+                                        pout[(y0 * es + yy) * OW + x0 * es + xx] = (255 shl 24) or (cr shl 16) or (cg shl 8) or cb
+                                    }
+                                }
+                            }
+                            hechos++
+                            if (hechos % 4 == 0 || hechos == total) js("window.nativeSRp && window.nativeSRp(${JSONObject.quote(id)}, $hechos, $total)")
+                            x0 += paso
+                        }
+                        y0 += paso
+                    }
+                    val bm = Bitmap.createBitmap(pout, OW, OH, Bitmap.Config.ARGB_8888)
+                    val os = java.io.ByteArrayOutputStream(); bm.compress(Bitmap.CompressFormat.JPEG, 95, os); bm.recycle()
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(Base64.encodeToString(os.toByteArray(), Base64.NO_WRAP))})")
+                } catch (e: OutOfMemoryError) {
+                    try { birSes?.close() } catch (x: Exception) {}; birSes = null; birKey = ""
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, 'memoria')")
                 } catch (e: Throwable) {
                     js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
                 }
