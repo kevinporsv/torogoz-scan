@@ -1,6 +1,6 @@
 {
-  "versionCode": 36,
-  "versionName": "1.22.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.22.0/torogoz.apk",
-  "notas": "1.22.0: quitar fondo con IA en calidad alta (768) y máxima (1024), ONNX Runtime 1.29"
+  "versionCode": 37,
+  "versionName": "1.23.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.23.0/torogoz.apk",
+  "notas": "1.23.0: borrador mágico con IA (MI-GAN y LaMa), también al quitar personas; modelos desde Hugging Face"
 }
