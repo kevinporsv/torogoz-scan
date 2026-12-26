@@ -487,6 +487,12 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #sdLoupe{position:absolute;width:128px;height:128px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 12px #0008;pointer-events:none;background:#fff;z-index:3}
 #sdCv.px{image-rendering:pixelated}
 .sdplace{display:flex;align-items:center;gap:8px}
+.sdedge{display:flex;align-items:center;gap:6px}
+.sdedge>span{font-size:13px;font-weight:700;color:var(--soft);min-width:3.6em}
+.sdedge small{font-size:11px;color:var(--soft)}
+.sdedge input{flex:1;min-width:60px;accent-color:var(--g2);height:34px}
+.sdhalo{min-height:36px;padding:0 10px;font-size:12.5px;border-radius:var(--r-m);border:1px solid var(--line);background:transparent;color:var(--ink);white-space:nowrap}
+.sdhalo[aria-pressed=true]{background:var(--g2);border-color:var(--g2);color:#fff}
 .sdplace small{flex:1;color:var(--soft);font-size:12.5px}
 .sdplace button{min-height:38px;padding:0 12px;font-size:13px}
 #sdNote{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#14201ad9;color:#fff;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;white-space:nowrap;pointer-events:none}
@@ -5089,7 +5095,7 @@ $('toolGo').onclick = async () => {
 };
 
 /* ---------- Estudio de fotos: quitar fondo, fondos, sombra, tamaños, borrador mágico ---------- */
-const SD = { more: store.get('sdMore', false), hq: (q => q === true ? 'hq' : q || '')(store.get('sdHq', '')), items: [], i: 0, tab: 'bg', bg: store.get('sdBg', '#ffffff'), bgImg: null, shadow: store.get('sdSh', 'soft'), shOp: 45, fmt: store.get('sdFmt', '1:1'), margin: 10, adj: { b: 0, c: 0, s: 0 }, tool: 'wand', brush: 28, view: null };
+const SD = { edge: store.get('sdEdge', 0), dehalo: store.get('sdDehalo', true), cloneSrc: null, more: store.get('sdMore', false), hq: (q => q === true ? 'hq' : q || '')(store.get('sdHq', '')), items: [], i: 0, tab: 'bg', bg: store.get('sdBg', '#ffffff'), bgImg: null, shadow: store.get('sdSh', 'soft'), shOp: 45, fmt: store.get('sdFmt', '1:1'), margin: 10, adj: { b: 0, c: 0, s: 0 }, tool: 'wand', brush: 28, view: null };
 const SD_BGS = [['transparent', 'Transparente'], ['#ffffff', 'Blanco'], ['#111111', 'Negro'], ['#eceff1', 'Gris claro'], ['#f4ede1', 'Crema'], ['#dbeafb', 'Celeste'], ['#fbe1e7', 'Rosa'], ['#dcf3e6', 'Menta'],
   ['grad1', 'Degradado gris'], ['grad2', 'Degradado cálido'], ['portrait', 'Modo retrato'], ['gray', 'Color solo en la persona'], ['blur', 'Original desenfocado'], ['orig', 'Sin quitar el fondo'], ['img', 'Tu imagen']];
 const SD_FMTS = [['orig', 'Original', 'Igual'], ['1:1', '1:1', 'Tienda'], ['4:5', '4:5', 'Instagram'], ['3:4', '3:4', 'Catálogo'], ['9:16', '9:16', 'Historia'], ['16:9', '16:9', 'Portada'], ['2:3', '2:3', 'Póster'], ['sticker', 'Sticker', 'WhatsApp']];
@@ -5411,21 +5417,46 @@ function sdFg(it) {
   const wd = it.work.getContext('2d').getImageData(0, 0, W, H), hd = new ImageData(new Uint8ClampedArray(wd.data), W, H);
   let edge = 0;
   for (let i = 0; i < W * H; i++) { const a = m[4 * i + 3]; hd.data[4 * i + 3] = a > 242 ? 255 : 0; if (a > 6 && a < 243) edge++; }
-  if (!edge) { it.fg = it.work; return it.fg; }
+  if (!edge && !SD.dehalo) { it.fg = it.work; return it.fg; }
   hg.putImageData(hd, 0, 0);
   const r = Math.max(3, Math.round(Math.max(W, H) / 350));
   const bl = document.createElement('canvas'); bl.width = W; bl.height = H; const bg = bl.getContext('2d');
   bg.filter = `blur(${r}px)`; bg.drawImage(hard, 0, 0);
   const bd = bg.getImageData(0, 0, W, H).data, od = wd.data;
+  // limpiar halo: también los píxeles opacos cerca de la orilla (ahí queda el filo del fondo viejo)
+  let inn = null;
+  if (SD.dehalo) {
+    const band = Math.max(2, Math.round(Math.max(W, H) / 450));
+    const ic = document.createElement('canvas'); ic.width = W; ic.height = H; const ig = ic.getContext('2d');
+    ig.filter = `blur(${band}px)`; ig.drawImage(hard, 0, 0); inn = ig.getImageData(0, 0, W, H).data; ic.width = 0;
+  }
   for (let i = 0; i < W * H; i++) {
-    const a = m[4 * i + 3];
-    if (a > 6 && a < 243 && bd[4 * i + 3] > 8) { od[4 * i] = bd[4 * i]; od[4 * i + 1] = bd[4 * i + 1]; od[4 * i + 2] = bd[4 * i + 2]; }
+    const a = m[4 * i + 3]; if (a <= 6 || bd[4 * i + 3] <= 8) continue;
+    let t = a < 243 ? 1 : 0;
+    if (inn && a >= 243) t = Math.min(1, Math.max(0, (250 - inn[4 * i + 3]) / 110)) * 0.85;
+    if (t > 0) { od[4 * i] += (bd[4 * i] - od[4 * i]) * t; od[4 * i + 1] += (bd[4 * i + 1] - od[4 * i + 1]) * t; od[4 * i + 2] += (bd[4 * i + 2] - od[4 * i + 2]) * t; }
   }
   const fg = document.createElement('canvas'); fg.width = W; fg.height = H; fg.getContext('2d').putImageData(wd, 0, 0);
   hard.width = hard.height = bl.width = bl.height = 0;
   it.fg = fg; return fg;
 }
 const sdRatio = f => { const [a, b] = f.split(':').map(Number); return a / b; };
+/** Orilla: negativo contrae (borde más metido y firme), positivo suaviza */
+function sdEdgeMask(it) {
+  const v = SD.edge | 0; if (!v || !it.mask) return it.mask;
+  if (it._me && it._meK === v && it._meFg === it.fg && it._meM === it.mask) return it._me;
+  const W = it.mask.width, H = it.mask.height, u = Math.max(1, Math.max(W, H) / 900);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  if (v > 0) { g.filter = `blur(${(v * u).toFixed(1)}px)`; g.drawImage(it.mask, 0, 0); }
+  else {
+    g.filter = `blur(${(-v * u).toFixed(1)}px)`; g.drawImage(it.mask, 0, 0); g.filter = 'none';
+    const d = g.getImageData(0, 0, W, H), a = d.data, lo = 150 + Math.min(70, -v * 14);
+    for (let i = 3; i < a.length; i += 4) a[i] = Math.max(0, Math.min(255, (a[i] - lo) * 255 / (255 - lo)));
+    g.putImageData(d, 0, 0);
+  }
+  if (it._me) it._me.width = 0;
+  it._me = c; it._meK = v; it._meFg = it.fg; it._meM = it.mask; return c;
+}
 /** Arma la foto final (o la vista previa) */
 function sdCompose(it, maxSide) {
   const W0 = it.work.width, H0 = it.work.height;
@@ -5482,7 +5513,7 @@ function sdCompose(it, maxSide) {
   const cw = Math.round(W0 * k), ch = Math.round(H0 * k);
   const cc = document.createElement('canvas'); cc.width = cw; cc.height = ch;
   const cg = cc.getContext('2d'); cg.imageSmoothingQuality = 'high';
-  cg.drawImage(sdFg(it), 0, 0, cw, ch); cg.globalCompositeOperation = 'destination-in'; cg.drawImage(it.mask, 0, 0, cw, ch);
+  cg.drawImage(sdFg(it), 0, 0, cw, ch); cg.globalCompositeOperation = 'destination-in'; cg.drawImage(sdEdgeMask(it), 0, 0, cw, ch);
   const X = ox * k, Y = oy * k, op = SD.shOp / 100;
   if (sticker) {
     // borde blanco alrededor, como los stickers
@@ -5519,15 +5550,19 @@ function sdRetouchView(it, maxSide) {
   const W0 = it.work.width, H0 = it.work.height, k = Math.min(1, maxSide / Math.max(W0, H0));
   const out = document.createElement('canvas'); out.width = Math.round(W0 * k); out.height = Math.round(H0 * k);
   const g = out.getContext('2d');
-  if (SD.tool === 'erase' || SD.tool === 'rmp' || !it.mask) g.drawImage(it.work, 0, 0, out.width, out.height);
+  if (SD.tool === 'erase' || SD.tool === 'rmp' || SD.tool === 'clone' || !it.mask) g.drawImage(it.work, 0, 0, out.width, out.height);
   else {
     g.globalAlpha = 0.28; g.drawImage(it.work, 0, 0, out.width, out.height); g.globalAlpha = 1;
     const cc = document.createElement('canvas'); cc.width = out.width; cc.height = out.height; const cg = cc.getContext('2d');
     cg.drawImage(it.work, 0, 0, out.width, out.height); cg.globalCompositeOperation = 'destination-in'; cg.drawImage(it.mask, 0, 0, out.width, out.height);
     g.drawImage(cc, 0, 0);
   }
-  if (SD.stroke && SD.stroke.length) {
-    g.strokeStyle = SD.tool === 'keep' ? '#00a862aa' : '#e53935aa'; g.lineCap = g.lineJoin = 'round'; g.lineWidth = SD.stroke.w * k;
+  if (SD.tool === 'clone' && SD.cloneSrc) {
+    const [sx, sy] = [SD.cloneSrc[0] * k, SD.cloneSrc[1] * k], R = Math.max(10, out.width / 60);
+    for (const [col, lw] of [['#000a', 5], ['#fff', 2.5]]) { g.strokeStyle = col; g.lineWidth = lw * out.width / 1200; g.beginPath(); g.moveTo(sx - R, sy); g.lineTo(sx + R, sy); g.moveTo(sx, sy - R); g.lineTo(sx, sy + R); g.arc(sx, sy, R * 0.6, 0, 7); g.stroke(); }
+  }
+  if (SD.stroke && SD.stroke.length && SD.tool !== 'clone') {
+    g.strokeStyle = SD.tool === 'keep' ? '#00a862aa' : SD.tool === 'refine' ? '#2979ffaa' : '#e53935aa'; g.lineCap = g.lineJoin = 'round'; g.lineWidth = SD.stroke.w * k;
     g.beginPath(); SD.stroke.forEach(([x, y], n) => n ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k)); if (SD.stroke.length === 1) g.lineTo(SD.stroke[0][0] * k + 0.1, SD.stroke[0][1] * k); g.stroke();
   }
   return out;
@@ -5584,6 +5619,13 @@ function sdOpts() {
       if (moved) d.querySelector('button').onclick = () => { it.place = null; sdOpts(); sdRender(); };
       box.append(d);
     }
+    if (it && it.mask && SD.bg !== 'orig') {
+      const e = document.createElement('div'); e.className = 'sdedge';
+      e.innerHTML = `<span>Orilla</span><small>contraer</small><input type="range" min="-5" max="5" step="1" value="${SD.edge}" aria-label="Orilla: contraer o suavizar"><small>suavizar</small><button type="button" class="sdhalo" aria-pressed="${SD.dehalo}">Limpiar halo</button>`;
+      e.querySelector('input').oninput = ev => { SD.edge = +ev.target.value; store.set('sdEdge', SD.edge); sdRender(); };
+      e.querySelector('.sdhalo').onclick = () => { SD.dehalo = !SD.dehalo; store.set('sdDehalo', SD.dehalo); for (const x of SD.items) x.fg = null; sdOpts(); sdRender(); };
+      box.append(e);
+    }
     requestAnimationFrame(() => { const sel = row.querySelector('[aria-pressed=true]'); if (sel) sel.scrollIntoView({ inline: 'center', block: 'nearest' }); });
   } else if (SD.tab === 'shadow') {
     seg([['none', 'Ninguna'], ['soft', 'Suave'], ['floor', 'Al piso']], SD.shadow, v => { SD.shadow = v; store.set('sdSh', v); });
@@ -5592,7 +5634,7 @@ function sdOpts() {
     seg(SD_FMTS, SD.fmt, v => { SD.fmt = v; store.set('sdFmt', v); }, true); box.lastChild.classList.add('g3');
     if (SD.fmt !== 'orig') range('Margen', 'margin', 0, 30, SD.margin, v => { SD.margin = v; sdRender(); });
   } else if (SD.tab === 'fix') {
-    seg([['wand', 'Quitar', 'tocando'], ['wadd', 'Agregar', 'tocando'], ['cut', 'Pincel', 'quitar'], ['keep', 'Pincel', 'recuperar'], ['erase', 'Borrador', 'mágico'], ['rmp', 'Quitar', 'persona']], SD.tool, v => { SD.tool = v; }, true);
+    seg([['wand', 'Quitar', 'tocando'], ['wadd', 'Agregar', 'tocando'], ['cut', 'Pincel', 'quitar'], ['keep', 'Pincel', 'recuperar'], ['refine', 'Refinar', 'borde'], ['erase', 'Borrador', 'mágico'], ['clone', 'Clonar', 'zona'], ['rmp', 'Quitar', 'persona']], SD.tool, v => { SD.tool = v; }, true);
     box.lastChild.classList.add('sdtools');
     { const row = box.lastChild, on = row.querySelector('[aria-pressed=true]'); if (on) requestAnimationFrame(() => { const l = on.offsetLeft - row.offsetLeft, r = l + on.offsetWidth; if (l < row.scrollLeft) row.scrollLeft = l - 8; else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 8; }); }
     const r = document.createElement('div'); r.className = 'sdrow';
@@ -5602,6 +5644,11 @@ function sdOpts() {
     $('sdUndo').disabled = !(it && it.undo && it.undo.length);
     $('sdRedo').disabled = !(it && it.redo && it.redo.length);
     $('sdUndo').onclick = sdUndo; $('sdRedo').onclick = sdRedo;
+    if (SD.tool === 'clone' && SD.cloneSrc) {
+      const d = document.createElement('div'); d.className = 'sdplace';
+      d.innerHTML = '<small>Origen elegido (la cruz en la foto)</small><button type="button">Cambiar origen</button>';
+      d.querySelector('button').onclick = () => { SD.cloneSrc = null; sdOpts(); sdRender(); }; box.append(d);
+    }
     // opciones que no se usan siempre: plegadas para dejar espacio a la foto
     const more = document.createElement('div'); more.className = 'sdmore'; more.hidden = !SD.more;
     const qname = SD.tool === 'erase' || SD.tool === 'rmp' ? `Borrador: ${({ '': 'rápido', good: 'bueno', max: 'máximo' })[SD.eq || '']}` : `Recorte: ${({ '': 'rápida', hq: 'alta', max: 'máxima' })[SD.hq || '']}`;
@@ -5651,7 +5698,7 @@ function sdOpts() {
     }
     box = realBox; box.append(more);
     const p = document.createElement('p'); p.className = 'sdlab';
-    p.textContent = SD.tool === 'wadd' ? 'Toca lo que falta y quieres conservar' : SD.tool === 'rmp' ? 'Toca a la persona que quieres quitar' : SD.tool === 'wand' ? 'Toca lo que sobra y se quita solo' : SD.tool === 'erase' ? 'Pinta lo que quieras borrar de la foto' : SD.tool === 'cut' ? 'Pinta lo que sobra' : 'Pinta lo que falta';
+    p.textContent = SD.tool === 'refine' ? 'Pinta sobre la orilla difícil (pelo, dedos) y la IA la rehace' : SD.tool === 'clone' ? (SD.cloneSrc ? 'Pinta donde quieras copiar el origen' : 'Toca el punto que quieres copiar (origen)') : SD.tool === 'wadd' ? 'Toca lo que falta y quieres conservar' : SD.tool === 'rmp' ? 'Toca a la persona que quieres quitar' : SD.tool === 'wand' ? 'Toca lo que sobra y se quita solo' : SD.tool === 'erase' ? 'Pinta lo que quieras borrar de la foto' : SD.tool === 'cut' ? 'Pinta lo que sobra' : 'Pinta lo que falta';
     box.insertBefore(p, box.firstChild);
   } else if (SD.tab === 'light') {
     if (it && it.mask) seg([[false, 'Toda la foto'], [true, 'Solo persona u objeto']], !!SD.lightFg, v => { SD.lightFg = v; });
@@ -5738,11 +5785,13 @@ function sdToWork(e) {
 let sdTapP = null;
 sdCv.addEventListener('pointerdown', e => {
   if (SD.tab !== 'fix') return;
-  if (SD.tool === 'wand' || SD.tool === 'wadd' || SD.tool === 'rmp') { e.preventDefault(); sdTapP = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), pt: sdToWork(e) }; return; }
-  const it = sdCur(); if (!it || (SD.tool !== 'erase' && !it.mask)) { if (SD.tool !== 'erase') toast('Primero hay que quitar el fondo.'); return; }
+  if (SD.tool === 'wand' || SD.tool === 'wadd' || SD.tool === 'rmp' || (SD.tool === 'clone' && !SD.cloneSrc)) { e.preventDefault(); sdTapP = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), pt: sdToWork(e), clone: SD.tool === 'clone' }; return; }
+  const it = sdCur(); const photoTool = SD.tool === 'erase' || SD.tool === 'clone';
+  if (!it || (!photoTool && !it.mask)) { if (!photoTool) toast('Primero hay que quitar el fondo.'); return; }
   sdCv.setPointerCapture(e.pointerId); e.preventDefault();
   const r = sdCv.getBoundingClientRect();
   SD.stroke = [sdToWork(e)]; SD.stroke.w = SD.brush * it.work.width / r.width;
+  if (SD.tool === 'clone') SD.stroke.off = [SD.cloneSrc[0] - SD.stroke[0][0], SD.cloneSrc[1] - SD.stroke[0][1]];
   sdRender();
 });
 sdCv.addEventListener('pointermove', e => {
@@ -5750,8 +5799,15 @@ sdCv.addEventListener('pointermove', e => {
   const it = sdCur(), p = sdToWork(e), q = SD.stroke[SD.stroke.length - 1]; SD.stroke.push(p);
   // se dibuja solo el tramo nuevo (sin recomponer la foto entera)
   const k = sdCv.width / it.work.width, g = sdCv.getContext('2d');
-  g.strokeStyle = SD.tool === 'keep' ? '#00a862aa' : '#e53935aa'; g.lineCap = g.lineJoin = 'round'; g.lineWidth = SD.stroke.w * k;
-  g.beginPath(); g.moveTo(q[0] * k, q[1] * k); g.lineTo(p[0] * k, p[1] * k); g.stroke();
+  if (SD.tool === 'clone') {
+    const [ox, oy] = SD.stroke.off, rr = SD.stroke.w / 2 * k, n = Math.max(1, Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) * k / Math.max(1, rr / 2)));
+    g.save(); g.beginPath();
+    for (let j = 0; j <= n; j++) { const x = (q[0] + (p[0] - q[0]) * j / n) * k, y = (q[1] + (p[1] - q[1]) * j / n) * k; g.moveTo(x + rr, y); g.arc(x, y, rr, 0, 7); }
+    g.clip(); g.drawImage(it.work, ox * k * -1 + 0, oy * k * -1 + 0, sdCv.width, sdCv.height); g.restore();
+  } else {
+    g.strokeStyle = SD.tool === 'keep' ? '#00a862aa' : SD.tool === 'refine' ? '#2979ffaa' : '#e53935aa'; g.lineCap = g.lineJoin = 'round'; g.lineWidth = SD.stroke.w * k;
+    g.beginPath(); g.moveTo(q[0] * k, q[1] * k); g.lineTo(p[0] * k, p[1] * k); g.stroke();
+  }
   sdLoupe(e, p);
 });
 /** Lupa: lo que queda bajo el dedo, ampliado, con el tamaño del pincel */
@@ -5784,6 +5840,39 @@ const sdUp = async () => {
   const rx = Math.max(0, Math.floor(x1 - pad)), ry = Math.max(0, Math.floor(y1 - pad)), rw = Math.min(W, Math.ceil(x2 + pad)) - rx, rh = Math.min(H, Math.ceil(y2 + pad)) - ry;
   if (rw < 2 || rh < 2) return sdRender();
   const draw = (g, ww = w) => { g.lineCap = g.lineJoin = 'round'; g.lineWidth = ww; g.beginPath(); s.forEach(([x, y], n) => n ? g.lineTo(x - rx, y - ry) : g.moveTo(x - rx, y - ry)); if (s.length === 1) g.lineTo(s[0][0] - rx + 0.1, s[0][1] - ry); g.stroke(); };
+  if (SD.tool === 'clone') {
+    // copia de la foto desde el origen, con orilla suave
+    const wg = it.work.getContext('2d'); sdPush(it, { kind: 'work', x: rx, y: ry, data: wg.getImageData(rx, ry, rw, rh) });
+    const [ox, oy] = s.off, t = document.createElement('canvas'); t.width = rw; t.height = rh; const tg = t.getContext('2d');
+    tg.drawImage(it.work, -(rx + ox), -(ry + oy));
+    const mk = document.createElement('canvas'); mk.width = rw; mk.height = rh; const mg = mk.getContext('2d'); mg.strokeStyle = '#fff'; mg.filter = `blur(${Math.max(0.5, w / 14).toFixed(1)}px)`; draw(mg);
+    tg.globalCompositeOperation = 'destination-in'; tg.drawImage(mk, 0, 0); wg.drawImage(t, rx, ry); t.width = mk.width = 0;
+    it.fg = null; sdOpts(); sdRender(); return;
+  }
+  if (SD.tool === 'refine') {
+    const key = (HQKEY[SD.hq] && modelReady(HQKEY[SD.hq])) ? HQKEY[SD.hq] : modelReady('birefnet') ? 'birefnet' : modelReady('birefnet1024') ? 'birefnet1024' : null;
+    if (!key) { sdRender(); if (await ensureModel('birefnet')) toast('Listo: vuelve a pintar sobre la orilla.'); return; }
+    busy('Refinando la orilla…'); await frame();
+    // zona cuadrada alrededor del trazo, con contexto: el modelo la ve ampliada y saca más detalle
+    const bw = x2 - x1 + w, bh = y2 - y1 + w, side = Math.min(Math.max(W, H), Math.max(256, Math.round(Math.max(bw, bh) * 1.6)));
+    const cw = Math.min(W, side), ch = Math.min(H, side);
+    const cx0 = Math.round(Math.min(W - cw, Math.max(0, (x1 + x2) / 2 - cw / 2))), cy0 = Math.round(Math.min(H - ch, Math.max(0, (y1 + y2) / 2 - ch / 2)));
+    try {
+      const crop = document.createElement('canvas'); crop.width = cw; crop.height = ch; crop.getContext('2d').drawImage(it.work, cx0, cy0, cw, ch, 0, 0, cw, ch);
+      const b64 = await natCall('birefnetMask', await toB64(await toBlob(crop, 'image/jpeg', 0.94), 1024), key);
+      const img = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
+      const nm = document.createElement('canvas'); nm.width = cw; nm.height = ch; const ng = nm.getContext('2d'); ng.imageSmoothingQuality = 'high'; ng.drawImage(img, 0, 0, cw, ch);
+      // solo dentro de lo pintado (con orilla suave) se toma lo nuevo
+      const sm = document.createElement('canvas'); sm.width = cw; sm.height = ch; const sg = sm.getContext('2d'); sg.strokeStyle = '#fff'; sg.filter = `blur(${Math.max(1, w / 10).toFixed(1)}px)`;
+      sg.translate(rx - cx0, ry - cy0); draw(sg);
+      const g = it.mask.getContext('2d'); sdPush(it, { kind: 'mask', x: cx0, y: cy0, data: g.getImageData(cx0, cy0, cw, ch) });
+      const od = g.getImageData(cx0, cy0, cw, ch), N = ng.getImageData(0, 0, cw, ch).data, Sm = sg.getImageData(0, 0, cw, ch).data, A = od.data;
+      for (let i = 3; i < A.length; i += 4) { const t = Sm[i] / 255; if (t > 0) { A[i] = A[i] + (N[i] - A[i]) * t; A[i - 3] = A[i - 2] = A[i - 1] = 255; } }
+      g.putImageData(od, cx0, cy0); crop.width = nm.width = sm.width = 0;
+      it.bbox = sdBBox(it.mask) || it.bbox; it.fg = null;
+    } catch (e) { toast(String(e && e.message || e).includes('memoria') ? 'Falta memoria para refinar esta zona.' : 'No se pudo refinar la orilla.'); }
+    unbusy(); sdOpts(); sdRender(); return;
+  }
   if (SD.tool === 'erase') {
     const ek = ERKEY[SD.eq]; let ai = !!(ek && modelReady(ek));
     if (!ai && !(await needCV())) return;
@@ -5827,6 +5916,7 @@ sdCv.addEventListener('pointerup', sdUp); sdCv.addEventListener('pointercancel',
 sdCv.addEventListener('pointerup', e => {
   const p = sdTapP; sdTapP = null;
   if (!p || p.id !== e.pointerId || SDZ.busy() || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 14 || Date.now() - p.t > 900) return;
+  if (p.clone) { SD.cloneSrc = p.pt; sdOpts(); sdRender(); return; }
   if (SD.tool === 'rmp') return sdRemovePerson(p.pt);
   const it = sdCur(); if (!it || !it.mask) return toast('Primero hay que quitar el fondo.');
   sdWand(p.pt, SD.tool === 'wadd');
