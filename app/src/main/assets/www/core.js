@@ -248,6 +248,17 @@
       S._dbg = { dE: +dE.toFixed(1), Lout: +(o[0] * 100 / 255).toFixed(1), sdOut: +(os[0] * 100 / 255).toFixed(1), chroma: +Math.hypot(o[1] - 128, o[2] - 128).toFixed(1) };
       // afuera: claro, parejo, sin color fuerte y casi igual al papel de adentro
       res = o[0] * 100 / 255 > 70 && os[0] * 100 / 255 < 12 && Math.hypot(o[1] - 128, o[2] - 128) < 14 && dE < 6;
+      // fondo oscuro que se mete por huecos de la orilla: son varios recuadros (pantalla en modo oscuro), no una hoja
+      if (!res && o[0] * 100 / 255 < 30 && os[0] * 100 / 255 < 1.5) {
+        const Lc = new cv.Mat(), dk = new cv.Mat(), mv2 = new cv.MatVector();
+        cv.split(lab, mv2); mv2.get(0).copyTo(Lc); mv2.delete();
+        cv.threshold(Lc, dk, o[0] + 20, 255, cv.THRESH_BINARY_INV);
+        cv.bitwise_and(dk, ring, dk);
+        const frac = cv.countNonZero(dk) / Math.max(1, cv.countNonZero(ring));
+        S._dbg.huecos = +frac.toFixed(3);
+        if (frac > 0.15) res = true;
+        del(Lc, dk);
+      }
       del(mo, so, mi, si);
     } else S._dbg = { outA };
     del(mask, mv, pm, outside, ker, inner, ring);
@@ -367,7 +378,8 @@
     const kb = cv.Mat.ones(15, 15, cv.CV_8U);
     cv.morphologyEx(gray, bgM, cv.MORPH_CLOSE, kb); kb.delete();
     cv.threshold(bgM, bgM, 175, 255, cv.THRESH_BINARY);
-    cv.bitwise_and(inkP, bgM, inkP); bgM.delete();
+    cv.bitwise_and(inkP, bgM, inkP);
+    const bright = bgM; // zonas claras de papel; se separan por lo oscuro (mesa, fondo)
     del(blur, gray, ed, k5, k3);
 
     // Los mejores candidatos se recalifican permitiendo lados curvos
@@ -408,15 +420,22 @@
       // se cuenta un margen de 2 % hacia afuera como parte del candidato (orillas y sombras)
       const kd = cv.Mat.ones(Math.max(3, Math.round(Math.max(W, H) * 0.02)), Math.max(3, Math.round(Math.max(W, H) * 0.02)), cv.CV_8U);
       cv.dilate(pm, pm, kd); kd.delete();
-      const all = cv.countNonZero(inkP), inn = new cv.Mat(); cv.bitwise_and(inkP, pm, inn);
-      const ins = cv.countNonZero(inn);
-      inkOut = all ? (all - ins) / all : 0;
+      // solo cuenta la tinta sobre el MISMO papel (unida al de adentro); otra hoja aparte no cuenta
+      const lbl = new cv.Mat(); cv.connectedComponents(bright, lbl, 8, cv.CV_32S);
+      const L32 = lbl.data32S, PM = pm.data, IK = inkP.data, own = new Set();
+      const er = new cv.Mat(), ke = cv.Mat.ones(9, 9, cv.CV_8U); cv.erode(pm, er, ke); ke.delete();
+      const ER = er.data; for (let i = 0; i < ER.length; i += 3) if (ER[i] && L32[i]) own.add(L32[i]);
+      let all = 0, outC = 0;
+      for (let i = 0; i < IK.length; i++) if (IK[i] && own.has(L32[i])) { all++; if (!PM[i]) outC++; }
+      del(lbl, er);
+      const inn = new cv.Mat(), ins = all - outC;
+      inkOut = all ? outC / all : 0;
       if (S._trace) S._trace.push(['tintaFuera', +inkOut.toFixed(3), all - ins]);
       // tinta afuera = el contorno elegido es un recuadro DENTRO de la hoja: la foto ya es la hoja
-      if (inkOut > 0.1 && all - ins > 0.002 * A) { del(pm, pv, pp, inn, inkP, lab2); return { pts: null, score: 1, flat: true, ink: true, more: [] }; }
+      if (inkOut > 0.1 && all - ins > 0.002 * A) { del(pm, pv, pp, inn, inkP, bright, lab2); return { pts: null, score: 1, flat: true, ink: true, more: [] }; }
       del(pm, pv, pp, inn);
     }
-    inkP.delete();
+    del(inkP, bright);
     if (!best) { del(lab2); return null; }
     const cl = v => Math.min(1, Math.max(0, v));
     const pts = best.q.concat(best.mids).flatMap(p => [cl(p.x / W), cl(p.y / H)]);
