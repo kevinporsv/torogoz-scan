@@ -1,0 +1,23 @@
+name: Exportar modelos
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  uvdoc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Exportar UVDoc a ONNX
+        run: |
+          git clone --depth 1 https://github.com/tanguymagne/UVDoc.git
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install onnx onnxruntime numpy opencv-python-headless
+          python tools/export_uvdoc.py
+          ls -la uvdoc_grid.onnx
+      - name: Publicar en la release "modelos"
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view modelos >/dev/null 2>&1 || gh release create modelos --title "Modelos" --notes "Modelos que se incluyen al compilar. UVDoc: MIT, tanguymagne/UVDoc." --prerelease
+          gh release upload modelos uvdoc_grid.onnx --clobber
