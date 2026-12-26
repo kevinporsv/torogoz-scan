@@ -5101,11 +5101,11 @@ $('toolGo').onclick = async () => {
 };
 
 /* ---------- Estudio de fotos: quitar fondo, fondos, sombra, tamaños, borrador mágico ---------- */
-const SD = { deco: Object.assign({ theme: '', fall: '', hat: '', frame: '', text: '' }, store.get('sdDeco2', {})), edge: store.get('sdEdge', 0), dehalo: store.get('sdDehalo', true), cloneSrc: null, more: store.get('sdMore', false), hq: (q => q === true ? 'hq' : q || '')(store.get('sdHq', '')), items: [], i: 0, tab: 'bg', bg: store.get('sdBg', '#ffffff'), bgImg: null, shadow: store.get('sdSh', 'soft'), shOp: 45, fmt: store.get('sdFmt', '1:1'), margin: 10, adj: { b: 0, c: 0, s: 0 }, tool: 'wand', brush: 28, view: null };
+const SD = { deco: Object.assign({ theme: '', fall: '', hat: '', frame: '', text: '' }, store.get('sdDeco2', {})), edge: store.get('sdEdge', 0), dehalo: store.get('sdDehalo', true), cloneSrc: null, more: store.get('sdMore', false), hq: (q => q === true ? 'hq' : q || '')(store.get('sdHq', '')), items: [], i: 0, tab: 'bg', bg: (b => b === 'ai' || b === 'img' ? '#ffffff' : b)(store.get('sdBg', '#ffffff')), bgImg: null, shadow: store.get('sdSh', 'soft'), shOp: 45, fmt: store.get('sdFmt', '1:1'), margin: 10, adj: { b: 0, c: 0, s: 0 }, tool: 'wand', brush: 28, view: null };
 const SD_BGS = [['transparent', 'Transparente'], ['#ffffff', 'Blanco'], ['#111111', 'Negro'], ['#eceff1', 'Gris claro'], ['#f4ede1', 'Crema'], ['#dbeafb', 'Celeste'], ['#fbe1e7', 'Rosa'], ['#dcf3e6', 'Menta'],
   ['xmas_bokeh', 'Luces navideñas'], ['xmas_snow', 'Noche nevada'], ['xmas_red', 'Rojo y dorado'], ['xmas_pine', 'Pino navideño'],
   ['th_gold', 'Dorado de fiesta'], ['th_fireworks', 'Fuegos artificiales'], ['th_balloons', 'Globos'], ['th_hearts', 'Corazones'], ['th_grad', 'Graduación'],
-  ['grad1', 'Degradado gris'], ['grad2', 'Degradado cálido'], ['portrait', 'Modo retrato'], ['gray', 'Color solo en la persona'], ['blur', 'Original desenfocado'], ['orig', 'Sin quitar el fondo'], ['img', 'Tu imagen']];
+  ['grad1', 'Degradado gris'], ['grad2', 'Degradado cálido'], ['portrait', 'Modo retrato'], ['gray', 'Color solo en la persona'], ['blur', 'Original desenfocado'], ['orig', 'Sin quitar el fondo'], ['ai', 'Creado con IA'], ['img', 'Tu imagen']];
 const SD_FMTS = [['orig', 'Original', 'Igual'], ['1:1', '1:1', 'Tienda'], ['4:5', '4:5', 'Instagram'], ['3:4', '3:4', 'Catálogo'], ['9:16', '9:16', 'Historia'], ['16:9', '16:9', 'Portada'], ['2:3', '2:3', 'Póster'], ['sticker', 'Sticker', 'WhatsApp']];
 const sdCv = $('sdCv');
 const sdCur = () => SD.items[SD.i];
@@ -5449,6 +5449,45 @@ function sdFg(it) {
   it.fg = fg; return fg;
 }
 const sdRatio = f => { const [a, b] = f.split(':').map(Number); return a / b; };
+/* ---- Fondo creado con IA desde texto: solo se envía el texto, nunca la foto ---- */
+const AI_IDEAS = ['Plaza con árbol de Navidad y luces de noche', 'Playa al atardecer', 'Estudio fotográfico con luz suave', 'Jardín lleno de flores', 'Ciudad de noche con luces desenfocadas', 'Salón de fiesta con globos', 'Bosque con niebla al amanecer', 'Montañas nevadas', 'Oficina moderna y luminosa', 'Fuegos artificiales sobre la ciudad'];
+let aiLast = 0;
+async function sdAiBg(again) {
+  const it = sdCur(); if (!it || !it.mask) return toast('Primero hay que quitar el fondo.');
+  if (!(NAT && AndroidBridge.fetchImage)) return toast('El fondo con IA funciona en la app del teléfono, con internet.');
+  let prompt = again;
+  if (!prompt) {
+    const recent = store.get('aiRecent', []);
+    const opts = [...recent.map(r => ({ label: '↺ ' + r, v: r })), ...AI_IDEAS.filter(x => !recent.includes(x)).map(x => ({ label: x, v: x })), { label: 'Escribir otro…', v: '__otro' }];
+    prompt = await pickOption('Fondo creado con IA', 'Describe el lugar. Solo se envía el texto; tu foto no sale del teléfono.', opts);
+    if (prompt === '__otro') prompt = await askText('', 'Describe el fondo', 'Crear');
+    prompt = (prompt || '').trim(); if (!prompt) return;
+    store.set('aiRecent', [prompt, ...recent.filter(x => x !== prompt)].slice(0, 4));
+  }
+  // el servicio gratuito acepta un pedido cada 15 s
+  const wait = Math.ceil((aiLast + 15500 - Date.now()) / 1000);
+  busy(wait > 0 ? `Esperando ${wait} s para pedir otro fondo…` : 'Creando el fondo con IA…');
+  for (let s = wait; s > 0; s--) { $('busyTxt').textContent = `Esperando ${s} s para pedir otro fondo…`; await new Promise(r => setTimeout(r, 1000)); }
+  $('busyTxt').textContent = 'Creando el fondo con IA… (puede tardar hasta un minuto)';
+  // medida según el formato elegido (o la foto)
+  const r = SD.fmt && SD.fmt !== 'orig' && SD.fmt !== 'sticker' ? sdRatio(SD.fmt) : it.work.width / it.work.height;
+  const W = r >= 1 ? 1024 : Math.round(1024 * r / 8) * 8, H = r >= 1 ? Math.round(1024 / r / 8) * 8 : 1024;
+  const seed = Math.floor(Math.random() * 1e6);
+  const text = `${prompt}, fondo fotográfico realista, sin personas, sin texto, alta calidad`;
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(text)}?width=${W}&height=${H}&seed=${seed}&nologo=true&model=flux`;
+  aiLast = Date.now();
+  try {
+    const b64 = await natCall('fetchImage', url);
+    const blob = await (await fetch('data:image/jpeg;base64,' + b64)).blob();
+    const bmp = await createImageBitmap(blob);
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close && bmp.close();
+    SD.aiImg = c; SD.aiPrompt = prompt; SD.aiUrl = scaledCanvas(c, c.width, c.height, 120).toDataURL('image/jpeg', 0.8); SD.bg = 'ai';
+    unbusy(); sdOpts(); sdRender();
+  } catch (e) {
+    unbusy(); const m = String(e && e.message || e);
+    toast(m.includes('internet') ? 'Sin internet: el fondo con IA necesita conexión.' : m.includes('espera') ? 'El servicio está ocupado. Prueba de nuevo en unos segundos.' : m.includes('tardó') ? 'El servicio tardó demasiado. Prueba de nuevo.' : 'No se pudo crear el fondo. Prueba de nuevo o con otras palabras.');
+  }
+}
 /* ---- Temas navideños: todo se dibuja en la app (sin descargas) ---- */
 function sdRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function sdThemeBg(g, w, h, kind) {
@@ -5686,7 +5725,8 @@ function sdCompose0(it, maxSide) {
   else if (SD.bg.startsWith('xmas_') || SD.bg.startsWith('th_')) sdThemeBg(g, out.width, out.height, SD.bg);
   else if (SD.bg === 'blur') cover(it.work, Math.max(6, Math.round(out.width * 0.025)));
   else if (SD.bg === 'img' && SD.bgImg) cover(SD.bgImg);
-  else if (SD.bg !== 'transparent' && SD.bg !== 'img') { g.fillStyle = SD.bg; g.fillRect(0, 0, out.width, out.height); }
+  else if (SD.bg === 'ai' && SD.aiImg) cover(SD.aiImg);
+  else if (SD.bg !== 'transparent' && SD.bg !== 'img' && SD.bg !== 'ai') { g.fillStyle = SD.bg; g.fillRect(0, 0, out.width, out.height); }
   // objeto recortado
   const cw = Math.round(W0 * k), ch = Math.round(H0 * k);
   const cc = document.createElement('canvas'); cc.width = cw; cc.height = ch;
@@ -5787,12 +5827,19 @@ function sdOpts() {
       else if (v === 'portrait' || v === 'gray') { const u = it && it.thumb; b.style.background = u ? `center/cover url(${u})` : 'var(--mist)'; b.style.filter = v === 'gray' ? 'grayscale(1)' : 'blur(1.2px)'; }
       else if (v === 'blur' || v === 'orig') { const u = it && it.thumb; b.style.background = u ? `center/cover url(${u})` : 'var(--mist)'; if (v === 'blur') b.style.filter = 'blur(.6px) saturate(.8)'; if (v === 'orig') b.innerHTML = ''; }
       else if (v === 'img') { b.innerHTML = ic('plus', 's'); b.style.background = SD.bgImgUrl ? `center/cover url(${SD.bgImgUrl})` : 'var(--card)'; }
+      else if (v === 'ai') { b.innerHTML = SD.aiUrl ? '' : ic('wand', 's'); b.style.background = SD.aiUrl ? `center/cover url(${SD.aiUrl})` : 'linear-gradient(135deg,#7f5af0,#2cb1bc)'; b.style.color = '#fff'; }
       else b.style.background = v;
-      b.onclick = () => { if (v === 'img' && (!SD.bgImg || SD.bg === 'img')) { $('sdBgIn').click(); return; } SD.bg = v; if (v !== 'img') store.set('sdBg', v); sdOpts(); sdRender(); };
+      b.onclick = () => { if (v === 'img' && (!SD.bgImg || SD.bg === 'img')) { $('sdBgIn').click(); return; } if (v === 'ai' && (!SD.aiImg || SD.bg === 'ai')) { sdAiBg(); return; } SD.bg = v; if (v !== 'img' && v !== 'ai') store.set('sdBg', v); sdOpts(); sdRender(); };
       row.append(b);
     }
     box.append(row);
     const p = document.createElement('p'); p.className = 'sdlab'; p.textContent = (SD_BGS.find(x => x[0] === SD.bg) || [, ''])[1] + (it && it.err && SD.bg !== 'orig' ? ' · ' + it.err : ''); box.append(p);
+    if (SD.bg === 'ai' && SD.aiImg) {
+      const d = document.createElement('div'); d.className = 'sdplace';
+      d.innerHTML = '<small></small><button type="button">Otra versión</button><button type="button">Cambiar</button>';
+      d.querySelector('small').textContent = '«' + SD.aiPrompt + '»';
+      const [b1, b2] = d.querySelectorAll('button'); b1.onclick = () => sdAiBg(SD.aiPrompt); b2.onclick = () => sdAiBg(); box.append(d);
+    }
     if (sdPlaceOn()) {
       const pl = it.place, moved = pl && (pl.dx || pl.dy || pl.s !== 1 || pl.r);
       const d = document.createElement('div'); d.className = 'sdplace';

@@ -1205,6 +1205,39 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        /** Descarga una imagen creada con IA (solo del servicio de fondos). Devuelve la imagen en base64. */
+        @JavascriptInterface fun fetchImage(id: String, url: String) {
+            Thread {
+                try {
+                    var u = java.net.URL(url)
+                    if (u.protocol != "https" || u.host != "image.pollinations.ai") throw IllegalArgumentException("dirección no permitida")
+                    var con: java.net.HttpURLConnection? = null; var saltos = 0
+                    while (true) {
+                        con = u.openConnection() as java.net.HttpURLConnection
+                        con.connectTimeout = 20000; con.readTimeout = 150000; con.instanceFollowRedirects = false
+                        con.setRequestProperty("User-Agent", "Documenta/1")
+                        val code = con.responseCode
+                        if (code in 300..399 && saltos < 4) { val n = java.net.URL(u, con.getHeaderField("Location")); con.disconnect(); if (n.protocol != "https") throw IllegalStateException("redirección no segura"); u = n; saltos++; continue }
+                        if (code == 429) throw IllegalStateException("espera")
+                        if (code != 200) throw IllegalStateException("El servicio respondió $code")
+                        break
+                    }
+                    val tipo = con!!.contentType ?: ""
+                    if (!tipo.startsWith("image/")) throw IllegalStateException("El servicio no devolvió una imagen")
+                    val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(65536); var tot = 0
+                    con.inputStream.use { ins -> while (true) { val n = ins.read(buf); if (n < 0) break; tot += n; if (tot > 15_000_000) throw IllegalStateException("imagen demasiado grande"); out.write(buf, 0, n) } }
+                    con.disconnect()
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))})")
+                } catch (e: java.net.UnknownHostException) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, 'sin internet')")
+                } catch (e: java.net.SocketTimeoutException) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, 'tardó demasiado')")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }.start()
+        }
+
         @JavascriptInterface fun birefnetMask(id: String, b64: String, key: String) {
             hiloModelos.execute {
                 try {
