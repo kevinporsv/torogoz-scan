@@ -428,13 +428,14 @@ class MainActivity : FragmentActivity() {
     @Volatile private var samDec: ai.onnxruntime.OrtSession? = null
     @Volatile private var samKey = ""
     private var samEmb: List<Pair<java.nio.FloatBuffer, LongArray>> = emptyList()
+    @Volatile private var daSes: ai.onnxruntime.OrtSession? = null
     private fun cerrarSam() { try { samEnc?.close(); samDec?.close() } catch (e: Exception) {}; samEnc = null; samDec = null; samKey = ""; samEmb = emptyList() }
 
     /** Si Android pide memoria, se suelta el modelo grande (se vuelve a cargar en el próximo uso) */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            hiloModelos.execute { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = ""; cerrarSam() }
+            hiloModelos.execute { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = ""; cerrarSam(); try { daSes?.close() } catch (e: Exception) {}; daSes = null }
         }
     }
     /** Modelos que se descargan la primera vez que se usan (repositorio kevinporsv/torogoz-modelos) */
@@ -447,7 +448,8 @@ class MainActivity : FragmentActivity() {
             "sam2enc" to ModelStore.Modelo("Seleccionar tocando (análisis)", "sam2/sam2_tiny_encoder_int8.onnx", "bb93629d897c07493b3df46b1e40b2a27c9211f0ae623c748c6e801910bd730c", 53002795L),
             "sam2dec" to ModelStore.Modelo("Seleccionar tocando (toques)", "sam2/sam2_tiny_decoder.onnx", "63584aef6183aa030df71fcef826fab3a55ab32853c3c075cf3d7cda6d6ca106", 21162352L),
             "esrgan" to ModelStore.Modelo("Mejorar fotos: nítido", "esrgan/realesr_general_x4v3_t128.onnx", "a7cd14832b3fb84623c688c841c41b829ff62873b89bdc89943e6e1a1a8420c1", 4876685L),
-            "swin2sr" to ModelStore.Modelo("Mejorar fotos: natural", "swin2sr/swin2sr_realworld_x4.onnx", "987d88b356554161cbb8f67b7a8f4162cad6dc147839c344e3d5142140f25d6f", 53827735L)
+            "swin2sr" to ModelStore.Modelo("Mejorar fotos: natural", "swin2sr/swin2sr_realworld_x4.onnx", "987d88b356554161cbb8f67b7a8f4162cad6dc147839c344e3d5142140f25d6f", 53827735L),
+            "docaligner" to ModelStore.Modelo("Bordes de documentos", "docaligner/docaligner-fastvit-sa24.onnx", "7f9f5a8935b2eb22b3ee0245d34996063f54562df390d34714af2d76928695bc", 83084930L)
         )
     private val modelos by lazy { ModelStore(this, catalogo) }
     private val hiloModelos = Executors.newSingleThreadExecutor()
@@ -905,6 +907,7 @@ class MainActivity : FragmentActivity() {
         @JavascriptInterface fun modelDelete(k: String) {
             grupos[k]?.let { g -> hiloModelos.execute { cerrarSam() }; g.forEach { modelos.borrar(it) }; return }
             if (k == "uvdoc") { try { uvSes?.close() } catch (e: Exception) {}; uvSes = null }
+            if (k == "docaligner") hiloModelos.execute { try { daSes?.close() } catch (e: Exception) {}; daSes = null }
             if (k == birKey) { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = "" }
             modelos.borrar(k)
         }
@@ -1141,6 +1144,60 @@ class MainActivity : FragmentActivity() {
                     js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(Base64.encodeToString(os.toByteArray(), Base64.NO_WRAP))})")
                 } catch (e: OutOfMemoryError) {
                     try { birSes?.close() } catch (x: Exception) {}; birSes = null; birKey = ""
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, 'memoria')")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+
+        /** Esquinas de un documento con DocAligner (Apache 2.0). Llega la foto (se estira a 256×256).
+            Devuelve JSON {pts:[x0,y0,…,x3,y3] en 0..1 (arriba-izq., arriba-der., abajo-der., abajo-izq.), conf: mínimo de las 4 esquinas} */
+        @JavascriptInterface fun docCorners(id: String, b64: String) {
+            hiloModelos.execute {
+                try {
+                    val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
+                    val ses = daSes ?: env.createSession(modelos.ruta("docaligner") ?: throw IllegalStateException("Falta descargar el modelo"),
+                        ai.onnxruntime.OrtSession.SessionOptions().apply { setIntraOpNumThreads(4) }).also { daSes = it }
+                    val by = Base64.decode(b64, Base64.DEFAULT)
+                    val s0 = BitmapFactory.decodeByteArray(by, 0, by.size) ?: throw IllegalArgumentException("imagen no válida")
+                    val R = 256; val n = R * R
+                    val bm = if (s0.width == R && s0.height == R) s0 else Bitmap.createScaledBitmap(s0, R, R, true).also { s0.recycle() }
+                    val px = IntArray(n); bm.getPixels(px, 0, R, 0, 0, R, R); bm.recycle()
+                    val fb = java.nio.FloatBuffer.allocate(3 * n)
+                    for (i in 0 until n) {   // el modelo espera BGR
+                        val c = px[i]
+                        fb.put(i, (c and 255) / 255f); fb.put(n + i, ((c shr 8) and 255) / 255f); fb.put(2 * n + i, ((c shr 16) and 255) / 255f)
+                    }
+                    val pts = DoubleArray(8); var conf = 1f; var ok = true
+                    ai.onnxruntime.OnnxTensor.createTensor(env, fb, longArrayOf(1, 3, 256, 256)).use { t ->
+                        ses.run(mapOf("img" to t)).use { r ->
+                            val o = (r[0] as ai.onnxruntime.OnnxTensor).floatBuffer; val G = 128; val g = G * G
+                            for (c in 0 until 4) {
+                                var mx = 0f; for (i in 0 until g) mx = maxOf(mx, o.get(c * g + i)); conf = minOf(conf, mx)
+                                // mancha más grande con valor ≥ 0.3 (vecindad de 8) y su centro
+                                val lab = IntArray(g); var best = 0; var bx = 0.0; var byy = 0.0; var et = 0
+                                val pila = IntArray(g)
+                                for (s in 0 until g) {
+                                    if (lab[s] != 0 || o.get(c * g + s) < 0.3f) continue
+                                    et++; var top = 0; pila[top++] = s; lab[s] = et; var cnt = 0; var sx = 0.0; var sy = 0.0
+                                    while (top > 0) {
+                                        val q = pila[--top]; val qx = q % G; val qy = q / G; cnt++; sx += qx; sy += qy
+                                        for (dy in -1..1) for (dx in -1..1) {
+                                            val nx = qx + dx; val ny = qy + dy; if (nx < 0 || ny < 0 || nx >= G || ny >= G) continue
+                                            val nq = ny * G + nx; if (lab[nq] == 0 && o.get(c * g + nq) >= 0.3f) { lab[nq] = et; pila[top++] = nq }
+                                        }
+                                    }
+                                    if (cnt > best) { best = cnt; bx = sx / cnt; byy = sy / cnt }
+                                }
+                                if (best == 0) { ok = false } else { pts[2 * c] = (bx + 0.5) / G; pts[2 * c + 1] = (byy + 0.5) / G }
+                            }
+                        }
+                    }
+                    val res = if (ok) "{\"pts\":[${pts.joinToString(",") { String.format(java.util.Locale.US, "%.5f", it) }}],\"conf\":${String.format(java.util.Locale.US, "%.3f", conf)}}" else "{\"pts\":null,\"conf\":${String.format(java.util.Locale.US, "%.3f", conf)}}"
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(res)})")
+                } catch (e: OutOfMemoryError) {
+                    try { daSes?.close() } catch (x: Exception) {}; daSes = null
                     js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, 'memoria')")
                 } catch (e: Throwable) {
                     js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")

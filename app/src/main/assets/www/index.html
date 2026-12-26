@@ -1822,8 +1822,10 @@ async function processFiles(files, opts = {}) {
       c.width = c.height = 0;
       const m = cv.imread(small);
       // páginas que ya vienen recortadas (escáner de Google): se usan enteras
-      const auto = opts.cropped ? null : S.detect(cv, m);
-      const flat = opts.cropped ? true : S.lastFlat; // la foto ya es la hoja completa: se usa entera
+      let auto = opts.cropped ? null : S.detect(cv, m);
+      let flat = opts.cropped ? true : S.lastFlat; // la foto ya es la hoja completa: se usa entera
+      if (!opts.cropped && !(opts.book && opts.book[i]) && docAI()) { const d = await aiCorners(small, auto); if (d) { auto = d; flat = false; } }
+      else if (!opts.cropped && flat && NAT && AndroidBridge.docCorners && !store.get('daHint', false)) { store.set('daHint', true); toast('¿No encontró bien la hoja? En Ajustes → Modelos de IA puedes descargar «Bordes en fotos difíciles».'); }
       const more = opts.cropped ? [] : (S.lastMore || []); // otras hojas en la misma foto
       m.delete();
       if (opts.book && opts.book[i]) {
@@ -1951,6 +1953,7 @@ const MODELS = {
   birefnet: { name: 'Quitar fondo: calidad alta', mb: 172, what: 'Recorte fino de pelo, mallas y bordes. Unos 10 segundos por foto.' },
   birefnet1024: { name: 'Quitar fondo: calidad máxima', mb: 172, what: 'Aún más fino en pelo y bordes. Unos 20 segundos y el doble de memoria.' },
   migan: { name: 'Borrador mágico: bueno', mb: 28, what: 'Borra objetos pequeños y rellena con textura real. Unos 2 segundos.' },
+  docaligner: { name: 'Bordes en fotos difíciles', mb: 83, what: 'Encuentra la hoja o tarjeta en mesas con muchas cosas o cuando la sostienes en la mano. Solo se usa cuando ayuda.' },
   esrgan: { name: 'Mejorar fotos: nítido', mb: 5, what: 'Limpia ruido y desenfoque, y amplía fotos ×2 o ×4. Rápido.' },
   swin2sr: { name: 'Mejorar fotos: natural', mb: 54, what: 'Amplía fotos pequeñas con el resultado más fiel. Lento: solo fotos chicas.' },
   sam2: { name: 'Seleccionar tocando con IA', mb: 71, what: 'Tocas un objeto y se selecciona con bordes precisos, sin llevarse lo de al lado. Analiza cada foto una vez (unos 5 s).' },
@@ -5815,6 +5818,33 @@ async function samTap(it, x, y, grow) {
     return mc;
   } catch (e) { it.samKey = null; if (String(e && e.message || e).includes('memoria')) toast('Falta memoria para la IA; se usó la selección normal.'); return null; }
 }
+/** Bordes con IA (DocAligner): solo cuando está segura y no coincide con el detector de siempre */
+function quadOk(p) {
+  let s = 0, a = 0;
+  for (let i = 0; i < 4; i++) {
+    const [x0, y0] = [p[2 * i], p[2 * i + 1]], [x1, y1] = [p[2 * ((i + 1) % 4)], p[2 * ((i + 1) % 4) + 1]], [x2, y2] = [p[2 * ((i + 2) % 4)], p[2 * ((i + 2) % 4) + 1]];
+    const cr = (x1 - x0) * (y2 - y1) - (y1 - y0) * (x2 - x1); if (Math.abs(cr) < 1e-9) return false;
+    if (s === 0) s = Math.sign(cr); else if (Math.sign(cr) !== s) return false;
+    a += x0 * y1 - x1 * y0;
+  }
+  return Math.abs(a / 2) >= 0.02;
+}
+function quadIoU(a, b) {
+  const N = 160, mk = q => { const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); g.beginPath(); for (let i = 0; i < 4; i++) g[i ? 'lineTo' : 'moveTo'](q[2 * i] * N, q[2 * i + 1] * N); g.closePath(); g.fill(); return g.getImageData(0, 0, N, N).data; };
+  const A = mk(a), B = mk(b); let i = 0, u = 0;
+  for (let k = 3; k < A.length; k += 4) { const x = A[k] > 127, y = B[k] > 127; if (x && y) i++; if (x || y) u++; }
+  return u ? i / u : 0;
+}
+const docAI = () => NAT && !!AndroidBridge.docCorners && modelReady('docaligner');
+async function aiCorners(c, auto) {
+  try {
+    const t = document.createElement('canvas'); t.width = t.height = 256; const g = t.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, 256, 256);
+    const r = JSON.parse(await natCall('docCorners', await toB64(await toBlob(t, 'image/jpeg', 0.92), 256))); t.width = 0;
+    if (!r || !r.pts || !(r.conf >= 0.8) || !quadOk(r.pts)) return null;
+    if (auto && quadIoU(auto.slice(0, 8), r.pts) >= 0.9) return null;   // coinciden: el de siempre es más preciso en orillas curvas
+    return r.pts.concat(S.midsFor(r.pts));
+  } catch (e) { return null; }
+}
 async function nativeTap(c, x, y) {
   if (!(NAT && AndroidBridge.tapSegment)) return null;
   try {
@@ -7898,7 +7928,8 @@ async function cardFromFile(f) {
   if (!(await needCV())) throw new Error('No se pudo cargar el motor de imagen.');
   const bmp = await openBitmap(f); const c = scaledCanvas(bmp, bmp.width, bmp.height, 2200); bmp.close && bmp.close();
   const small = scaledCanvas(c, c.width, c.height, 1000), m = cv.imread(small);
-  const pts = S.detect(cv, m); m.delete();
+  let pts = S.detect(cv, m); m.delete();
+  if (docAI()) { const d = await aiCorners(small, pts); if (d) pts = d; }
   const src = cv.imread(c);
   let out;
   if (pts) { const w = S.warp(cv, src, pts); out = document.createElement('canvas'); cv.imshow(out, w); w.delete(); }
