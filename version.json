@@ -1,6 +1,6 @@
 {
-  "versionCode": 32,
-  "versionName": "1.19.1",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.19.1/torogoz.apk",
-  "notas": "1.19.1: hoja digital con sombra (WhatsApp/PDF): recorta en la orilla nítida del papel, sin cortar el encabezado"
+  "versionCode": 33,
+  "versionName": "1.19.2",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.19.2/torogoz.apk",
+  "notas": "1.19.2: no recortar por dentro del texto (recibo de cerca), tarjetas redondas sin contorno ondulado, capturas completas"
 }
