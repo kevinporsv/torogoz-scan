@@ -1028,6 +1028,12 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 @media (prefers-reduced-motion:reduce){.nfcwait>.ic{animation:none}}
 .nfccard{margin-bottom:10px}.nfch b{display:block;font-size:16px}.nfch small{display:block;color:var(--soft);font-size:13px;margin-top:2px;word-break:break-all}
 .nfccard .citem{margin-top:8px}
+.sdq{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}
+.sdq>span{font-size:13px;color:var(--soft);font-weight:700}
+.sdq .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sdq .seg button{min-height:44px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--card);font-weight:700}
+.sdq .seg button[aria-pressed=true]{background:var(--g2);border-color:var(--g2);color:#fff}
+.sdq small{font-size:12px;color:var(--soft)}
 .dupg{margin-bottom:14px}
 .dupg b{display:block;font-size:13px;color:var(--soft);margin:0 0 6px}
 .dupgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -1925,7 +1931,11 @@ async function srcMat(it, maxSide) {
 /* Alisar con IA: UVDoc (MIT) calcula una malla de aplanado con la foto pequeña;
    la malla se aplica aquí a la hoja en resolución completa. Se guarda por página. */
 /* ===== Modelos de IA descargables (repositorio kevinporsv/torogoz-modelos) ===== */
-const MODELS = { uvdoc: { name: 'Alisar hojas con IA', mb: 30, what: 'Aplana hojas onduladas, arrugadas o curvas.' } };
+const MODELS = {
+  uvdoc: { name: 'Alisar hojas con IA', mb: 30, what: 'Aplana hojas onduladas, arrugadas o curvas.' },
+  birefnet: { name: 'Quitar fondo: calidad alta', mb: 172, what: 'Recorte fino de pelo, mallas y bordes. Unos 10 segundos por foto.' },
+  birefnet1024: { name: 'Quitar fondo: calidad máxima', mb: 172, what: 'Aún más fino en pelo y bordes. Unos 20 segundos y el doble de memoria.' }
+};
 const MDLW = {};
 window.nativeModel = (k, st, a, b) => { const w = MDLW[k]; if (w) w(st, a, b); };
 function modelReady(k) { try { return !!(window.AndroidBridge && AndroidBridge.modelState && AndroidBridge.modelState(k) === 'ok'); } catch (e) { return false; } }
@@ -5030,7 +5040,7 @@ $('toolGo').onclick = async () => {
 };
 
 /* ---------- Estudio de fotos: quitar fondo, fondos, sombra, tamaños, borrador mágico ---------- */
-const SD = { items: [], i: 0, tab: 'bg', bg: store.get('sdBg', '#ffffff'), bgImg: null, shadow: store.get('sdSh', 'soft'), shOp: 45, fmt: store.get('sdFmt', '1:1'), margin: 10, adj: { b: 0, c: 0, s: 0 }, tool: 'wand', brush: 28, view: null };
+const SD = { hq: (q => q === true ? 'hq' : q || '')(store.get('sdHq', '')), items: [], i: 0, tab: 'bg', bg: store.get('sdBg', '#ffffff'), bgImg: null, shadow: store.get('sdSh', 'soft'), shOp: 45, fmt: store.get('sdFmt', '1:1'), margin: 10, adj: { b: 0, c: 0, s: 0 }, tool: 'wand', brush: 28, view: null };
 const SD_BGS = [['transparent', 'Transparente'], ['#ffffff', 'Blanco'], ['#111111', 'Negro'], ['#eceff1', 'Gris claro'], ['#f4ede1', 'Crema'], ['#dbeafb', 'Celeste'], ['#fbe1e7', 'Rosa'], ['#dcf3e6', 'Menta'],
   ['grad1', 'Degradado gris'], ['grad2', 'Degradado cálido'], ['portrait', 'Modo retrato'], ['gray', 'Color solo en la persona'], ['blur', 'Original desenfocado'], ['orig', 'Sin quitar el fondo'], ['img', 'Tu imagen']];
 const SD_FMTS = [['orig', 'Original', 'Igual'], ['1:1', '1:1', 'Tienda'], ['4:5', '4:5', 'Instagram'], ['3:4', '3:4', 'Catálogo'], ['9:16', '9:16', 'Historia'], ['16:9', '16:9', 'Portada'], ['2:3', '2:3', 'Póster'], ['sticker', 'Sticker', 'WhatsApp']];
@@ -5206,11 +5216,34 @@ function sdDrawSubj(g, subj, k) {
   for (const s of subj) if (s.on) g.drawImage(s.img, s.x * k, s.y * k, s.w * k, s.h * k);
   g.restore();
 }
+/* Máxima calidad: BiRefNet lite en el teléfono (máscara 768×768 que se lleva al tamaño de la foto
+   y se ajusta al borde real con el filtro guiado). Si hay personas que el modelo dejó fuera, se suman. */
+const HQKEY = { hq: 'birefnet', max: 'birefnet1024' };
+async function hqMask(c, person, key) {
+  const small = scaledCanvas(c, c.width, c.height, 1280);
+  const b64 = await natCall('birefnetMask', await toB64(await toBlob(small, 'image/jpeg', 0.92), 1280), key);
+  const img = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
+  const mc = document.createElement('canvas'); mc.width = c.width; mc.height = c.height;
+  const g = mc.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+  if (person) {
+    // ¿cuánto de la gente quedó dentro? (a 256 px)
+    const s = 256 / Math.max(c.width, c.height), w = Math.max(1, Math.round(c.width * s)), hh = Math.max(1, Math.round(c.height * s));
+    const rd = src => { const t = document.createElement('canvas'); t.width = w; t.height = hh; t.getContext('2d').drawImage(src, 0, 0, w, hh); return t.getContext('2d').getImageData(0, 0, w, hh).data; };
+    const M = rd(mc), P = rd(person); let pa = 0, both = 0;
+    for (let i = 3; i < M.length; i += 4) if (P[i] > 128) { pa++; if (M[i] > 128) both++; }
+    if (pa > w * hh * 0.01 && both / pa < 0.6) g.drawImage(person, 0, 0, c.width, c.height);
+  }
+  return sdRefineMask(c, mc);
+}
 async function sdSegment(c) {
   // 1) ML Kit en el teléfono  2) grabCut con OpenCV como respaldo
   if (NAT && AndroidBridge.segment) {
     try {
       const r = await nativeSegment(c);
+      if (SD.hq && HQKEY[SD.hq] && modelReady(HQKEY[SD.hq])) {
+        try { return { mask: await hqMask(c, r.person, HQKEY[SD.hq]), subj: null, k: r.k, person: r.person, hq: SD.hq }; }
+        catch (e) { toast(/memoria/.test(e.message) ? 'No alcanzó la memoria para la máxima calidad; se usó el modo rápido.' : 'La máxima calidad falló; se usó el modo rápido.'); }
+      }
       if (r.person) sdScrapClean(r.mask, r.person);   // restos pegados a la gente: fuera; objetos completos: se quedan
       return { mask: await sdPostMask(c, r.mask), subj: r.subj, k: r.k, person: r.person };
     } catch (e) { if (/waiting|download|descarg/i.test(e.message)) return { err: 'Google Play está descargando la herramienta para quitar el fondo. Prueba otra vez en un minuto (con internet).' }; }
@@ -5479,6 +5512,17 @@ function sdOpts() {
     $('sdUndo').disabled = !(it && it.undo && it.undo.length);
     $('sdRedo').disabled = !(it && it.redo && it.redo.length);
     $('sdUndo').onclick = sdUndo; $('sdRedo').onclick = sdRedo;
+    {
+      const q = document.createElement('div'); q.className = 'sdq'; q.id = 'sdHq';
+      q.innerHTML = '<span>Calidad del recorte</span><div class="seg"></div>';
+      for (const [v, t] of [['', 'Rápida'], ['hq', 'Alta'], ['max', 'Máxima']]) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.q = v; b.setAttribute('aria-pressed', String((SD.hq || '') === v));
+        b.onclick = () => { if ((SD.hq || '') !== v) sdSetHq(v); };
+        q.querySelector('.seg').append(b);
+      }
+      const n = document.createElement('small'); n.textContent = SD.hq === 'max' ? 'Unos 20 s por foto: bordes y pelo más finos.' : SD.hq === 'hq' ? 'Unos 10 s por foto: pelo, mallas y bordes finos.' : 'Al instante, con el recorte de Google.';
+      q.append(n); box.append(q);
+    }
     if (it && it.person && it.mask) {
       const rp = document.createElement('button'); rp.type = 'button'; rp.className = 'sdwide'; rp.setAttribute('aria-pressed', String(!!it.onlyPeople));
       rp.innerHTML = ic('contact', 's') + '<span>Solo personas</span>';
@@ -5788,6 +5832,13 @@ async function sdWand([x, y], add) {
   unbusy(); sdOpts(); sdRender();
 }
 /** Solo personas: corta lo que no es persona (adornos, piso, muebles). Se puede volver atrás. */
+/* Cambia entre modo rápido (ML Kit) y máxima calidad (BiRefNet): se vuelve a recortar la foto actual */
+async function sdSetHq(on) {
+  if (on && !(await ensureModel(HQKEY[on]))) { sdOpts(); return; }
+  SD.hq = on; store.set('sdHq', on);
+  for (const it of SD.items) if (!it.busy) { it.mask = null; it.fg = null; it.err = null; it.subj = null; it.onlyPeople = false; it.undo = []; it.redo = []; }
+  sdOpts(); sdRender(); const it = sdCur(); if (it) await sdPrepare(it);
+}
 async function sdOnlyPeople(on) {
   const it = sdCur(); if (!it || !it.mask || !it.person) return;
   busy(on ? 'Dejando solo a las personas…' : 'Volviendo a todo…'); await frame();

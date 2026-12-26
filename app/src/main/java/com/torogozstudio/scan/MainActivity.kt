@@ -420,10 +420,22 @@ class MainActivity : FragmentActivity() {
     /* ---------------- NFC ---------------- */
 
     @Volatile private var uvSes: ai.onnxruntime.OrtSession? = null
+    @Volatile private var birSes: ai.onnxruntime.OrtSession? = null
+    @Volatile private var birKey = ""
+
+    /** Si Android pide memoria, se suelta el modelo grande (se vuelve a cargar en el próximo uso) */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            hiloModelos.execute { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = "" }
+        }
+    }
     /** Modelos que se descargan la primera vez que se usan (repositorio kevinporsv/torogoz-modelos) */
     private val modelos by lazy {
         ModelStore(this, mapOf(
-            "uvdoc" to ModelStore.Modelo("Alisar hojas con IA", "uvdoc/uvdoc_grid.onnx", "9e15ad6fc0a598d4e71e8e4066ef803cfdac5582e5a08e463d075b44e456849c", 31600799L)
+            "uvdoc" to ModelStore.Modelo("Alisar hojas con IA", "uvdoc/uvdoc_grid.onnx", "9e15ad6fc0a598d4e71e8e4066ef803cfdac5582e5a08e463d075b44e456849c", 31600799L),
+            "birefnet" to ModelStore.Modelo("Quitar fondo en máxima calidad", "birefnet/birefnet_lite_768.onnx", "f2eb71cc0f11a93ad0691edeb7db1416b85a239a43c35ed21491ffc916702eb2", 180853348L, partes = 2),
+            "birefnet1024" to ModelStore.Modelo("Quitar fondo, calidad máxima", "birefnet/birefnet_lite_1024.onnx", "f15dbc0e63b76ba07025181593a588fb2a8fa107abf4c014c3fb1d8402bf5876", 180853348L, partes = 2)
         ))
     }
     private val hiloModelos = Executors.newSingleThreadExecutor()
@@ -874,7 +886,58 @@ class MainActivity : FragmentActivity() {
         /** "ok", "old" (versión vieja), "none" (sin descargar) o "?" */
         @JavascriptInterface fun modelState(k: String): String = modelos.estado(k)
         @JavascriptInterface fun modelBytes(k: String): String = modelos.ocupado(k).toString()
-        @JavascriptInterface fun modelDelete(k: String) { if (k == "uvdoc") { try { uvSes?.close() } catch (e: Exception) {}; uvSes = null }; modelos.borrar(k) }
+        @JavascriptInterface fun modelDelete(k: String) {
+            if (k == "uvdoc") { try { uvSes?.close() } catch (e: Exception) {}; uvSes = null }
+            if (k == birKey) { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = "" }
+            modelos.borrar(k)
+        }
+
+        /** BiRefNet lite (MIT): máscara del objeto principal a 768×768, como PNG blanco con el alfa = máscara */
+        @JavascriptInterface fun birefnetMask(id: String, b64: String, key: String) {
+            hiloModelos.execute {
+                try {
+                    val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
+                    val clave = if (key == "birefnet1024") "birefnet1024" else "birefnet"
+                    val ruta = modelos.ruta(clave) ?: throw IllegalStateException("Falta descargar el modelo")
+                    // un solo modelo grande cargado a la vez (memoria)
+                    if (birKey != clave) { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = "" }
+                    val ses = birSes ?: env.createSession(ruta, ai.onnxruntime.OrtSession.SessionOptions().apply {
+                        setIntraOpNumThreads(4)   // los 4 núcleos rápidos
+                        setMemoryPatternOptimization(false)
+                    }).also { birSes = it; birKey = clave }
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalArgumentException("imagen no válida")
+                    val R = if (clave == "birefnet1024") 1024 else 768
+                    val bmp = Bitmap.createScaledBitmap(src, R, R, true); if (bmp !== src) src.recycle()
+                    val n = R * R; val px = IntArray(n); bmp.getPixels(px, 0, R, 0, 0, R, R); bmp.recycle()
+                    val fb = java.nio.FloatBuffer.allocate(3 * n)
+                    val mean = floatArrayOf(0.485f, 0.456f, 0.406f); val sd = floatArrayOf(0.229f, 0.224f, 0.225f)
+                    for (i in 0 until n) {
+                        val c = px[i]
+                        fb.put(i, (((c shr 16) and 255) / 255f - mean[0]) / sd[0])
+                        fb.put(n + i, (((c shr 8) and 255) / 255f - mean[1]) / sd[1])
+                        fb.put(2 * n + i, ((c and 255) / 255f - mean[2]) / sd[2])
+                    }
+                    var out = ""
+                    ai.onnxruntime.OnnxTensor.createTensor(env, fb, longArrayOf(1, 3, R.toLong(), R.toLong())).use { t ->
+                        ses.run(mapOf("image" to t)).use { r ->
+                            val o = (r[0] as ai.onnxruntime.OnnxTensor).floatBuffer
+                            val mp = IntArray(n)
+                            for (i in 0 until n) { val a = (o.get(i) * 255f).toInt().coerceIn(0, 255); mp[i] = (a shl 24) or 0xFFFFFF }
+                            val m = Bitmap.createBitmap(mp, R, R, Bitmap.Config.ARGB_8888)
+                            val os = java.io.ByteArrayOutputStream(); m.compress(Bitmap.CompressFormat.PNG, 100, os); m.recycle()
+                            out = Base64.encodeToString(os.toByteArray(), Base64.NO_WRAP)
+                        }
+                    }
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(out)})")
+                } catch (e: OutOfMemoryError) {
+                    try { birSes?.close() } catch (x: Exception) {}; birSes = null
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, 'memoria')")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
         /** Descarga con avance: window.nativeModel(k, "progress"|"ok"|"error", bajado o mensaje, total) */
         @JavascriptInterface fun modelDownload(k: String) {
             hiloModelos.execute {

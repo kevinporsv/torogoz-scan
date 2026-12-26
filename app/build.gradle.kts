@@ -11,8 +11,8 @@ android {
         applicationId = "com.torogozstudio.scan"
         minSdk = 26
         targetSdk = 35
-        versionCode = 35
-        versionName = "1.21.0"
+        versionCode = 36
+        versionName = "1.22.0"
         // Solo procesadores de celulares: ML Kit trae librerías nativas y así el APK pesa menos
         ndk { abiFilters += listOf("arm64-v8a") } // solo teléfonos de 64 bits: APK más liviano
     }
@@ -81,5 +81,5 @@ dependencies {
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.mlkit:language-id:17.0.6")
     // modelos propios (UVDoc para alisar hojas) con ONNX Runtime
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.29.0")
 }

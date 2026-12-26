@@ -20,7 +20,9 @@ import java.security.MessageDigest
 class ModelStore(private val ctx: Context, private val catalogo: Map<String, Modelo>) {
 
     /** archivo: ruta dentro del repositorio; sha256 fijo en la app; bytes: tamaño esperado */
-    data class Modelo(val nombre: String, val archivo: String, val sha256: String, val bytes: Long)
+    /** partes > 1: el archivo está partido en archivo.part0, .part1… (GitHub no acepta archivos de más de 100 MB);
+        la huella y el tamaño son del archivo completo */
+    data class Modelo(val nombre: String, val archivo: String, val sha256: String, val bytes: Long, val partes: Int = 1)
 
     companion object {
         const val BASE = "https://raw.githubusercontent.com/kevinporsv/torogoz-modelos/main/"
@@ -54,31 +56,33 @@ class ModelStore(private val ctx: Context, private val catalogo: Map<String, Mod
         val m = catalogo[k] ?: throw IllegalArgumentException("Modelo desconocido")
         val tmp = File(dir, "$k.part")
         try {
-            var url = URL(BASE + m.archivo)
-            var con: HttpURLConnection
-            var saltos = 0
-            while (true) {
-                con = url.openConnection() as HttpURLConnection
-                con.connectTimeout = 20000; con.readTimeout = 30000; con.instanceFollowRedirects = false
-                val code = con.responseCode
-                if (code in 300..399 && saltos < 5) { url = URL(url, con.getHeaderField("Location")); con.disconnect(); saltos++; continue }
-                if (code != 200) throw IllegalStateException("El servidor respondió $code")
-                break
-            }
             val md = MessageDigest.getInstance("SHA-256")
             var bajado = 0L; var t = 0L
-            con.inputStream.use { inp ->
-                FileOutputStream(tmp).use { out ->
-                    val buf = ByteArray(1 shl 16)
+            FileOutputStream(tmp).use { out ->
+                for (parte in 0 until m.partes) {
+                    var url = URL(BASE + m.archivo + (if (m.partes > 1) ".part$parte" else ""))
+                    var con: HttpURLConnection
+                    var saltos = 0
                     while (true) {
-                        val n = inp.read(buf); if (n < 0) break
-                        out.write(buf, 0, n); md.update(buf, 0, n); bajado += n
-                        if (bajado > m.bytes + 1024) throw IllegalStateException("El archivo es más grande de lo esperado")
-                        val ahora = System.currentTimeMillis(); if (ahora - t > 300) { t = ahora; avance(bajado, m.bytes) }
+                        con = url.openConnection() as HttpURLConnection
+                        con.connectTimeout = 20000; con.readTimeout = 30000; con.instanceFollowRedirects = false
+                        val code = con.responseCode
+                        if (code in 300..399 && saltos < 5) { url = URL(url, con.getHeaderField("Location")); con.disconnect(); saltos++; continue }
+                        if (code != 200) throw IllegalStateException("El servidor respondió $code")
+                        break
                     }
+                    con.inputStream.use { inp ->
+                        val buf = ByteArray(1 shl 16)
+                        while (true) {
+                            val n = inp.read(buf); if (n < 0) break
+                            out.write(buf, 0, n); md.update(buf, 0, n); bajado += n
+                            if (bajado > m.bytes + 1024) throw IllegalStateException("El archivo es más grande de lo esperado")
+                            val ahora = System.currentTimeMillis(); if (ahora - t > 300) { t = ahora; avance(bajado, m.bytes) }
+                        }
+                    }
+                    con.disconnect()
                 }
             }
-            con.disconnect()
             val sha = md.digest().joinToString("") { "%02x".format(it) }
             if (sha != m.sha256 || bajado != m.bytes) throw IllegalStateException("La descarga llegó dañada. Inténtalo de nuevo.")
             archivo(k).delete()
