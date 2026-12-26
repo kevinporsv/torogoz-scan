@@ -5665,10 +5665,11 @@ function sdToWork(e) {
   const r = sdCv.getBoundingClientRect(), it = sdCur();
   return [(e.clientX - r.left) / r.width * it.work.width, (e.clientY - r.top) / r.height * it.work.height];
 }
+// en los modos de tocar, el toque cuenta al soltar: si llega un segundo dedo es zoom, no un toque
+let sdTapP = null;
 sdCv.addEventListener('pointerdown', e => {
   if (SD.tab !== 'fix') return;
-  if (SD.tool === 'wand' || SD.tool === 'wadd') { const it = sdCur(); if (!it || !it.mask) return toast('Primero hay que quitar el fondo.'); e.preventDefault(); sdWand(sdToWork(e), SD.tool === 'wadd'); return; }
-  if (SD.tool === 'rmp') { e.preventDefault(); sdRemovePerson(sdToWork(e)); return; }
+  if (SD.tool === 'wand' || SD.tool === 'wadd' || SD.tool === 'rmp') { e.preventDefault(); sdTapP = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), pt: sdToWork(e) }; return; }
   const it = sdCur(); if (!it || (SD.tool !== 'erase' && !it.mask)) { if (SD.tool !== 'erase') toast('Primero hay que quitar el fondo.'); return; }
   sdCv.setPointerCapture(e.pointerId); e.preventDefault();
   const r = sdCv.getBoundingClientRect();
@@ -5724,6 +5725,14 @@ const sdUp = async () => {
   sdOpts(); sdRender();
 };
 sdCv.addEventListener('pointerup', sdUp); sdCv.addEventListener('pointercancel', sdUp);
+sdCv.addEventListener('pointerup', e => {
+  const p = sdTapP; sdTapP = null;
+  if (!p || p.id !== e.pointerId || SDZ.busy() || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 14 || Date.now() - p.t > 900) return;
+  if (SD.tool === 'rmp') return sdRemovePerson(p.pt);
+  const it = sdCur(); if (!it || !it.mask) return toast('Primero hay que quitar el fondo.');
+  sdWand(p.pt, SD.tool === 'wadd');
+});
+sdCv.addEventListener('pointercancel', () => { sdTapP = null; });
 function sdSwap(from, to) {
   const it = sdCur(), u = it && it[from] && it[from].pop(); if (!u) return;
   const top = it[from][it[from].length - 1];
@@ -5916,8 +5925,18 @@ async function sdWand([x, y], add) {
 /* Cambia entre modo rápido (ML Kit) y máxima calidad (BiRefNet): se vuelve a recortar la foto actual */
 async function sdSetHq(on) {
   if (on && !(await ensureModel(HQKEY[on]))) { sdOpts(); return; }
+  const prev = SD.hq || '', next = on || '';
   SD.hq = on; store.set('sdHq', on);
-  for (const it of SD.items) if (!it.busy) { it.mask = null; it.fg = null; it.err = null; it.subj = null; it.onlyPeople = false; it.undo = []; it.redo = []; }
+  // cada calidad guarda su recorte (con los retoques): al volver a una ya usada no se calcula de nuevo
+  for (const it of SD.items) {
+    if (it.busy) continue;
+    it.hqc = it.hqc || {};
+    if (it.mask) it.hqc[prev] = { mask: it.mask, subj: it.subj, subjK: it.subjK, person: it.person, onlyPeople: it.onlyPeople, undo: it.undo, redo: it.redo, bbox: it.bbox };
+    const c = it.hqc[next];
+    if (c) { Object.assign(it, c); delete it.hqc[next]; }
+    else { it.mask = null; it.subj = null; it.onlyPeople = false; it.undo = []; it.redo = []; }
+    it.fg = null; it.err = null;
+  }
   sdOpts(); sdRender(); const it = sdCur(); if (it) await sdPrepare(it);
 }
 async function sdOnlyPeople(on) {
@@ -6016,7 +6035,7 @@ async function sdToggleSubj(n) {
   unbusy(); sdOpts(); sdRender();
 }
 addEventListener('resize', () => { if (!$('vStudio').hidden) sdRender(); });
-const SDZ = pinchZoom($('sdStage'), { el: sdCv, max: 6, dbl: () => SD.tab !== 'fix', pan1: () => SD.tab !== 'fix', cancel: () => { if (SD.stroke) { SD.stroke = null; sdRender(); } } });
+const SDZ = pinchZoom($('sdStage'), { el: sdCv, max: 6, dbl: () => SD.tab !== 'fix', pan1: () => SD.tab !== 'fix', cancel: () => { sdTapP = null; if (SD.stroke) { SD.stroke = null; sdRender(); } } });
 window.__dbgSD = SD;
 
 /* ---------- 1.16: Medir y utilidades ---------- */
