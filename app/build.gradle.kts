@@ -11,8 +11,8 @@ android {
         applicationId = "com.torogozstudio.scan"
         minSdk = 26
         targetSdk = 35
-        versionCode = 33
-        versionName = "1.19.2"
+        versionCode = 34
+        versionName = "1.20.0"
         // Solo procesadores de celulares: ML Kit trae librerías nativas y así el APK pesa menos
         ndk { abiFilters += listOf("arm64-v8a") } // solo teléfonos de 64 bits: APK más liviano
     }
@@ -56,7 +56,7 @@ android {
     }
     androidResources {
         // opencv.js ya es grande y comprimirlo no ayuda; así carga más rápido
-        noCompress += listOf("js", "tflite")
+        noCompress += listOf("js", "tflite", "onnx")
     }
 }
 
@@ -80,4 +80,6 @@ dependencies {
     implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.mlkit:language-id:17.0.6")
+    // modelos propios (UVDoc para alisar hojas) con ONNX Runtime
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 }

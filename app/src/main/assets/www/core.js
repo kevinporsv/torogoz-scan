@@ -525,6 +525,25 @@
     // Los mejores candidatos se recalifican permitiendo lados curvos
     cands.sort((x, y) => y.s - x.s);
     const pool = cands.filter(c => c.s > 0.001).slice(0, 10).concat(cands.filter(c => c.s === 0.001).slice(0, 12));
+    // contraste a través de cada lado: la orilla del papel separa dos tonos en todo su largo;
+    // un lado que cae en la textura de la mesa tiene lo mismo a ambos lados
+    const LD = lab2.data, Lat = (x, y) => { x = Math.min(W - 1, Math.max(0, Math.round(x))); y = Math.min(H - 1, Math.max(0, Math.round(y))); return LD[(y * W + x) * 3]; };
+    const sideContrast = (P9fn) => {
+      let worst = 1;
+      const d = Math.max(3, Math.round(Math.max(W, H) * 0.008));
+      for (let i = 0; i < 4; i++) {
+        let hit = 0, tot = 0;
+        for (let k = 1; k < 18; k++) {
+          const t = 0.06 + 0.88 * k / 18, a = P9fn(i, t - 0.01), b = P9fn(i, t + 0.01), p = P9fn(i, t);
+          const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L;
+          // promedio de 3 puntos a cada lado
+          let s1 = 0, s2 = 0; for (const e of [-1, 0, 1]) { const ex = (b.x - a.x) / L * e * d, ey = (b.y - a.y) / L * e * d; s1 += Lat(p.x + nx * d + ex, p.y + ny * d + ey); s2 += Lat(p.x - nx * d + ex, p.y - ny * d + ey); }
+          if (Math.abs(s1 - s2) / 3 > 10) hit++; tot++;
+        }
+        worst = Math.min(worst, tot ? hit / tot : 0);
+      }
+      return worst;
+    };
     let best = null, bestS = -1;
     const scored = [];
     for (const { q } of pool) {
@@ -534,7 +553,8 @@
       const poly = [];
       for (let i = 0; i < 4; i++) for (let t = 0; t < 1; t += 0.125) poly.push(bez(q[i], mids[i], q[(i + 1) % 4], t));
       const corner = cornerSupport(q, mids, evData, W, H);
-      const s = (covs.reduce((x, y) => x + y, 0) / 4) * Math.sqrt(polyArea(poly) / A) * (0.5 + 0.5 * corner);
+      const sc = sideContrast((i, t) => bez(q[i], mids[i], q[(i + 1) % 4], t));
+      const s = (covs.reduce((x, y) => x + y, 0) / 4) * Math.sqrt(polyArea(poly) / A) * (0.5 + 0.5 * corner) * (0.6 + 0.4 * sc);
       scored.push({ q, mids, s });
       if (s > bestS) { bestS = s; best = { q, mids }; }
     }
@@ -546,7 +566,9 @@
       // contra la recta entre los puntos a 1/8 y 7/8 del lado (ya fuera de las esquinas redondeadas)
       for (let i = 0; i < 4; i++) {
         const D = sh.det[i], a0 = D[0], a1 = D[S.DETAIL - 1], L = Math.hypot(a1.x - a0.x, a1.y - a0.y) || 1;
-        for (let k = 1; k < S.DETAIL - 1; k++) wav = Math.max(wav, Math.abs((D[k].x - a0.x) * (a1.y - a0.y) - (D[k].y - a0.y) * (a1.x - a0.x)) / L / L);
+        // en relación con el ruido del contorno: unos 2,5 px pesan más en una foto pequeña
+        const fl = Math.max(0.006, 2.5 / L);
+        for (let k = 1; k < S.DETAIL - 1; k++) wav = Math.max(wav, Math.abs((D[k].x - a0.x) * (a1.y - a0.y) - (D[k].y - a0.y) * (a1.x - a0.x)) / L / L / fl * 0.006);
       }
       if (S._trace) S._trace.push(['sil-onda', +wav.toFixed(4)]);
       if (wav < 0.006) continue; // lados simples: la detección normal (con afinado) es más precisa
@@ -554,7 +576,8 @@
       if (S._trace) S._trace.push(['sil-cov', covs.map(v => +v.toFixed(2))]);
       if (Math.min(...covs) < 0.45) continue;
       const poly = []; for (let i = 0; i < 4; i++) for (let k = 0; k < 16; k++) poly.push(evalSide(P9(i), k / 16));
-      const s = (covs.reduce((x, y) => x + y, 0) / 4) * Math.sqrt(polyArea(poly) / A) * (0.5 + 0.5 * Math.min(...covs));
+      const sc = sideContrast((i, t) => evalSide(P9(i), t));
+      const s = (covs.reduce((x, y) => x + y, 0) / 4) * Math.sqrt(polyArea(poly) / A) * (0.5 + 0.5 * Math.min(...covs)) * (0.6 + 0.4 * sc);
       if (S._trace) S._trace.push(['silueta', covs.map(v => +v.toFixed(2)), +s.toFixed(3), +bestS.toFixed(3)]);
       // la silueta gana si sigue mejor el borde (o igual, pero con más papel adentro)
       scored.push({ q: sh.q, mids: sh.mids, det: sh.det, s: s / 1.02 });
@@ -815,7 +838,7 @@
     if (S._trace) S._trace.push(['600', r && r.pts && r.pts.slice(0, 8).map(v => +v.toFixed(2)), r && +r.score.toFixed(3), S._dbg]);
     if (r && r.flat) { // la foto ya es la hoja: si tiene un marco tenue alrededor, se recorta ahí
       const fr = r.ink ? pageFrame(cv, src) : null;
-      if (fr) return fr;
+      if (fr && fr.found === 4) return fr; // con los 4 lados: un marco a medias suele ser otra cosa
       S.lastFlat = true; return null;
     }
     if (!r || r.score < 0.45) {
@@ -824,7 +847,7 @@
       if (S._trace) S._trace.push(['360', r2 && r2.pts && r2.pts.slice(0, 8).map(v => +v.toFixed(2)), r2 && +r2.score.toFixed(3), S._dbg]);
       if (r2 && (!r || (r2.flat ? false : r2.score > r.score))) r = r2;
     }
-    if (r && r.flat) { const fr = r.ink ? pageFrame(cv, src) : null; if (fr) return fr; S.lastFlat = true; return null; }
+    if (r && r.flat) { const fr = r.ink ? pageFrame(cv, src) : null; if (fr && fr.found === 4) return fr; S.lastFlat = true; return null; }
     S.lastMore = r && r.more ? r.more : [];
     if (!r) return null;
     // hoja digital que casi llena la foto (PDF, captura, WhatsApp): el borde exacto del papel
@@ -953,6 +976,42 @@
       del(roi, strip, mapX, mapY);
     }
     return trim(cv, dst);
+  };
+
+  /** Tamaño de la página enderezada (largo de sus lados), en px de una foto W×H */
+  S.warpSize = function (n, W, H) {
+    if (n.length < 16) n = n.concat(S.midsFor(n));
+    const plen = P2 => { let L = 0; for (let t = 1; t <= 40; t++) { const a = evalSide(P2, (t - 1) / 40), b = evalSide(P2, t / 40); L += Math.hypot(b.x - a.x, b.y - a.y); } return L; };
+    const SD = [0, 1, 2, 3].map(i => sidePts(n, i).map(p => ({ x: p.x * W, y: p.y * H })));
+    return [Math.max(plen(SD[0]), plen(SD[2])), Math.max(plen(SD[1]), plen(SD[3]))];
+  };
+
+  /** Aplana con la malla de UVDoc (2×45×31, en -1..1, alineada a las esquinas de la imagen de entrada).
+      La malla se calcula con la foto pequeña y se aplica aquí a la foto en resolución completa. */
+  S.applyGrid = function (cv, src, g, outW, outH) {
+    const GW = 31, GH = 45, W = src.cols, H = src.rows, N = GW * GH;
+    outW = Math.max(10, Math.round(outW)); outH = Math.max(10, Math.round(outH));
+    const dst = new cv.Mat(outH, outW, src.type()), STRIP = 256;
+    const ux = new Float32Array(outW), ui = new Int32Array(outW);
+    for (let x = 0; x < outW; x++) { const u = outW > 1 ? x / (outW - 1) * (GW - 1) : 0, i0 = Math.min(GW - 2, Math.floor(u)); ui[x] = i0; ux[x] = u - i0; }
+    for (let y0 = 0; y0 < outH; y0 += STRIP) {
+      const sh = Math.min(STRIP, outH - y0);
+      const mapX = new cv.Mat(sh, outW, cv.CV_32FC1), mapY = new cv.Mat(sh, outW, cv.CV_32FC1), fx = mapX.data32F, fy = mapY.data32F;
+      for (let yy = 0; yy < sh; yy++) {
+        const v = outH > 1 ? (y0 + yy) / (outH - 1) * (GH - 1) : 0, j0 = Math.min(GH - 2, Math.floor(v)), fv = v - j0;
+        for (let x = 0; x < outW; x++) {
+          const i0 = ui[x], fu = ux[x], k = j0 * GW + i0;
+          const bl = (o) => (g[o + k] * (1 - fu) + g[o + k + 1] * fu) * (1 - fv) + (g[o + k + GW] * (1 - fu) + g[o + k + GW + 1] * fu) * fv;
+          const p = yy * outW + x;
+          fx[p] = (bl(0) + 1) / 2 * (W - 1); fy[p] = (bl(N) + 1) / 2 * (H - 1);
+        }
+      }
+      const strip = new cv.Mat();
+      cv.remap(src, strip, mapX, mapY, cv.INTER_CUBIC, cv.BORDER_REPLICATE, new cv.Scalar());
+      const roi = dst.roi(new cv.Rect(0, y0, outW, sh)); strip.copyTo(roi);
+      del(roi, strip, mapX, mapY);
+    }
+    return dst;
   };
 
   S.fit = function (cv, m, maxSide) {

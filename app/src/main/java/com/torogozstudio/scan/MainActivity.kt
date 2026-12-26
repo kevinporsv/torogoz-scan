@@ -419,6 +419,7 @@ class MainActivity : FragmentActivity() {
 
     /* ---------------- NFC ---------------- */
 
+    @Volatile private var uvSes: ai.onnxruntime.OrtSession? = null
     @Volatile private var nfcActivo = false
     @Volatile private var nfcEscribir: NdefMessage? = null
 
@@ -852,6 +853,40 @@ class MainActivity : FragmentActivity() {
                         arr.put(org.json.JSONArray().put(b.left.toDouble() / bmp.width).put(b.top.toDouble() / bmp.height).put(b.width().toDouble() / bmp.width).put(b.height().toDouble() / bmp.height)) }
                     det.close(); bmp.recycle()
                     js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(arr.toString())})")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+
+        /** ¿Está el modelo para alisar hojas onduladas (UVDoc)? */
+        @JavascriptInterface fun hasUnwarp(): String = try { assets.open("ai/uvdoc_grid.onnx").close(); "si" } catch (e: Exception) { "no" }
+
+        /** UVDoc (MIT): malla de aplanado 2×45×31 (en -1..1) para una hoja ondulada, arrugada o curva.
+            La foto llega pequeña; la malla se aplica en la página a resolución completa. */
+        @JavascriptInterface fun unwarpGrid(id: String, b64: String) {
+            hilo.execute {
+                try {
+                    val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
+                    val ses = uvSes ?: env.createSession(assets.open("ai/uvdoc_grid.onnx").use { it.readBytes() },
+                        ai.onnxruntime.OrtSession.SessionOptions().apply { setIntraOpNumThreads(4) }).also { uvSes = it }
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalArgumentException("imagen no válida")
+                    val IW = 488; val IH = 712
+                    val bmp = Bitmap.createScaledBitmap(src, IW, IH, true); if (bmp !== src) src.recycle()
+                    val n = IW * IH; val px = IntArray(n); bmp.getPixels(px, 0, IW, 0, 0, IW, IH); bmp.recycle()
+                    val fb = java.nio.FloatBuffer.allocate(3 * n)
+                    for (i in 0 until n) { val c = px[i]; fb.put(i, ((c shr 16) and 255) / 255f); fb.put(n + i, ((c shr 8) and 255) / 255f); fb.put(2 * n + i, (c and 255) / 255f) }
+                    val sb = StringBuilder(32000).append('[')
+                    ai.onnxruntime.OnnxTensor.createTensor(env, fb, longArrayOf(1, 3, IH.toLong(), IW.toLong())).use { t ->
+                        ses.run(mapOf("image" to t)).use { r ->
+                            @Suppress("UNCHECKED_CAST") val g = (r[0].value as Array<Array<Array<FloatArray>>>)[0]
+                            var first = true
+                            for (ch in 0..1) for (y in g[ch].indices) for (x in g[ch][y].indices) { if (!first) sb.append(','); sb.append(g[ch][y][x]); first = false }
+                        }
+                    }
+                    sb.append(']')
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(sb.toString())})")
                 } catch (e: Throwable) {
                     js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
                 }

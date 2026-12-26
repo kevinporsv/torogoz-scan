@@ -248,6 +248,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-mirror"/></svg><span>Voltear (espejo)</span><input type="checkbox" id="adjMirror" role="switch"></label>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-eraser"/></svg><span>Quitar tinta azul o roja</span><input type="checkbox" id="adjInk" role="switch"></label>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-book"/></svg><span>Alisar página de libro (renglones curvos)</span><input type="checkbox" id="adjBook" role="switch"></label>
+    <label class="chk" id="adjAiL"><svg class="ic s" aria-hidden="true"><use href="#i-wand"/></svg><span>Alisar con IA (hoja ondulada, arrugada o curva)</span><input type="checkbox" id="adjAi" role="switch"></label>
     <button type="button" id="adjSplitBook" class="adjwide"><svg class="ic s" aria-hidden="true"><use href="#i-split"/></svg><span>Libro abierto: separar las 2 páginas</span></button>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-eraser"/></svg><span>Quitar dedos de los bordes</span><input type="checkbox" id="adjFing" role="switch"></label>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-sun"/></svg><span>Quitar brillos del flash</span><input type="checkbox" id="adjGlare" role="switch"></label>
@@ -1112,6 +1113,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
   <div class="opt"><b>Respaldo automático</b><p class="note" id="abkInfo" style="margin:0 0 8px"></p><div class="btnrow"><button id="abkBtn" type="button"><svg class="ic s" aria-hidden="true"><use href="#i-refresh"/></svg><span>Activar</span></button><button id="abkOff" type="button" hidden><svg class="ic s" aria-hidden="true"><use href="#i-x"/></svg><span>Desactivar</span></button></div></div>
   <h3 style="margin-top:22px"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg>Envío rápido</h3>
   <div><p class="note" style="margin:-4px 0 10px">Contactos para mandar un documento con un toque.</p><div class="clist" id="qtList"></div><div class="btnrow" style="margin-top:8px"><button id="qtAdd" type="button"><svg class="ic s" aria-hidden="true"><use href="#i-plus"/></svg><span>Agregar contacto</span></button></div></div>
+  <p class="note" style="margin:22px 0 0;font-size:13px">Usa OpenCV (Apache 2.0), Google ML Kit, MediaPipe (Apache 2.0), ONNX Runtime (MIT) y UVDoc para alisar hojas (MIT, © 2023 Tanguy Magne). Todo funciona en el teléfono.</p>
   <nav style="margin-top:22px"><button id="setClose">Cerrar</button></nav>
 </div></div>
 <div id="lockScr" hidden role="dialog" aria-label="Documenta bloqueado">
@@ -1808,7 +1810,8 @@ async function processFiles(files, opts = {}) {
         items.push(newItem({ src, auto: R.concat(S.midsFor(R)), pts: R.concat(S.midsFor(R)) }));
         continue;
       }
-      items.push(newItem({ src, auto, flat, more, pts: (auto || FULL()).slice() }));
+      // hoja ondulada: se alisa con IA de una vez (se puede apagar en Ajustes)
+      items.push(newItem({ src, auto, flat, more, pts: (auto || FULL()).slice(), ai: !!(auto && hasAI() && isWavy(auto)) }));
     } catch (e) {
       toast(`No se pudo abrir la foto ${i + 1}: ${e.message || e}`);
     }
@@ -1915,9 +1918,51 @@ async function srcMat(it, maxSide) {
   c.width = c.height = 0;
   return m;
 }
+/* Alisar con IA: UVDoc (MIT) calcula una malla de aplanado con la foto pequeña;
+   la malla se aplica aquí a la hoja en resolución completa. Se guarda por página. */
+/* ¿Hoja ondulada o curva? (contorno detallado, o algún lado con curva notable) */
+function isWavy(n) {
+  if (n.length > 16 && S.hasDetail(n, 0.005, true)) return true;
+  for (let i = 0; i < 4; i++) {
+    const a = [n[2 * i], n[2 * i + 1]], b = [n[2 * ((i + 1) % 4)], n[2 * ((i + 1) % 4) + 1]], m = [n[8 + 2 * i], n[9 + 2 * i]];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    if (Math.hypot(m[0] - (a[0] + b[0]) / 2, m[1] - (a[1] + b[1]) / 2) / L > 0.008) return true;
+  }
+  return false;
+}
+function hasAI() { try { return !!(window.AndroidBridge && AndroidBridge.hasUnwarp && AndroidBridge.hasUnwarp() === 'si'); } catch (e) { return false; } }
+async function aiWarp(m, it) {
+  if (!hasAI()) return null;
+  const W = m.cols, H = m.rows, n = it.pts.length >= 16 ? it.pts : it.pts.concat(S.midsFor(it.pts));
+  let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+  for (let i = 0; i < 4; i++) for (const p of S.sidePts(n, i)) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  // margen de 3 % alrededor de la hoja: el modelo encuentra la orilla él mismo
+  const mx = (x1 - x0) * 0.03, my = (y1 - y0) * 0.03;
+  x0 = Math.max(0, x0 - mx); y0 = Math.max(0, y0 - my); x1 = Math.min(1, x1 + mx); y1 = Math.min(1, y1 + my);
+  const R = new cv.Rect(Math.round(x0 * W), Math.round(y0 * H), Math.max(8, Math.round((x1 - x0) * W)), Math.max(8, Math.round((y1 - y0) * H)));
+  R.width = Math.min(R.width, W - R.x); R.height = Math.min(R.height, H - R.y);
+  const roi = m.roi(R), crop = roi.clone(); roi.delete();
+  try {
+    const key = JSON.stringify(n);
+    let g = it._aiK === key ? it._aiG : null;
+    if (!g) {
+      const s = Math.min(1, 1000 / Math.max(crop.cols, crop.rows)), sm = new cv.Mat();
+      cv.resize(crop, sm, new cv.Size(Math.max(1, Math.round(crop.cols * s)), Math.max(1, Math.round(crop.rows * s))), 0, 0, cv.INTER_AREA);
+      const c = document.createElement('canvas'); cv.imshow(c, sm); sm.delete();
+      g = JSON.parse(await natCall('unwarpGrid', await toB64(await toBlob(c, 'image/jpeg', 0.92), 1000)));
+      if (!Array.isArray(g) || g.length !== 2 * 45 * 31) return null;
+      it._aiG = g; it._aiK = key;
+    }
+    let [ow, oh] = S.warpSize(n, W, H);
+    const lim = Math.min(1, S.MAX_SIDE / Math.max(ow, oh));
+    return S.applyGrid(cv, crop, g, ow * lim, oh * lim);
+  } finally { crop.delete(); }
+}
 async function warpedRot(it, maxSide) {
   const m = await srcMat(it, maxSide);
-  let w = it.shape && it.shape.length >= 6 ? S.shapeCrop(cv, m, it.shape) : S.warp(cv, m, it.pts);
+  let w = null;
+  if (it.ai && !(it.shape && it.shape.length >= 6)) { try { w = await aiWarp(m, it); } catch (e) { w = null; } }
+  if (!w) w = it.shape && it.shape.length >= 6 ? S.shapeCrop(cv, m, it.shape) : S.warp(cv, m, it.pts);
   m.delete();
   if (!it.shape && it.corners !== false) { try { S.cleanEdges(cv, w); S.fillCorners(cv, w); } catch (e) {} }
   if (it.mirror) S.mirror(cv, w);
@@ -1990,7 +2035,7 @@ function touch(it, geometry) {
   clearTimeout(it.hT); it.hT = setTimeout(() => histCommit(it), 350);
 }
 /* Deshacer / rehacer de cada página (filtro, ajustes, recorte, giro, marcas…) */
-const HKEYS = ['filter', 'fint', 'rot', 'pts', 'shape', 'mirror', 'noInk', 'fixBook', 'noFing', 'noGlare', 'corners', 'adj', 'ann'];
+const HKEYS = ['filter', 'fint', 'rot', 'pts', 'shape', 'mirror', 'noInk', 'fixBook', 'noFing', 'noGlare', 'ai', 'corners', 'adj', 'ann'];
 const GEO = ['pts', 'shape', 'rot', 'mirror', 'noInk', 'fixBook', 'noFing', 'noGlare', 'corners'];
 const hSnap = it => JSON.stringify(HKEYS.map(k => it[k] === undefined ? null : it[k]));
 function histInit(it) { it.hist = [hSnap(it)]; it.hi = 0; }
@@ -2084,7 +2129,7 @@ $('rvSave').onclick = async () => {
       const thumb = await toBlob(scaledCanvas(c, ow, oh, 360), 'image/jpeg', 0.8);
       c.width = c.height = 0;
       const id = it.pageId || uid();
-      await db.put('pages', { id, docId: curDoc.id, blob, thumb, w: ow, h: oh, kind: bn ? 'bn' : 'jpg', src: it.src, pts: it.pts, auto: it.auto, filter: it.filter, rot: it.rot || 0, mirror: !!it.mirror, noInk: !!it.noInk, fixBook: !!it.fixBook, noFing: !!it.noFing, noGlare: !!it.noGlare, corners: it.corners !== false, fint: it.fint == null ? 100 : it.fint, shape: it.shape || null, adj: it.adj, ann: it.ann || [] });
+      await db.put('pages', { id, docId: curDoc.id, blob, thumb, w: ow, h: oh, kind: bn ? 'bn' : 'jpg', src: it.src, pts: it.pts, auto: it.auto, filter: it.filter, rot: it.rot || 0, mirror: !!it.mirror, noInk: !!it.noInk, fixBook: !!it.fixBook, noFing: !!it.noFing, noGlare: !!it.noGlare, ai: !!it.ai, corners: it.corners !== false, fint: it.fint == null ? 100 : it.fint, shape: it.shape || null, adj: it.adj, ann: it.ann || [] });
       if (!it.pageId) { curDoc.pages.push(id); it.pageId = id; }
       it.dirty = false;
     }
@@ -2109,7 +2154,7 @@ async function editPages(startId) {
   const editable = list.filter(p => p.src);
   const start = editable.findIndex(p => p.id === startId);
   if (start < 0) { toast('Esta página se escaneó con una versión anterior y no guarda la foto original. Escanéala de nuevo para poder editarla.'); return; }
-  openReview(editable.map(p => newItem({ pageId: p.id, src: p.src, auto: p.auto || null, pts: (p.pts || FULL()).slice(), filter: p.filter || 'original', rot: p.rot || 0, mirror: !!p.mirror, noInk: !!p.noInk, fixBook: !!p.fixBook, noFing: !!p.noFing, noGlare: !!p.noGlare, corners: p.corners !== false, fint: p.fint == null ? 100 : p.fint, shape: p.shape || null, adj: Object.assign({ b: 0, c: 0, s: 0 }, p.adj), ann: JSON.parse(JSON.stringify(p.ann || [])), dirty: false })), start, true);
+  openReview(editable.map(p => newItem({ pageId: p.id, src: p.src, auto: p.auto || null, pts: (p.pts || FULL()).slice(), filter: p.filter || 'original', rot: p.rot || 0, mirror: !!p.mirror, noInk: !!p.noInk, fixBook: !!p.fixBook, noFing: !!p.noFing, noGlare: !!p.noGlare, ai: !!p.ai, corners: p.corners !== false, fint: p.fint == null ? 100 : p.fint, shape: p.shape || null, adj: Object.assign({ b: 0, c: 0, s: 0 }, p.adj), ann: JSON.parse(JSON.stringify(p.ann || [])), dirty: false })), start, true);
 }
 
 /* ---------- Marcas sobre la página (firma, texto, lápiz, resaltador, tapar, sellos, borrador) ----------
@@ -2197,7 +2242,7 @@ function showAdj() {
   for (const k of ['B', 'C', 'S']) { $('adj' + k).value = a[k.toLowerCase()]; $('adj' + k + 'o').textContent = a[k.toLowerCase()]; }
   const fi = it.fint == null ? 100 : it.fint; $('adjF').value = fi; $('adjFo').textContent = fi + '%'; $('adjFRow').hidden = it.filter === 'original';
   $('adjCorner').checked = it.corners !== false; $('adjCorner').closest('label').hidden = !!it.shape;
-  $('adjMirror').checked = !!it.mirror; $('adjInk').checked = !!it.noInk; $('adjBook').checked = !!it.fixBook; $('adjFing').checked = !!it.noFing; $('adjGlare').checked = !!it.noGlare;
+  $('adjMirror').checked = !!it.mirror; $('adjInk').checked = !!it.noInk; $('adjBook').checked = !!it.fixBook; $('adjAi').checked = !!it.ai; $('adjAiL').hidden = !hasAI() || !!it.shape; $('adjFing').checked = !!it.noFing; $('adjGlare').checked = !!it.noGlare;
 }
 $('rvAdj').onclick = () => { const p = $('adjPanel'); p.hidden = !p.hidden; if (!p.hidden) showAdj(); };
 $('adjClose').onclick = () => { $('adjPanel').hidden = true; };
@@ -2237,8 +2282,8 @@ async function splitBook(i, auto) {
 $('adjCorner').onchange = e => { const it = batch.items[cur]; it.corners = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
 $('adjMirror').onchange = e => { const it = batch.items[cur]; it.mirror = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
 $('adjInk').onchange = e => { const it = batch.items[cur]; it.noInk = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
-for (const [id, key] of [['adjBook', 'fixBook'], ['adjFing', 'noFing'], ['adjGlare', 'noGlare']]) $(id).onchange = e => { const it = batch.items[cur]; it[key] = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
-$('adjReset').onclick = () => { const it = batch.items[cur]; it.adj = { b: 0, c: 0, s: 0 }; if (it.noInk || it.mirror || it.fixBook || it.noFing || it.noGlare) { it.noInk = it.mirror = it.fixBook = it.noFing = it.noGlare = false; touch(it, true); } else touch(it, false); showAdj(); updateHeader(); renderAround(); };
+for (const [id, key] of [['adjAi', 'ai'], ['adjBook', 'fixBook'], ['adjFing', 'noFing'], ['adjGlare', 'noGlare']]) $(id).onchange = e => { const it = batch.items[cur]; it[key] = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
+$('adjReset').onclick = () => { const it = batch.items[cur]; it.adj = { b: 0, c: 0, s: 0 }; if (it.noInk || it.mirror || it.fixBook || it.noFing || it.noGlare || it.ai) { it.noInk = it.mirror = it.fixBook = it.noFing = it.noGlare = it.ai = false; touch(it, true); } else touch(it, false); showAdj(); updateHeader(); renderAround(); };
 $('adjAll').onclick = () => {
   const src = batch.items[cur];
   for (const it of batch.items) if (it !== src) {
