@@ -434,8 +434,10 @@ class MainActivity : FragmentActivity() {
     private val modelos by lazy {
         ModelStore(this, mapOf(
             "uvdoc" to ModelStore.Modelo("Alisar hojas con IA", "uvdoc/uvdoc_grid.onnx", "9e15ad6fc0a598d4e71e8e4066ef803cfdac5582e5a08e463d075b44e456849c", 31600799L),
-            "birefnet" to ModelStore.Modelo("Quitar fondo en máxima calidad", "birefnet/birefnet_lite_768.onnx", "f2eb71cc0f11a93ad0691edeb7db1416b85a239a43c35ed21491ffc916702eb2", 180853348L, partes = 2),
-            "birefnet1024" to ModelStore.Modelo("Quitar fondo, calidad máxima", "birefnet/birefnet_lite_1024.onnx", "f15dbc0e63b76ba07025181593a588fb2a8fa107abf4c014c3fb1d8402bf5876", 180853348L, partes = 2)
+            "birefnet" to ModelStore.Modelo("Quitar fondo en máxima calidad", "birefnet/birefnet_lite_768.onnx", "f2eb71cc0f11a93ad0691edeb7db1416b85a239a43c35ed21491ffc916702eb2", 180853348L),
+            "birefnet1024" to ModelStore.Modelo("Quitar fondo, calidad máxima", "birefnet/birefnet_lite_1024.onnx", "f15dbc0e63b76ba07025181593a588fb2a8fa107abf4c014c3fb1d8402bf5876", 180853348L),
+            "migan" to ModelStore.Modelo("Borrador mágico: bueno", "migan/migan_pipeline_v2.onnx", "6f1f3530a1a2324b19752018ce756088b07973cda8d7d890034ace5c8a48c40b", 28079181L),
+            "lama" to ModelStore.Modelo("Borrador mágico: máximo", "lama/lama_fp32.onnx", "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6", 208044816L)
         ))
     }
     private val hiloModelos = Executors.newSingleThreadExecutor()
@@ -893,18 +895,89 @@ class MainActivity : FragmentActivity() {
         }
 
         /** BiRefNet lite (MIT): máscara del objeto principal a 768×768, como PNG blanco con el alfa = máscara */
+        /** Un solo modelo grande cargado a la vez (fondo o borrador), para no agotar la memoria */
+        private fun sesGrande(env: ai.onnxruntime.OrtEnvironment, clave: String): ai.onnxruntime.OrtSession {
+            val ruta = modelos.ruta(clave) ?: throw IllegalStateException("Falta descargar el modelo")
+            if (birKey != clave) { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = "" }
+            return birSes ?: env.createSession(ruta, ai.onnxruntime.OrtSession.SessionOptions().apply {
+                setIntraOpNumThreads(4)   // los 4 núcleos rápidos
+                setMemoryPatternOptimization(false)
+            }).also { birSes = it; birKey = clave }
+        }
+
+        /** Borrador mágico con IA. Llegan la zona (cuadrada) y la máscara (blanco = borrar), ambas de 512 px.
+            migan: MI-GAN (MIT), rápido. lama: LaMa (Apache 2.0), mejor en zonas grandes. Devuelve PNG de 512. */
+        @JavascriptInterface fun inpaint(id: String, imgB64: String, maskB64: String, key: String) {
+            hiloModelos.execute {
+                try {
+                    val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
+                    val clave = if (key == "lama") "lama" else "migan"
+                    val ses = sesGrande(env, clave)
+                    val R = 512; val n = R * R
+                    fun dec(b: String): IntArray {
+                        val by = Base64.decode(b, Base64.DEFAULT)
+                        val s = BitmapFactory.decodeByteArray(by, 0, by.size) ?: throw IllegalArgumentException("imagen no válida")
+                        val bm = if (s.width == R && s.height == R) s else Bitmap.createScaledBitmap(s, R, R, true).also { s.recycle() }
+                        val px = IntArray(n); bm.getPixels(px, 0, R, 0, 0, R, R); bm.recycle(); return px
+                    }
+                    val px = dec(imgB64); val mk = dec(maskB64)
+                    val res = IntArray(n)
+                    if (clave == "lama") {
+                        val fi = java.nio.FloatBuffer.allocate(3 * n); val fm = java.nio.FloatBuffer.allocate(n)
+                        for (i in 0 until n) {
+                            val c = px[i]
+                            fi.put(i, ((c shr 16) and 255) / 255f); fi.put(n + i, ((c shr 8) and 255) / 255f); fi.put(2 * n + i, (c and 255) / 255f)
+                            fm.put(i, if (((mk[i] shr 8) and 255) > 127) 1f else 0f)
+                        }
+                        ai.onnxruntime.OnnxTensor.createTensor(env, fi, longArrayOf(1, 3, 512, 512)).use { ti ->
+                            ai.onnxruntime.OnnxTensor.createTensor(env, fm, longArrayOf(1, 1, 512, 512)).use { tm ->
+                                ses.run(mapOf("image" to ti, "mask" to tm)).use { r ->
+                                    val o = (r[0] as ai.onnxruntime.OnnxTensor).floatBuffer
+                                    for (i in 0 until n) {
+                                        val cr = o.get(i).toInt().coerceIn(0, 255); val cg = o.get(n + i).toInt().coerceIn(0, 255); val cb = o.get(2 * n + i).toInt().coerceIn(0, 255)
+                                        res[i] = (255 shl 24) or (cr shl 16) or (cg shl 8) or cb
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        val bi = java.nio.ByteBuffer.allocateDirect(3 * n); val bmk = java.nio.ByteBuffer.allocateDirect(n)
+                        for (i in 0 until n) {
+                            val c = px[i]
+                            bi.put(i, ((c shr 16) and 255).toByte()); bi.put(n + i, ((c shr 8) and 255).toByte()); bi.put(2 * n + i, (c and 255).toByte())
+                            bmk.put(i, if (((mk[i] shr 8) and 255) > 127) 0 else 255.toByte())   // MI-GAN: 0 = rellenar
+                        }
+                        ai.onnxruntime.OnnxTensor.createTensor(env, bi, longArrayOf(1, 3, 512, 512), ai.onnxruntime.OnnxJavaType.UINT8).use { ti ->
+                            ai.onnxruntime.OnnxTensor.createTensor(env, bmk, longArrayOf(1, 1, 512, 512), ai.onnxruntime.OnnxJavaType.UINT8).use { tm ->
+                                ses.run(mapOf("image" to ti, "mask" to tm)).use { r ->
+                                    val o = (r[0] as ai.onnxruntime.OnnxTensor).byteBuffer
+                                    for (i in 0 until n) {
+                                        val cr = o.get(i).toInt() and 255; val cg = o.get(n + i).toInt() and 255; val cb = o.get(2 * n + i).toInt() and 255
+                                        res[i] = (255 shl 24) or (cr shl 16) or (cg shl 8) or cb
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val bm = Bitmap.createBitmap(res, R, R, Bitmap.Config.ARGB_8888)
+                    val os = java.io.ByteArrayOutputStream(); bm.compress(Bitmap.CompressFormat.PNG, 100, os); bm.recycle()
+                    val out = Base64.encodeToString(os.toByteArray(), Base64.NO_WRAP)
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(out)})")
+                } catch (e: OutOfMemoryError) {
+                    try { birSes?.close() } catch (x: Exception) {}; birSes = null; birKey = ""
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, 'memoria')")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+
         @JavascriptInterface fun birefnetMask(id: String, b64: String, key: String) {
             hiloModelos.execute {
                 try {
                     val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
                     val clave = if (key == "birefnet1024") "birefnet1024" else "birefnet"
-                    val ruta = modelos.ruta(clave) ?: throw IllegalStateException("Falta descargar el modelo")
-                    // un solo modelo grande cargado a la vez (memoria)
-                    if (birKey != clave) { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = "" }
-                    val ses = birSes ?: env.createSession(ruta, ai.onnxruntime.OrtSession.SessionOptions().apply {
-                        setIntraOpNumThreads(4)   // los 4 núcleos rápidos
-                        setMemoryPatternOptimization(false)
-                    }).also { birSes = it; birKey = clave }
+                    val ses = sesGrande(env, clave)
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
                     val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalArgumentException("imagen no válida")
                     val R = if (clave == "birefnet1024") 1024 else 768
@@ -931,7 +1004,7 @@ class MainActivity : FragmentActivity() {
                     }
                     js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(out)})")
                 } catch (e: OutOfMemoryError) {
-                    try { birSes?.close() } catch (x: Exception) {}; birSes = null
+                    try { birSes?.close() } catch (x: Exception) {}; birSes = null; birKey = ""
                     js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, 'memoria')")
                 } catch (e: Throwable) {
                     js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")

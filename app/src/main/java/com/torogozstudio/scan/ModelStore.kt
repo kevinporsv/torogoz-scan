@@ -17,15 +17,16 @@ import java.security.MessageDigest
  *
  * Cada app guarda su propia copia (Android no deja leer los archivos privados de otra app).
  */
-class ModelStore(private val ctx: Context, private val catalogo: Map<String, Modelo>) {
+class ModelStore(private val ctx: Context, private val catalogo: Map<String, Modelo>, private val base: String = BASE) {
 
     /** archivo: ruta dentro del repositorio; sha256 fijo en la app; bytes: tamaño esperado */
-    /** partes > 1: el archivo está partido en archivo.part0, .part1… (GitHub no acepta archivos de más de 100 MB);
+    /** partes > 1: el archivo está partido en archivo.part0, .part1… (solo hace falta si se descarga de GitHub);
         la huella y el tamaño son del archivo completo */
     data class Modelo(val nombre: String, val archivo: String, val sha256: String, val bytes: Long, val partes: Int = 1)
 
     companion object {
-        const val BASE = "https://raw.githubusercontent.com/kevinporsv/torogoz-modelos/main/"
+        /** Hugging Face: un archivo por modelo. Copia de respaldo (en partes) en github.com/kevinporsv/torogoz-modelos */
+        const val BASE = "https://huggingface.co/kevinporsv/torogoz-modelos/resolve/main/"
     }
 
     private val dir: File get() = File(ctx.filesDir, "modelos").apply { mkdirs() }
@@ -60,14 +61,21 @@ class ModelStore(private val ctx: Context, private val catalogo: Map<String, Mod
             var bajado = 0L; var t = 0L
             FileOutputStream(tmp).use { out ->
                 for (parte in 0 until m.partes) {
-                    var url = URL(BASE + m.archivo + (if (m.partes > 1) ".part$parte" else ""))
+                    var url = URL(base + m.archivo + (if (m.partes > 1) ".part$parte" else ""))
                     var con: HttpURLConnection
-                    var saltos = 0
+                    var saltos = 0; var intentos = 0
                     while (true) {
                         con = url.openConnection() as HttpURLConnection
                         con.connectTimeout = 20000; con.readTimeout = 30000; con.instanceFollowRedirects = false
+                        con.setRequestProperty("User-Agent", "torogoz-modelos/1")
                         val code = con.responseCode
                         if (code in 300..399 && saltos < 5) { url = URL(url, con.getHeaderField("Location")); con.disconnect(); saltos++; continue }
+                        // muchas descargas seguidas: el servidor pide esperar un poco
+                        if ((code == 429 || code == 503) && intentos < 4) {
+                            val espera = (con.getHeaderField("Retry-After")?.toLongOrNull() ?: (5L * (intentos + 1))).coerceIn(2, 60)
+                            con.disconnect(); intentos++; Thread.sleep(espera * 1000); continue
+                        }
+                        if (code == 429) throw IllegalStateException("El servidor de modelos está ocupado. Inténtalo en unos minutos.")
                         if (code != 200) throw IllegalStateException("El servidor respondió $code")
                         break
                     }

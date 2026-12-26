@@ -1934,7 +1934,9 @@ async function srcMat(it, maxSide) {
 const MODELS = {
   uvdoc: { name: 'Alisar hojas con IA', mb: 30, what: 'Aplana hojas onduladas, arrugadas o curvas.' },
   birefnet: { name: 'Quitar fondo: calidad alta', mb: 172, what: 'Recorte fino de pelo, mallas y bordes. Unos 10 segundos por foto.' },
-  birefnet1024: { name: 'Quitar fondo: calidad máxima', mb: 172, what: 'Aún más fino en pelo y bordes. Unos 20 segundos y el doble de memoria.' }
+  birefnet1024: { name: 'Quitar fondo: calidad máxima', mb: 172, what: 'Aún más fino en pelo y bordes. Unos 20 segundos y el doble de memoria.' },
+  migan: { name: 'Borrador mágico: bueno', mb: 28, what: 'Borra objetos pequeños y rellena con textura real. Unos 2 segundos.' },
+  lama: { name: 'Borrador mágico: máximo', mb: 208, what: 'El mejor relleno, también en zonas grandes y al quitar personas. Unos 8 segundos.' }
 };
 const MDLW = {};
 window.nativeModel = (k, st, a, b) => { const w = MDLW[k]; if (w) w(st, a, b); };
@@ -5219,6 +5221,32 @@ function sdDrawSubj(g, subj, k) {
 /* Máxima calidad: BiRefNet lite en el teléfono (máscara 768×768 que se lleva al tamaño de la foto
    y se ajusta al borde real con el filtro guiado). Si hay personas que el modelo dejó fuera, se suman. */
 const HQKEY = { hq: 'birefnet', max: 'birefnet1024' };
+const ERKEY = { good: 'migan', max: 'lama' };
+SD.eq = store.get('sdEq', '');
+/** Borrador con IA: rellena en work lo blanco de mc (lienzo en coordenadas de work desplazado ox,oy).
+    Toma un cuadrado con contexto alrededor de la zona (bx,by,bw,bh), lo lleva a 512, y pega solo lo borrado. */
+async function aiInpaint(work, mc, ox, oy, bx, by, bw, bh, key) {
+  const W = work.width, H = work.height, big = Math.max(bw, bh);
+  let side = Math.max(512, Math.round(big * 2.2));
+  const cw = Math.min(W, Math.max(side > Math.min(W, H) ? Math.min(W, H) : side, bw)), ch = Math.min(H, Math.max(cw, bh));
+  const cx = bx + bw / 2, cy = by + bh / 2;
+  const x0 = Math.round(Math.min(Math.max(0, cx - cw / 2), W - cw)), y0 = Math.round(Math.min(Math.max(0, cy - ch / 2), H - ch));
+  const R = 512, k = R / cw, kh = R / ch;
+  const ic = document.createElement('canvas'); ic.width = ic.height = R; const ig = ic.getContext('2d'); ig.imageSmoothingQuality = 'high';
+  ig.drawImage(work, x0, y0, cw, ch, 0, 0, R, R);
+  const mk = document.createElement('canvas'); mk.width = mk.height = R; const kg = mk.getContext('2d');
+  kg.fillStyle = '#000'; kg.fillRect(0, 0, R, R); kg.drawImage(mc, (ox - x0) * k, (oy - y0) * kh, mc.width * k, mc.height * kh);
+  const toPng = c => new Promise(r => c.toBlob(b => { const f = new FileReader(); f.onload = () => r(String(f.result).split(',')[1]); f.readAsDataURL(b); }, 'image/png'));
+  const jb = await toBlob(ic, 'image/jpeg', 0.95), ib = await new Promise(r => { const f = new FileReader(); f.onload = () => r(String(f.result).split(',')[1]); f.readAsDataURL(jb); });
+  const out = await natCall('inpaint', ib, await toPng(mk), key);
+  const im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error('imagen')); im.src = 'data:image/png;base64,' + out; });
+  // se pega solo dentro de lo borrado, con orilla suave
+  const fill = document.createElement('canvas'); fill.width = cw; fill.height = ch; const fg = fill.getContext('2d'); fg.imageSmoothingQuality = 'high';
+  fg.drawImage(im, 0, 0, cw, ch);
+  fg.globalCompositeOperation = 'destination-in'; fg.filter = 'blur(1.5px)'; fg.drawImage(mc, ox - x0, oy - y0);
+  work.getContext('2d').drawImage(fill, x0, y0);
+  ic.width = mk.width = fill.width = 0;
+}
 async function hqMask(c, person, key) {
   const small = scaledCanvas(c, c.width, c.height, 1280);
   const b64 = await natCall('birefnetMask', await toB64(await toBlob(small, 'image/jpeg', 0.92), 1280), key);
@@ -5512,7 +5540,7 @@ function sdOpts() {
     $('sdUndo').disabled = !(it && it.undo && it.undo.length);
     $('sdRedo').disabled = !(it && it.redo && it.redo.length);
     $('sdUndo').onclick = sdUndo; $('sdRedo').onclick = sdRedo;
-    {
+    if (SD.tool !== 'erase' && SD.tool !== 'rmp') {
       const q = document.createElement('div'); q.className = 'sdq'; q.id = 'sdHq';
       q.innerHTML = '<span>Calidad del recorte</span><div class="seg"></div>';
       for (const [v, t] of [['', 'Rápida'], ['hq', 'Alta'], ['max', 'Máxima']]) {
@@ -5521,6 +5549,17 @@ function sdOpts() {
         q.querySelector('.seg').append(b);
       }
       const n = document.createElement('small'); n.textContent = SD.hq === 'max' ? 'Unos 20 s por foto: bordes y pelo más finos.' : SD.hq === 'hq' ? 'Unos 10 s por foto: pelo, mallas y bordes finos.' : 'Al instante, con el recorte de Google.';
+      q.append(n); box.append(q);
+    }
+    if (SD.tool === 'erase' || SD.tool === 'rmp') {
+      const q = document.createElement('div'); q.className = 'sdq'; q.id = 'sdEq';
+      q.innerHTML = '<span>Calidad del borrador</span><div class="seg"></div>';
+      for (const [v, t] of [['', 'Rápido'], ['good', 'Bueno'], ['max', 'Máximo']]) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.q = v; b.setAttribute('aria-pressed', String((SD.eq || '') === v));
+        b.onclick = async () => { if ((SD.eq || '') === v) return; if (v && !(await ensureModel(ERKEY[v]))) return sdOpts(); SD.eq = v; store.set('sdEq', v); sdOpts(); };
+        q.querySelector('.seg').append(b);
+      }
+      const n = document.createElement('small'); n.textContent = SD.eq === 'max' ? 'Unos 8 s: el mejor relleno, también en zonas grandes.' : SD.eq === 'good' ? 'Unos 2 s: rellena objetos pequeños con textura real.' : 'Al instante: bien para rayas y manchas pequeñas.';
       q.append(n); box.append(q);
     }
     if (it && it.person && it.mask) {
@@ -5637,13 +5676,24 @@ const sdUp = async () => {
   const pad = Math.ceil(w * (SD.tool === 'erase' ? 2.5 : 1) + 4);
   const rx = Math.max(0, Math.floor(x1 - pad)), ry = Math.max(0, Math.floor(y1 - pad)), rw = Math.min(W, Math.ceil(x2 + pad)) - rx, rh = Math.min(H, Math.ceil(y2 + pad)) - ry;
   if (rw < 2 || rh < 2) return sdRender();
-  const draw = g => { g.lineCap = g.lineJoin = 'round'; g.lineWidth = w; g.beginPath(); s.forEach(([x, y], n) => n ? g.lineTo(x - rx, y - ry) : g.moveTo(x - rx, y - ry)); if (s.length === 1) g.lineTo(s[0][0] - rx + 0.1, s[0][1] - ry); g.stroke(); };
+  const draw = (g, ww = w) => { g.lineCap = g.lineJoin = 'round'; g.lineWidth = ww; g.beginPath(); s.forEach(([x, y], n) => n ? g.lineTo(x - rx, y - ry) : g.moveTo(x - rx, y - ry)); if (s.length === 1) g.lineTo(s[0][0] - rx + 0.1, s[0][1] - ry); g.stroke(); };
   if (SD.tool === 'erase') {
-    if (!(await needCV())) return;
-    busy('Borrando…'); await frame();
+    const ek = ERKEY[SD.eq]; let ai = !!(ek && modelReady(ek));
+    if (!ai && !(await needCV())) return;
+    busy(ai ? 'Borrando con IA…' : 'Borrando…'); await frame();
     const wg = it.work.getContext('2d');
     const before = wg.getImageData(rx, ry, rw, rh);
     sdPush(it, { kind: 'work', x: rx, y: ry, data: before });
+    if (ai) {
+      // se ensancha un poco el trazo: casi siempre se pinta un poco corto y el modelo "rehace" lo que queda
+      const gr = Math.max(3, Math.round(w * 0.15) + 3);
+      const am = document.createElement('canvas'); am.width = rw; am.height = rh; const ag = am.getContext('2d'); ag.strokeStyle = '#fff'; draw(ag, w + 2 * gr);
+      const bx = Math.max(0, x1 - w / 2 - gr), by = Math.max(0, y1 - w / 2 - gr);
+      try { await aiInpaint(it.work, am, rx, ry, bx, by, Math.min(W, x2 + w / 2 + gr) - bx, Math.min(H, y2 + w / 2 + gr) - by, ek); it.fg = null; }
+      catch (e) { ai = false; toast(String(e && e.message || e).includes('memoria') ? 'Falta memoria para la IA; se usó el borrador rápido.' : 'No se pudo usar la IA; se usó el borrador rápido.'); if (!(await needCV())) { unbusy(); return sdRender(); } }
+      am.width = 0;
+    }
+    if (ai) { unbusy(); sdOpts(); sdRender(); return; }
     const mc = document.createElement('canvas'); mc.width = rw; mc.height = rh; const mg = mc.getContext('2d'); mg.strokeStyle = '#fff'; draw(mg);
     const src = cv.matFromImageData(before), rgb = new cv.Mat(); cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
     const mm = cv.matFromImageData(mg.getImageData(0, 0, rw, rh)), m1 = new cv.Mat(); cv.cvtColor(mm, m1, cv.COLOR_RGBA2GRAY);
@@ -5887,6 +5937,18 @@ async function sdRemovePerson([x, y]) {
     const wg = it.work.getContext('2d'), mg = it.mask.getContext('2d'), grp = Date.now();
     sdPush(it, { kind: 'work', x: X0, y: Y0, data: wg.getImageData(X0, Y0, rw, rh), grp });
     sdPush(it, { kind: 'mask', x: 0, y: 0, data: mg.getImageData(0, 0, W, H), grp });
+    const ek = ERKEY[SD.eq];
+    if (ek && modelReady(ek)) {
+      try {
+        $('busyTxt').textContent = 'Quitando a la persona con IA…';
+        const full = document.createElement('canvas'); full.width = rw; full.height = rh; const fl = full.getContext('2d'); fl.imageSmoothingQuality = 'high';
+        fl.drawImage(rc, X0 * s, Y0 * s, rw * s, rh * s, 0, 0, rw, rh);
+        await aiInpaint(it.work, full, X0, Y0, X0, Y0, rw, rh, ek); full.width = 0;
+        mg.save(); mg.globalCompositeOperation = 'destination-out'; mg.filter = 'blur(1px)'; mg.drawImage(rc, 0, 0, W, H); mg.restore();
+        it.bbox = sdBBox(it.mask) || it.bbox; it.fg = null; rc.width = pc.width = 0;
+        unbusy(); sdOpts(); sdRender(); return;
+      } catch (e) { toast(String(e && e.message || e).includes('memoria') ? 'Falta memoria para la IA; se usó el relleno rápido.' : 'No se pudo usar la IA; se usó el relleno rápido.'); }
+    }
     // relleno: se trabaja a tamaño reducido (rápido y sin agotar memoria) y se pega solo dentro de la zona
     const f = Math.min(1, 700 / Math.max(rw, rh)), tw = Math.max(4, Math.round(rw * f)), th = Math.max(4, Math.round(rh * f));
     const tc = document.createElement('canvas'); tc.width = tw; tc.height = th; const tg = tc.getContext('2d'); tg.imageSmoothingQuality = 'high';
