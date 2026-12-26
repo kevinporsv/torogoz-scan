@@ -1,6 +1,6 @@
 {
-  "versionCode": 37,
-  "versionName": "1.23.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.23.0/torogoz.apk",
-  "notas": "1.23.0: borrador mágico con IA (MI-GAN y LaMa), también al quitar personas; modelos desde Hugging Face"
+  "versionCode": 38,
+  "versionName": "1.24.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.24.0/torogoz.apk",
+  "notas": "1.24.0: seleccionar tocando con SAM 2.1 (Apache 2.0)"
 }
