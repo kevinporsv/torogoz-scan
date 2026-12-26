@@ -706,20 +706,34 @@
     // fuerza de borde en la posición k (fila o columna), medida a lo largo del 10-90 % del lado
     const strength = (horiz, k, out) => {
       const n = horiz ? W : H, a = Math.round(n * 0.1), b = Math.round(n * 0.9);
-      let hit = 0, tot = 0;
+      let hit = 0, tot = 0, stp = 0;
       for (let t = a; t < b; t += 2) {
         const v = (d) => horiz ? at(t, Math.min(H - 1, Math.max(0, k + d))) : at(Math.min(W - 1, Math.max(0, k + d)), t);
         const c0 = v(0), o3 = v(-3 * out), i3 = v(3 * out);
         // línea delgada más oscura que ambos lados, o salto de tono claro
-        if ((c0 < o3 - 4 && c0 < i3 - 4) || Math.abs(i3 - o3) > 10) hit++;
+        const ln = c0 < o3 - 4 && c0 < i3 - 4;
+        if (ln || Math.abs(i3 - o3) > 10) hit++;
+        // nitidez: salto entre vecinos inmediatos (la sombra es gradual, la orilla del papel es brusca)
+        stp += ln ? Math.max(o3, i3) - c0 : Math.abs(v(out) - v(-out));
         tot++;
       }
+      strength.step = tot ? stp / tot : 0;
       return tot ? hit / tot : 0;
     };
     const side = (horiz, from0) => {
       const n = horiz ? H : W, lim = Math.round(n * 0.12), out = from0 ? -1 : 1;
-      let best = -1, bk = -1;
-      for (let j = 2; j < lim; j++) { const k = from0 ? j : n - 1 - j, f = strength(horiz, k, out); if (f > best + 0.02) { best = f; bk = k; } }
+      // desde afuera hacia adentro: la primera línea o salto NÍTIDO y parejo (la sombra gradual no cuenta);
+      // luego, a pocos píxeles, el punto más brusco de ese borde
+      let best = -1, bk = -1, bsc = -1;
+      for (let j = 2; j < lim; j++) {
+        const k = from0 ? j : n - 1 - j, f = strength(horiz, k, out);
+        if (f < 0.6 || strength.step < 8) continue;
+        for (let jj = j; jj < Math.min(lim, j + 6); jj++) {
+          const k2 = from0 ? jj : n - 1 - jj, f2 = strength(horiz, k2, out), sc = f2 * strength.step;
+          if (f2 >= 0.6 && sc > bsc) { bsc = sc; best = f2; bk = k2; }
+        }
+        break;
+      }
       if (best < 0.6) return null;
       // un marco es una línea pareja (el texto no) y afuera de él no queda nada impreso
       const n2 = horiz ? W : H, vals = [];
@@ -730,7 +744,10 @@
       if (S._trace) S._trace.push(['lado-marco', horiz, from0, +best.toFixed(2), +sd.toFixed(1), cnt ? +(dark / cnt).toFixed(4) : 0]);
       if (sd > 22 || (cnt && dark / cnt > 0.004)) return null;
       // se recorta del lado de adentro de la línea
-      let k = bk; for (let j = 1; j <= 4; j++) { const k2 = bk - out * j; if (k2 > 0 && k2 < n - 1 && strength(horiz, k2, out) > best * 0.5) k = k2; else break; }
+      // con una línea, se pasa su grosor; con un salto de tono, basta con quedar justo adentro
+      strength(horiz, bk, out);
+      let k = bk;
+      for (let j = 1; j <= 4; j++) { const k2 = bk - out * j; const v1 = horiz ? at(W >> 1, k2) : at(k2, H >> 1), v0 = horiz ? at(W >> 1, bk) : at(bk, H >> 1); if (k2 > 0 && k2 < n - 1 && v1 < v0 + 6 && v1 < 200) k = k2; else break; }
       return (k - out * 1) / n;
     };
     const T = side(true, true), B = side(true, false), L = side(false, true), R = side(false, false);
@@ -741,7 +758,8 @@
     const t = T ?? 0, b = B ?? 1, l = L ?? 0, r = R ?? 1;
     if (b - t < 0.5 || r - l < 0.5) return null;
     const c4 = [l, t, r, t, r, b, l, b];
-    return c4.concat(S.midsFor(c4));
+    const res = c4.concat(S.midsFor(c4)); res.found = found;
+    return res;
   }
 
   /** Devuelve 16 números 0..1: 4 esquinas (sup-izq, sup-der, inf-der, inf-izq) y los puntos medios
@@ -765,6 +783,22 @@
     if (r && r.flat) { const fr = r.ink ? pageFrame(cv, src) : null; if (fr) return fr; S.lastFlat = true; return null; }
     S.lastMore = r && r.more ? r.more : [];
     if (!r) return null;
+    // hoja digital que casi llena la foto (PDF, captura, WhatsApp): el borde exacto del papel
+    // es su línea o el cambio de tono contra la sombra; si coincide con lo detectado, manda ese
+    {
+      const q = r.pts, xs = [q[0], q[2], q[4], q[6]], ys = [q[1], q[3], q[5], q[7]];
+      const bx = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      if ((bx[2] - bx[0]) * (bx[3] - bx[1]) > 0.7) {
+        let fr = null; try { fr = pageFrame(cv, src); } catch (e) {}
+        if (fr && fr.found === 4) {
+          const fb = [fr[0], fr[1], fr[4], fr[5]];
+          const ix = Math.max(0, Math.min(bx[2], fb[2]) - Math.max(bx[0], fb[0])), iy = Math.max(0, Math.min(bx[3], fb[3]) - Math.max(bx[1], fb[1]));
+          const iou = ix * iy / ((bx[2] - bx[0]) * (bx[3] - bx[1]) + (fb[2] - fb[0]) * (fb[3] - fb[1]) - ix * iy);
+          if (S._trace) S._trace.push(['marco-vs', +iou.toFixed(3)]);
+          if (iou > 0.85) return fr;
+        }
+      }
+    }
     if (r.pts.length > 16) {
       if (S.hasDetail(r.pts, 0.005)) return r.pts; // hoja ondulada: se respeta el contorno real
       r.pts = r.pts.slice(0, 16);
