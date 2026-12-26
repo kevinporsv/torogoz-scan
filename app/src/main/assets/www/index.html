@@ -484,12 +484,21 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #sdThumbs button{flex:none;width:52px;height:52px;padding:0;border-radius:var(--r-s);overflow:hidden;min-height:0}
 #sdThumbs button[aria-pressed=true]{outline:3px solid var(--g);outline-offset:-1px}
 #sdThumbs img{width:100%;height:100%;object-fit:cover}
-#sdPanel{background:var(--card);border-top:1px solid var(--line);padding:12px 14px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;min-height:178px}
+#sdPanel{background:var(--card);border-top:1px solid var(--line);padding:10px 14px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;min-height:150px;max-height:48vh}
 #sdTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-#sdTabs button{flex-direction:column;gap:3px;min-height:56px;padding:6px 2px;font-size:12px;border:0;background:transparent;color:var(--soft)}
+#sdTabs button{flex-direction:column;gap:2px;min-height:50px;padding:4px 2px;font-size:12px;border:0;background:transparent;color:var(--soft)}
 #sdTabs button[aria-pressed=true]{background:var(--mist);color:var(--ink)}
 #sdTabs .ic{width:22px;height:22px}
-#sdOpts{display:flex;flex-direction:column;gap:10px;min-height:86px;justify-content:center}
+#sdOpts{display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:0;flex:1 1 auto}
+#sdOpts>:first-child{margin-top:auto}#sdOpts>:last-child{margin-bottom:auto}
+#sdOpts .seg.sdtools{display:flex;overflow-x:auto;scrollbar-width:none;flex:none;gap:4px}
+#sdOpts .seg.sdtools button{flex:none;min-width:84px;min-height:46px}
+.sdmoret{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:var(--r-m);background:transparent;color:var(--ink);font-weight:700;font-size:14px;flex:none}
+.sdmoret small{flex:1;text-align:right;color:var(--soft);font-weight:600;font-size:12.5px}
+.sdmoret .ic{transition:transform .15s}
+.sdmoret[aria-expanded=true] .ic{transform:rotate(180deg)}
+.sdmore{display:flex;flex-direction:column;gap:8px}
+@media (prefers-reduced-motion:reduce){.sdmoret .ic{transition:none}}
 .sdsw{display:flex;gap:10px;overflow-x:auto;padding:4px 2px;scrollbar-width:none}
 .sdsw button{flex:none;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;border:2px solid var(--line)}
 .sdsw button[aria-pressed=true]{outline:3px solid var(--g2);outline-offset:2px}
@@ -5051,7 +5060,7 @@ $('toolGo').onclick = async () => {
 };
 
 /* ---------- Estudio de fotos: quitar fondo, fondos, sombra, tamaños, borrador mágico ---------- */
-const SD = { hq: (q => q === true ? 'hq' : q || '')(store.get('sdHq', '')), items: [], i: 0, tab: 'bg', bg: store.get('sdBg', '#ffffff'), bgImg: null, shadow: store.get('sdSh', 'soft'), shOp: 45, fmt: store.get('sdFmt', '1:1'), margin: 10, adj: { b: 0, c: 0, s: 0 }, tool: 'wand', brush: 28, view: null };
+const SD = { more: store.get('sdMore', false), hq: (q => q === true ? 'hq' : q || '')(store.get('sdHq', '')), items: [], i: 0, tab: 'bg', bg: store.get('sdBg', '#ffffff'), bgImg: null, shadow: store.get('sdSh', 'soft'), shOp: 45, fmt: store.get('sdFmt', '1:1'), margin: 10, adj: { b: 0, c: 0, s: 0 }, tool: 'wand', brush: 28, view: null };
 const SD_BGS = [['transparent', 'Transparente'], ['#ffffff', 'Blanco'], ['#111111', 'Negro'], ['#eceff1', 'Gris claro'], ['#f4ede1', 'Crema'], ['#dbeafb', 'Celeste'], ['#fbe1e7', 'Rosa'], ['#dcf3e6', 'Menta'],
   ['grad1', 'Degradado gris'], ['grad2', 'Degradado cálido'], ['portrait', 'Modo retrato'], ['gray', 'Color solo en la persona'], ['blur', 'Original desenfocado'], ['orig', 'Sin quitar el fondo'], ['img', 'Tu imagen']];
 const SD_FMTS = [['orig', 'Original', 'Igual'], ['1:1', '1:1', 'Tienda'], ['4:5', '4:5', 'Instagram'], ['3:4', '3:4', 'Catálogo'], ['9:16', '9:16', 'Historia'], ['16:9', '16:9', 'Portada'], ['2:3', '2:3', 'Póster'], ['sticker', 'Sticker', 'WhatsApp']];
@@ -5503,7 +5512,7 @@ function sdRender() {
   });
 }
 function sdOpts() {
-  const box = $('sdOpts'); box.textContent = '';
+  let box = $('sdOpts'); box.textContent = '';
   for (const b of $('sdTabs').children) b.setAttribute('aria-pressed', String(b.dataset.t === SD.tab));
   const it = sdCur();
   const range = (label, key, min, max, val, fn) => {
@@ -5540,8 +5549,9 @@ function sdOpts() {
     seg(SD_FMTS, SD.fmt, v => { SD.fmt = v; store.set('sdFmt', v); }, true); box.lastChild.classList.add('g3');
     if (SD.fmt !== 'orig') range('Margen', 'margin', 0, 30, SD.margin, v => { SD.margin = v; sdRender(); });
   } else if (SD.tab === 'fix') {
-    seg([['wand', 'Quitar', 'tocando'], ['wadd', 'Agregar', 'tocando'], ['rmp', 'Quitar', 'persona'], ['cut', 'Pincel', 'quitar'], ['keep', 'Pincel', 'recuperar'], ['erase', 'Borrador', 'mágico']], SD.tool, v => { SD.tool = v; }, true);
-    box.lastChild.classList.add('g3x');
+    seg([['wand', 'Quitar', 'tocando'], ['wadd', 'Agregar', 'tocando'], ['cut', 'Pincel', 'quitar'], ['keep', 'Pincel', 'recuperar'], ['erase', 'Borrador', 'mágico'], ['rmp', 'Quitar', 'persona']], SD.tool, v => { SD.tool = v; }, true);
+    box.lastChild.classList.add('sdtools');
+    { const row = box.lastChild, on = row.querySelector('[aria-pressed=true]'); if (on) requestAnimationFrame(() => { const l = on.offsetLeft - row.offsetLeft, r = l + on.offsetWidth; if (l < row.scrollLeft) row.scrollLeft = l - 8; else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 8; }); }
     const r = document.createElement('div'); r.className = 'sdrow';
     r.innerHTML = `<span>Pincel</span><div style="display:flex;gap:8px;align-items:center"><input type="range" min="8" max="90" value="${SD.brush}" aria-label="Tamaño del pincel" style="flex:1;min-width:0"><button type="button" id="sdUndo" class="ib" aria-label="Deshacer" title="Deshacer" style="width:44px;padding:0;flex:none">${ic('undo')}</button><button type="button" id="sdRedo" class="ib" aria-label="Rehacer" title="Rehacer" style="width:44px;padding:0;flex:none">${ic('undo', 'flipx')}</button></div>`;
     r.querySelector('input').oninput = e => SD.brush = +e.target.value; box.append(r);
@@ -5549,6 +5559,13 @@ function sdOpts() {
     $('sdUndo').disabled = !(it && it.undo && it.undo.length);
     $('sdRedo').disabled = !(it && it.redo && it.redo.length);
     $('sdUndo').onclick = sdUndo; $('sdRedo').onclick = sdRedo;
+    // opciones que no se usan siempre: plegadas para dejar espacio a la foto
+    const more = document.createElement('div'); more.className = 'sdmore'; more.hidden = !SD.more;
+    const qname = SD.tool === 'erase' || SD.tool === 'rmp' ? `Borrador: ${({ '': 'rápido', good: 'bueno', max: 'máximo' })[SD.eq || '']}` : `Recorte: ${({ '': 'rápida', hq: 'alta', max: 'máxima' })[SD.hq || '']}`;
+    const tg = document.createElement('button'); tg.type = 'button'; tg.className = 'sdmoret'; tg.setAttribute('aria-expanded', String(!!SD.more));
+    tg.innerHTML = `<span>Opciones</span><small></small>${ic('down', 's')}`; tg.querySelector('small').textContent = qname;
+    tg.onclick = () => { SD.more = !SD.more; store.set('sdMore', SD.more); sdOpts(); };
+    box.append(tg); const realBox = box; box = more;
     if (SD.tool !== 'erase' && SD.tool !== 'rmp') {
       const q = document.createElement('div'); q.className = 'sdq'; q.id = 'sdHq';
       q.innerHTML = '<span>Calidad del recorte</span><div class="seg"></div>';
@@ -5589,8 +5606,9 @@ function sdOpts() {
       it.subj.forEach((s, n) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n + 1; b.setAttribute('aria-pressed', String(s.on)); b.setAttribute('aria-label', `Objeto ${n + 1}`); b.onclick = () => sdToggleSubj(n); row.append(b); });
       box.append(row);
     }
+    box = realBox; box.append(more);
     const p = document.createElement('p'); p.className = 'sdlab';
-    p.textContent = SD.tool === 'wadd' ? 'Toca lo que quedó fuera y quieres conservar (por ejemplo, un adorno)' : SD.tool === 'rmp' ? 'Toca a la persona que quieres quitar de la foto' : SD.tool === 'wand' ? 'Toca un pedazo que sobra (adornos, restos del fondo) y se quita solo' : SD.tool === 'erase' ? 'Borrador mágico: pinta lo que quieras borrar de la foto' : SD.tool === 'cut' ? 'Pinta lo que sobra del recorte' : 'Pinta lo que el recorte dejó fuera';
+    p.textContent = SD.tool === 'wadd' ? 'Toca lo que falta y quieres conservar' : SD.tool === 'rmp' ? 'Toca a la persona que quieres quitar' : SD.tool === 'wand' ? 'Toca lo que sobra y se quita solo' : SD.tool === 'erase' ? 'Pinta lo que quieras borrar de la foto' : SD.tool === 'cut' ? 'Pinta lo que sobra' : 'Pinta lo que falta';
     box.insertBefore(p, box.firstChild);
   } else if (SD.tab === 'light') {
     if (it && it.mask) seg([[false, 'Toda la foto'], [true, 'Solo persona u objeto']], !!SD.lightFg, v => { SD.lightFg = v; });
