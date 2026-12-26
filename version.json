@@ -1,6 +1,6 @@
 {
-  "versionCode": 39,
-  "versionName": "1.24.1",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.24.1/torogoz.apk",
-  "notas": "1.24.1: cada calidad de recorte guarda su resultado; zoom con dos dedos al retocar"
+  "versionCode": 41,
+  "versionName": "1.25.1",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.25.1/torogoz.apk",
+  "notas": "1.25.1: Estudio más compacto (herramientas en una fila, opciones plegables)"
 }
