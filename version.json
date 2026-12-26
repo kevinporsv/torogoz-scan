@@ -1,6 +1,6 @@
 {
-  "versionCode": 41,
-  "versionName": "1.25.1",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.25.1/torogoz.apk",
-  "notas": "1.25.1: Estudio más compacto (herramientas en una fila, opciones plegables)"
+  "versionCode": 42,
+  "versionName": "1.26.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.26.0/torogoz.apk",
+  "notas": "1.26.0: bordes de respaldo con DocAligner (Apache 2.0) en fotos difíciles"
 }
