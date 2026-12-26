@@ -1,6 +1,6 @@
 {
-  "versionCode": 44,
-  "versionName": "1.27.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.27.0/torogoz.apk",
-  "notas": "1.27.0: visor antes/después para todas las herramientas de fotos"
+  "versionCode": 45,
+  "versionName": "1.27.1",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.27.1/torogoz.apk",
+  "notas": "1.27.1: mover, escalar y girar la persona sobre el fondo; zoom hasta píxeles y lupa al retocar"
 }
