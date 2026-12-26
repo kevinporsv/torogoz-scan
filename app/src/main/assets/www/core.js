@@ -147,11 +147,12 @@
   }
   S.evalSide = evalSide;
   /** ¿Algún lado se aparta de su curva simple? (si no, el detalle sobra) */
-  S.hasDetail = function (n, tol = 0.004) {
+  S.hasDetail = function (n, tol = 0.004, inner = false) {
     if (n.length < 16 + 8 * S.DETAIL) return false;
     for (let i = 0; i < 4; i++) {
       const P = sidePts(n, i), C = k => ({ x: n[2 * k], y: n[2 * k + 1] });
-      for (let k = 1; k <= S.DETAIL; k++) { const b = bez(C(i), C(4 + i), C((i + 1) % 4), k / (S.DETAIL + 1)); if (Math.hypot(P[k].x - b.x, P[k].y - b.y) > tol) return true; }
+      // inner: solo el tramo central (las esquinas redondeadas no hacen ondulada a una hoja)
+      for (let k = inner ? 2 : 1; k <= (inner ? S.DETAIL - 1 : S.DETAIL); k++) { const b = bez(C(i), C(4 + i), C((i + 1) % 4), k / (S.DETAIL + 1)); if (Math.hypot(P[k].x - b.x, P[k].y - b.y) > tol) return true; }
     }
     return false;
   };
@@ -513,7 +514,10 @@
     cv.adaptiveThreshold(gray, inkP, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY_INV, 25, 18);
     const kb = cv.Mat.ones(15, 15, cv.CV_8U);
     cv.morphologyEx(gray, bgM, cv.MORPH_CLOSE, kb); kb.delete();
-    cv.threshold(bgM, bgM, 175, 255, cv.THRESH_BINARY);
+    // "papel claro" relativo a esta foto: con poca luz el papel se ve gris, pero sigue siendo lo más claro
+    let thrP = 175;
+    { const B = bgM.data, hist = new Array(256).fill(0); for (let i = 0; i < B.length; i += 7) hist[B[i]]++; let tot = 0; for (const v of hist) tot += v; let acc = 0, p90 = 255; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= tot * 0.1) { p90 = v; break; } } thrP = Math.max(90, Math.min(175, Math.round(p90 * 0.8))); }
+    cv.threshold(bgM, bgM, thrP, 255, cv.THRESH_BINARY);
     cv.bitwise_and(inkP, bgM, inkP);
     const bright = bgM; // zonas claras de papel; se separan por lo oscuro (mesa, fondo)
     del(blur, gray, ed, k5, k3);
@@ -537,6 +541,15 @@
     // siluetas con lados punto por punto (hojas onduladas)
     for (const sh of shapes) {
       const P9 = i => [sh.q[i]].concat(sh.det[i], [sh.q[(i + 1) % 4]]);
+      // ¿ondulada de verdad? tramo central de algún lado lejos de su curva simple
+      let wav = 0;
+      // contra la recta entre los puntos a 1/8 y 7/8 del lado (ya fuera de las esquinas redondeadas)
+      for (let i = 0; i < 4; i++) {
+        const D = sh.det[i], a0 = D[0], a1 = D[S.DETAIL - 1], L = Math.hypot(a1.x - a0.x, a1.y - a0.y) || 1;
+        for (let k = 1; k < S.DETAIL - 1; k++) wav = Math.max(wav, Math.abs((D[k].x - a0.x) * (a1.y - a0.y) - (D[k].y - a0.y) * (a1.x - a0.x)) / L / L);
+      }
+      if (S._trace) S._trace.push(['sil-onda', +wav.toFixed(4)]);
+      if (wav < 0.006) continue; // lados simples: la detección normal (con afinado) es más precisa
       const covs = [0, 1, 2, 3].map(i => polyCoverage(evData, W, H, P9(i)));
       if (S._trace) S._trace.push(['sil-cov', covs.map(v => +v.toFixed(2))]);
       if (Math.min(...covs) < 0.45) continue;
@@ -580,8 +593,38 @@
       del(pm, pv, pp, er);
       return { frac: all ? outC / all : 0, n: outC };
     };
+    // letras partidas por el borde: manchas pequeñas de tinta con una parte adentro y otra afuera
+    let ccL = null, ccS = null;
+    const cutLetters = cand => {
+      if (!ccL) { ccL = new cv.Mat(); ccS = new cv.Mat(); const cen = new cv.Mat(); cv.connectedComponentsWithStats(inkP, ccL, ccS, cen, 8, cv.CV_32S); cen.delete(); }
+      const poly = [];
+      for (let i = 0; i < 4; i++) for (let t = 0; t < 1; t += 0.03125) { const p = cand.det ? evalSide([cand.q[i]].concat(cand.det[i], [cand.q[(i + 1) % 4]]), t) : bez(cand.q[i], cand.mids[i], cand.q[(i + 1) % 4], t); poly.push(Math.round(p.x), Math.round(p.y)); }
+      const pm = cv.Mat.zeros(H, W, cv.CV_8UC1), pv = new cv.MatVector(), pp = cv.matFromArray(poly.length / 2, 1, cv.CV_32SC2, poly);
+      pv.push_back(pp); cv.fillPoly(pm, pv, new cv.Scalar(255));
+      const L = ccL.data32S, st = ccS.data32S, nC = ccS.rows, PM = pm.data, lim = Math.max(W, H) * 0.05;
+      const inF = new Uint8Array(nC), outF = new Uint8Array(nC);
+      for (let i = 0; i < L.length; i++) { const l = L[i]; if (!l) continue; if (PM[i]) inF[l] = 1; else outF[l] = 1; }
+      let n = 0;
+      for (let l = 1; l < nC; l++) {
+        const w = st[l * 5 + 2], h = st[l * 5 + 3], a = st[l * 5 + 4];
+        if (inF[l] && outF[l] && a >= 6 && w < lim && h < lim) n++; // tamaño de letra, cruzada por el borde
+      }
+      del(pm, pv, pp);
+      return n;
+    };
     let inkFlat = false;
     if (best) {
+      const cut = cutLetters(best);
+      if (S._trace) S._trace.push(['letrasPartidas', cut]);
+      if (cut >= 10) {
+        // el borde atraviesa texto: no es la orilla de la hoja
+        let alt = null;
+        for (const cd of scored.filter(x => x.s >= bestS * 0.5 && x.q !== best.q).sort((x, y) => y.s - x.s).slice(0, 8)) if (cutLetters(cd) < 4 && inkOutOf(cd).frac <= 0.1) { alt = cd; break; }
+        if (S._trace) S._trace.push(['alternativa-letras', !!alt]);
+        if (alt) { best = { q: alt.q, mids: alt.mids, det: alt.det }; bestS = alt.s; } else inkFlat = true;
+      }
+    }
+    if (best && !inkFlat) {
       let io = inkOutOf(best);
       if (S._trace) S._trace.push(['tintaFuera', +io.frac.toFixed(3), io.n]);
       if (io.frac > 0.1 && io.n > 0.002 * A) {
@@ -589,7 +632,7 @@
         let alt = null;
         for (const cd of scored.filter(x => x.s >= bestS * 0.75 && x.q !== best.q).sort((x, y) => y.s - x.s).slice(0, 8)) {
           const r2 = inkOutOf(cd);
-          if (r2.frac <= 0.03 || r2.n <= 0.0005 * A) { alt = cd; break; }
+          if ((r2.frac <= 0.03 || r2.n <= 0.0005 * A) && cutLetters(cd) < 4) { alt = cd; break; }
         }
         if (S._trace) S._trace.push(['alternativa', !!alt, alt && +alt.s.toFixed(3)]);
         if (alt) { best = { q: alt.q, mids: alt.mids, det: alt.det }; bestS = alt.s; }
@@ -597,6 +640,7 @@
       }
     }
     if (lblM) lblM.delete();
+    if (ccL) del(ccL, ccS);
     if (inkFlat) { del(inkP, bright, lab2); return { pts: null, score: 1, flat: true, ink: true, more: [] }; }
     del(inkP, bright);
     if (!best) { del(lab2); return null; }
@@ -800,7 +844,7 @@
       }
     }
     if (r.pts.length > 16) {
-      if (S.hasDetail(r.pts, 0.005)) return r.pts; // hoja ondulada: se respeta el contorno real
+      if (S.hasDetail(r.pts, 0.005, true)) return r.pts; // hoja ondulada: se respeta el contorno real
       r.pts = r.pts.slice(0, 16);
     }
     try { return refineFull(cv, src, r.pts); } catch (e) { return r.pts; }
