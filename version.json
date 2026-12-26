@@ -1,6 +1,6 @@
 {
-  "versionCode": 47,
-  "versionName": "1.29.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.29.0/torogoz.apk",
-  "notas": "1.29.0: Adornos por temas (Navidad, Año Nuevo, Cumpleaños, Amor, Graduación): fondos, lluvia, accesorios en caras, marcos y texto"
+  "versionCode": 48,
+  "versionName": "1.30.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.30.0/torogoz.apk",
+  "notas": "1.30.0: Fondo creado con IA desde texto (solo se envía el texto), ideas, otra versión, espera de 15 s y avisos sin internet"
 }
