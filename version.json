@@ -1,6 +1,6 @@
 {
-  "versionCode": 46,
-  "versionName": "1.28.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.28.0/torogoz.apk",
-  "notas": "1.28.0: refinar borde con IA, limpiar halo, orilla (contraer/suavizar) y clonar"
+  "versionCode": 47,
+  "versionName": "1.29.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.29.0/torogoz.apk",
+  "notas": "1.29.0: Adornos por temas (Navidad, Año Nuevo, Cumpleaños, Amor, Graduación): fondos, lluvia, accesorios en caras, marcos y texto"
 }
