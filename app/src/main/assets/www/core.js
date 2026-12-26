@@ -122,6 +122,46 @@
   }
   S.bez = bez;
 
+  /* Lados con contorno detallado (hojas onduladas): después de los 16 números van 7 puntos
+     intermedios por lado (t = 1/8 … 7/8), 56 números más. Sin ellos, cada lado es la curva simple. */
+  S.DETAIL = 7;
+  /** 9 puntos del lado i (esquina, 7 intermedios, esquina), en las unidades de n */
+  function sidePts(n, i) {
+    const C = k => ({ x: n[2 * k], y: n[2 * k + 1] }), p0 = C(i), p2 = C((i + 1) % 4), m = C(4 + i), out = [p0];
+    const has = n.length >= 16 + 8 * S.DETAIL;
+    for (let k = 1; k <= S.DETAIL; k++) {
+      if (has) { const j = 16 + (i * S.DETAIL + k - 1) * 2; out.push({ x: n[j], y: n[j + 1] }); }
+      else out.push(bez(p0, m, p2, k / (S.DETAIL + 1)));
+    }
+    out.push(p2);
+    return out;
+  }
+  S.sidePts = sidePts;
+  /** Punto en t (0..1) de una curva suave (Catmull-Rom) que pasa por los puntos dados, igual de espaciados */
+  function evalSide(P, t) {
+    const n = P.length - 1, f = Math.min(n - 1e-9, Math.max(0, t * n)), i = Math.floor(f), u = f - i;
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(n, i + 2)];
+    const u2 = u * u, u3 = u2 * u;
+    const k = (a, b, c2, d) => 0.5 * (2 * b + (-a + c2) * u + (2 * a - 5 * b + 4 * c2 - d) * u2 + (-a + 3 * b - 3 * c2 + d) * u3);
+    return { x: k(p0.x, p1.x, p2.x, p3.x), y: k(p0.y, p1.y, p2.y, p3.y) };
+  }
+  S.evalSide = evalSide;
+  /** ¿Algún lado se aparta de su curva simple? (si no, el detalle sobra) */
+  S.hasDetail = function (n, tol = 0.004) {
+    if (n.length < 16 + 8 * S.DETAIL) return false;
+    for (let i = 0; i < 4; i++) {
+      const P = sidePts(n, i), C = k => ({ x: n[2 * k], y: n[2 * k + 1] });
+      for (let k = 1; k <= S.DETAIL; k++) { const b = bez(C(i), C(4 + i), C((i + 1) % 4), k / (S.DETAIL + 1)); if (Math.hypot(P[k].x - b.x, P[k].y - b.y) > tol) return true; }
+    }
+    return false;
+  };
+  /** Quita el detalle de un lado (vuelve a la curva simple por su punto medio) */
+  S.plainSide = function (n, i) {
+    if (n.length < 16 + 8 * S.DETAIL) return;
+    const C = k => ({ x: n[2 * k], y: n[2 * k + 1] });
+    for (let k = 1; k <= S.DETAIL; k++) { const b = bez(C(i), C(4 + i), C((i + 1) % 4), k / (S.DETAIL + 1)), j = 16 + (i * S.DETAIL + k - 1) * 2; n[j] = b.x; n[j + 1] = b.y; }
+  };
+
   function curveCoverage(ev, W, H, p0, m, p2) {
     const len = Math.hypot(p2.x - p0.x, p2.y - p0.y) + 2 * Math.hypot(m.x - (p0.x + p2.x) / 2, m.y - (p0.y + p2.y) / 2);
     const n = Math.max(8, Math.floor(len / 2));
@@ -217,6 +257,99 @@
     return out;
   }
 
+  /** Silueta real del papel (sirve para hojas onduladas, arrugadas o curvas): el contorno exterior
+      más grande, sus 4 esquinas y cada lado punto por punto. */
+  function contourShapes(cv, bin, A) {
+    const out = [];
+    const contours = new cv.MatVector(), hier = new cv.Mat();
+    cv.findContours(bin, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_NONE);
+    const list = [];
+    for (let i = 0; i < contours.size(); i++) { const ct = contours.get(i); list.push([ct, cv.contourArea(ct)]); }
+    list.sort((x, y) => y[1] - x[1]);
+    for (const [ct, ar] of list.slice(0, 2)) {
+      const T_ = m => { if (S._trace) S._trace.push(['sil-no', m, +(ar / A).toFixed(2)]); };
+      if (ar < 0.12 * A || ar > 0.97 * A) { T_('area'); continue; }
+      const hull = new cv.Mat(); cv.convexHull(ct, hull, false, true);
+      const ha = cv.contourArea(hull);
+      if (ar / ha < 0.75) { T_('solidez ' + (ar / ha).toFixed(2)); hull.delete(); continue; } // con entrantes grandes: no es una sola hoja
+      let q = null;
+      const peri = cv.arcLength(hull, true);
+      for (const f of [0.02, 0.03, 0.045, 0.06, 0.08, 0.1]) {
+        const ap = new cv.Mat(); cv.approxPolyDP(hull, ap, f * peri, true);
+        if (ap.rows === 4) { q = []; for (let j = 0; j < 4; j++) q.push({ x: ap.data32S[j * 2], y: ap.data32S[j * 2 + 1] }); }
+        const r = ap.rows; ap.delete(); if (r <= 4) break;
+      }
+      hull.delete();
+      if (!q) { T_('esquinas'); continue; }
+      q = order(q);
+      const D = ct.data32S, N = ct.rows, pt = k => ({ x: D[2 * (((k % N) + N) % N)], y: D[2 * (((k % N) + N) % N) + 1] });
+      // índice del contorno más cercano a cada esquina
+      const idx = q.map(p => { let b = 0, bd = 1e18; for (let k = 0; k < N; k++) { const d = (D[2 * k] - p.x) ** 2 + (D[2 * k + 1] - p.y) ** 2; if (d < bd) { bd = d; b = k; } } return b; });
+      const fwd = (a, b) => (b - a + N) % N;
+      const f1 = fwd(idx[0], idx[1]), f2 = fwd(idx[0], idx[2]), f3 = fwd(idx[0], idx[3]);
+      const dir = f1 < f2 && f2 < f3 ? 1 : f3 < f2 && f2 < f1 ? -1 : 0;
+      if (!dir) { T_('orden'); continue; }
+      const det = [], mids = [];
+      let ok = true;
+      for (let i = 0; i < 4 && ok; i++) {
+        const a = idx[i], b = idx[(i + 1) % 4], n = dir === 1 ? fwd(a, b) : fwd(b, a);
+        const seg = []; for (let k = 0; k <= n; k++) seg.push(pt(a + dir * k));
+        const p0 = q[i], p2 = q[(i + 1) % 4], chord = Math.hypot(p2.x - p0.x, p2.y - p0.y) || 1;
+        // largo por tramos y remuestreo por longitud de arco, suavizado
+        const cum = [0]; for (let k = 1; k < seg.length; k++) cum.push(cum[k - 1] + Math.hypot(seg[k].x - seg[k - 1].x, seg[k].y - seg[k - 1].y));
+        const len = cum[cum.length - 1];
+        if (len < chord * 0.9 || len > chord * 1.35) { T_('largo ' + i + ' ' + (len / chord).toFixed(2)); ok = false; break; }
+        const at = s => { let lo = 0, hi = cum.length - 1; while (hi - lo > 1) { const md = (lo + hi) >> 1; if (cum[md] < s) lo = md; else hi = md; } const w = Math.max(3, Math.round(seg.length * 0.015)); let sx = 0, sy = 0, cn = 0; for (let k = Math.max(0, lo - w); k <= Math.min(seg.length - 1, lo + w); k++) { sx += seg[k].x; sy += seg[k].y; cn++; } return { x: sx / cn, y: sy / cn }; };
+        const nx = -(p2.y - p0.y) / chord, ny = (p2.x - p0.x) / chord;
+        let dev = 0; for (const p of seg) dev = Math.max(dev, Math.abs((p.x - p0.x) * nx + (p.y - p0.y) * ny));
+        if (dev > chord * 0.15) { T_('desvio ' + i + ' ' + (dev / chord).toFixed(2)); ok = false; break; }
+        const pts = []; for (let k = 1; k <= S.DETAIL; k++) pts.push(at(len * k / (S.DETAIL + 1)));
+        det.push(pts); mids.push(at(len / 2));
+      }
+      if (ok) out.push({ q, mids, det, seg: true });
+    }
+    list.forEach(([ct]) => ct.delete());
+    del(contours, hier);
+    return out;
+  }
+  /** Máscara del papel por color: cada píxel se compara con el color de la orilla de la foto (la mesa)
+      y con el del centro (el papel). El tono (a, b) no cambia con la sombra, el brillo sí. */
+  function paperMask(cv, lab, W, H) {
+    const D = lab.data, ch = 3, bw = Math.max(2, Math.round(Math.min(W, H) * 0.04));
+    const med = arr => { arr.sort((x, y) => x - y); return arr[arr.length >> 1]; };
+    const sample = (inBorder) => {
+      const L = [], a = [], b = [];
+      for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) {
+        const border = x < bw || y < bw || x >= W - bw || y >= H - bw;
+        const center = Math.abs(x - W / 2) < W * 0.15 && Math.abs(y - H / 2) < H * 0.15;
+        if (inBorder ? border : center) { const i = (y * W + x) * ch; L.push(D[i]); a.push(D[i + 1]); b.push(D[i + 2]); }
+      }
+      return [med(L), med(a), med(b)];
+    };
+    const bg = sample(true), pa = sample(false);
+    const dab = Math.hypot(bg[1] - pa[1], bg[2] - pa[2]), dL = Math.abs(bg[0] - pa[0]);
+    if (dab < 4 && dL < 10) return null; // papel y fondo iguales: no se puede separar así
+    const m = new cv.Mat(H, W, cv.CV_8UC1), M = m.data;
+    // peso del tono frente al brillo: si el tono distingue, la sombra no engaña
+    const wL = dab >= 6 ? 0.25 : 1;
+    for (let k = 0, i = 0; k < W * H; k++, i += 3) {
+      const db = wL * Math.abs(D[i] - bg[0]) + 2 * Math.hypot(D[i + 1] - bg[1], D[i + 2] - bg[2]);
+      const dp = wL * Math.abs(D[i] - pa[0]) + 2 * Math.hypot(D[i + 1] - pa[1], D[i + 2] - pa[2]);
+      M[k] = dp < db ? 255 : 0;
+    }
+    const k1 = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5)), k2 = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(15, 15));
+    cv.morphologyEx(m, m, cv.MORPH_OPEN, k1); cv.morphologyEx(m, m, cv.MORPH_CLOSE, k2);
+    del(k1, k2);
+    return m;
+  }
+
+  /** Cobertura de borde a lo largo de un lado detallado */
+  function polyCoverage(ev, W, H, P9) {
+    let inside = 0, hit = 0;
+    for (let k = 0; k <= 160; k++) { const p = evalSide(P9, k / 160), x = Math.round(p.x), y = Math.round(p.y); if (x < 0 || y < 0 || x >= W || y >= H) continue; inside++; if (ev[y * W + x]) hit++; }
+    return inside < 130 ? 0 : hit / inside;
+  }
+
   /** ¿Lo que queda fuera del recuadro detectado es el mismo papel que lo de adentro?
       Entonces el recuadro es algo DENTRO de la hoja (una tabla, un cuadro, un logo) y la foto
       ya es la hoja completa: un escaneo, una captura o un PDF convertido. */
@@ -247,7 +380,7 @@
       const dE = Math.hypot((o[0] - r[0]) * 100 / 255, o[1] - r[1], o[2] - r[2]);
       S._dbg = { dE: +dE.toFixed(1), Lout: +(o[0] * 100 / 255).toFixed(1), sdOut: +(os[0] * 100 / 255).toFixed(1), chroma: +Math.hypot(o[1] - 128, o[2] - 128).toFixed(1) };
       // afuera: claro, parejo, sin color fuerte y casi igual al papel de adentro
-      res = o[0] * 100 / 255 > 70 && os[0] * 100 / 255 < 12 && Math.hypot(o[1] - 128, o[2] - 128) < 14 && dE < 6;
+      res = o[0] * 100 / 255 > 70 && os[0] * 100 / 255 < 3 && Math.hypot(o[1] - 128, o[2] - 128) < 14 && dE < 6;
       // fondo oscuro que se mete por huecos de la orilla: son varios recuadros (pantalla en modo oscuro), no una hoja
       if (!res && o[0] * 100 / 255 < 30 && os[0] * 100 / 255 < 1.5) {
         const Lc = new cv.Mat(), dk = new cv.Mat(), mv2 = new cv.MatVector();
@@ -368,8 +501,11 @@
       list.forEach(([c]) => c.delete());
       del(contours, hier);
     }
+    const shapes = [];
+    try { const pm0 = paperMask(cv, lab2, W, H); if (pm0) bins.push(pm0); } catch (e) {}
     for (const bin of bins.concat(hullOnly)) {
       for (const q of hullQuads(cv, bin, A)) if (convex(q)) cands.push({ q, s: 0.001 }); // se califican con lados curvos
+      try { for (const sh of contourShapes(cv, bin, A)) shapes.push(sh); } catch (e) {}
       bin.delete();
     }
     // tinta sobre fondo claro de papel: un borde de hoja nunca deja afuera texto impreso así
@@ -386,6 +522,7 @@
     cands.sort((x, y) => y.s - x.s);
     const pool = cands.filter(c => c.s > 0.001).slice(0, 10).concat(cands.filter(c => c.s === 0.001).slice(0, 12));
     let best = null, bestS = -1;
+    const scored = [];
     for (const { q } of pool) {
       const { mids, covs } = snapMids(q, evData, W, H);
       if (Math.min(...covs) < 0.3) continue;
@@ -394,7 +531,21 @@
       for (let i = 0; i < 4; i++) for (let t = 0; t < 1; t += 0.125) poly.push(bez(q[i], mids[i], q[(i + 1) % 4], t));
       const corner = cornerSupport(q, mids, evData, W, H);
       const s = (covs.reduce((x, y) => x + y, 0) / 4) * Math.sqrt(polyArea(poly) / A) * (0.5 + 0.5 * corner);
+      scored.push({ q, mids, s });
       if (s > bestS) { bestS = s; best = { q, mids }; }
+    }
+    // siluetas con lados punto por punto (hojas onduladas)
+    for (const sh of shapes) {
+      const P9 = i => [sh.q[i]].concat(sh.det[i], [sh.q[(i + 1) % 4]]);
+      const covs = [0, 1, 2, 3].map(i => polyCoverage(evData, W, H, P9(i)));
+      if (S._trace) S._trace.push(['sil-cov', covs.map(v => +v.toFixed(2))]);
+      if (Math.min(...covs) < 0.45) continue;
+      const poly = []; for (let i = 0; i < 4; i++) for (let k = 0; k < 16; k++) poly.push(evalSide(P9(i), k / 16));
+      const s = (covs.reduce((x, y) => x + y, 0) / 4) * Math.sqrt(polyArea(poly) / A) * (0.5 + 0.5 * Math.min(...covs));
+      if (S._trace) S._trace.push(['silueta', covs.map(v => +v.toFixed(2)), +s.toFixed(3), +bestS.toFixed(3)]);
+      // la silueta gana si sigue mejor el borde (o igual, pero con más papel adentro)
+      scored.push({ q: sh.q, mids: sh.mids, det: sh.det, s: s / 1.02 });
+      if (s > bestS * 1.02) { bestS = s; best = { q: sh.q, mids: sh.mids, det: sh.det }; }
     }
     // otras hojas en la misma foto (para «separar»): candidatos buenos que no se encimen con el mejor
     const others = [];
@@ -411,34 +562,47 @@
       }
     }
     ev.delete();
-    let inkOut = 0;
-    if (best) {
+    let lblM = null;
+    const inkOutOf = cand => {
       const poly = [];
-      for (let i = 0; i < 4; i++) for (let t = 0; t < 1; t += 0.0625) { const p = bez(best.q[i], best.mids[i], best.q[(i + 1) % 4], t); poly.push(Math.round(p.x), Math.round(p.y)); }
+      for (let i = 0; i < 4; i++) for (let t = 0; t < 1; t += 0.0625) { const p = cand.det ? evalSide([cand.q[i]].concat(cand.det[i], [cand.q[(i + 1) % 4]]), t) : bez(cand.q[i], cand.mids[i], cand.q[(i + 1) % 4], t); poly.push(Math.round(p.x), Math.round(p.y)); }
       const pm = cv.Mat.zeros(H, W, cv.CV_8UC1), pv = new cv.MatVector(), pp = cv.matFromArray(poly.length / 2, 1, cv.CV_32SC2, poly);
       pv.push_back(pp); cv.fillPoly(pm, pv, new cv.Scalar(255));
-      // se cuenta un margen de 2 % hacia afuera como parte del candidato (orillas y sombras)
       const kd = cv.Mat.ones(Math.max(3, Math.round(Math.max(W, H) * 0.02)), Math.max(3, Math.round(Math.max(W, H) * 0.02)), cv.CV_8U);
+      const er = new cv.Mat(), ke = cv.Mat.ones(9, 9, cv.CV_8U); cv.erode(pm, er, ke); ke.delete();
       cv.dilate(pm, pm, kd); kd.delete();
       // solo cuenta la tinta sobre el MISMO papel (unida al de adentro); otra hoja aparte no cuenta
-      const lbl = new cv.Mat(); cv.connectedComponents(bright, lbl, 8, cv.CV_32S);
-      const L32 = lbl.data32S, PM = pm.data, IK = inkP.data, own = new Set();
-      const er = new cv.Mat(), ke = cv.Mat.ones(9, 9, cv.CV_8U); cv.erode(pm, er, ke); ke.delete();
-      const ER = er.data; for (let i = 0; i < ER.length; i += 3) if (ER[i] && L32[i]) own.add(L32[i]);
+      if (!lblM) { lblM = new cv.Mat(); cv.connectedComponents(bright, lblM, 8, cv.CV_32S); }
+      const L32 = lblM.data32S, PM = pm.data, IK = inkP.data, ER = er.data, own = new Set();
+      for (let i = 0; i < ER.length; i += 3) if (ER[i] && L32[i]) own.add(L32[i]);
       let all = 0, outC = 0;
       for (let i = 0; i < IK.length; i++) if (IK[i] && own.has(L32[i])) { all++; if (!PM[i]) outC++; }
-      del(lbl, er);
-      const inn = new cv.Mat(), ins = all - outC;
-      inkOut = all ? outC / all : 0;
-      if (S._trace) S._trace.push(['tintaFuera', +inkOut.toFixed(3), all - ins]);
-      // tinta afuera = el contorno elegido es un recuadro DENTRO de la hoja: la foto ya es la hoja
-      if (inkOut > 0.1 && all - ins > 0.002 * A) { del(pm, pv, pp, inn, inkP, bright, lab2); return { pts: null, score: 1, flat: true, ink: true, more: [] }; }
-      del(pm, pv, pp, inn);
+      del(pm, pv, pp, er);
+      return { frac: all ? outC / all : 0, n: outC };
+    };
+    let inkFlat = false;
+    if (best) {
+      let io = inkOutOf(best);
+      if (S._trace) S._trace.push(['tintaFuera', +io.frac.toFixed(3), io.n]);
+      if (io.frac > 0.1 && io.n > 0.002 * A) {
+        // el mejor deja texto afuera: se prueba el siguiente candidato bueno que lo contenga
+        let alt = null;
+        for (const cd of scored.filter(x => x.s >= bestS * 0.75 && x.q !== best.q).sort((x, y) => y.s - x.s).slice(0, 8)) {
+          const r2 = inkOutOf(cd);
+          if (r2.frac <= 0.03 || r2.n <= 0.0005 * A) { alt = cd; break; }
+        }
+        if (S._trace) S._trace.push(['alternativa', !!alt, alt && +alt.s.toFixed(3)]);
+        if (alt) { best = { q: alt.q, mids: alt.mids, det: alt.det }; bestS = alt.s; }
+        else inkFlat = true;
+      }
     }
+    if (lblM) lblM.delete();
+    if (inkFlat) { del(inkP, bright, lab2); return { pts: null, score: 1, flat: true, ink: true, more: [] }; }
     del(inkP, bright);
     if (!best) { del(lab2); return null; }
     const cl = v => Math.min(1, Math.max(0, v));
-    const pts = best.q.concat(best.mids).flatMap(p => [cl(p.x / W), cl(p.y / H)]);
+    let pts = best.q.concat(best.mids).flatMap(p => [cl(p.x / W), cl(p.y / H)]);
+    if (best.det) pts = pts.concat(best.det.flat().flatMap(p => [cl(p.x / W), cl(p.y / H)]));
     const flat = sameAsOutside(cv, lab2, best, W, H);
     del(lab2);
     const more = flat ? [] : others.map(o => o.q.concat(o.mids).flatMap(p => [cl(p.x / W), cl(p.y / H)]));
@@ -464,7 +628,7 @@
     const P = [0, 1, 2, 3].map(i => ({ x: pts[2 * i] * W, y: pts[2 * i + 1] * H }));
     const M = [0, 1, 2, 3].map(i => ({ x: pts[8 + 2 * i] * W, y: pts[9 + 2 * i] * H }));
     const R = Math.max(6, Math.round(Math.max(W, H) * 0.012));
-    const lines = [], straight = [];
+    const lines = [], straight = [], founds = [];
     for (let i = 0; i < 4; i++) {
       const p0 = P[i], p2 = P[(i + 1) % 4], m = M[i];
       const L = Math.hypot(p2.x - p0.x, p2.y - p0.y) || 1;
@@ -484,6 +648,7 @@
         if (bv < 24) continue; // sin borde claro aquí
         found.push({ x: b.x + nx * bd, y: b.y + ny * bd, t });
       }
+      founds.push(found);
       if (found.length < 20) { lines.push(null); straight.push(false); continue; }
       const fit = Q => {
         let mx = 0, my = 0; for (const p of Q) { mx += p.x; my += p.y; } mx /= Q.length; my /= Q.length;
@@ -520,6 +685,11 @@
       const a = Q[i], b = Q[(i + 1) % 4];
       // lado recto: punto medio en la recta; lado curvo: se conserva la curva detectada
       if (straight[i]) { out[8 + 2 * i] = (a.x + b.x) / 2 / W; out[9 + 2 * i] = (a.y + b.y) / 2 / H; }
+      else {
+        // lado curvo: el punto medio se ajusta al borde real encontrado a buena resolución
+        const f = (founds[i] || []).filter(p => Math.abs(p.t - 0.5) < 0.07);
+        if (f.length >= 4) { out[8 + 2 * i] = f.reduce((s, p) => s + p.x, 0) / f.length / W; out[9 + 2 * i] = f.reduce((s, p) => s + p.y, 0) / f.length / H; }
+      }
     }
     return out;
   }
@@ -590,11 +760,15 @@
       // foto con ruido, borrosa o con poca luz: a menor resolución el ruido pesa menos
       const r2 = detectAt(cv, src, 360);
       if (S._trace) S._trace.push(['360', r2 && r2.pts && r2.pts.slice(0, 8).map(v => +v.toFixed(2)), r2 && +r2.score.toFixed(3), S._dbg]);
-      if (r2 && (!r || r2.score > r.score)) r = r2;
+      if (r2 && (!r || (r2.flat ? false : r2.score > r.score))) r = r2;
     }
     if (r && r.flat) { const fr = r.ink ? pageFrame(cv, src) : null; if (fr) return fr; S.lastFlat = true; return null; }
     S.lastMore = r && r.more ? r.more : [];
     if (!r) return null;
+    if (r.pts.length > 16) {
+      if (S.hasDetail(r.pts, 0.005)) return r.pts; // hoja ondulada: se respeta el contorno real
+      r.pts = r.pts.slice(0, 16);
+    }
     try { return refineFull(cv, src, r.pts); } catch (e) { return r.pts; }
   };
 
@@ -635,8 +809,11 @@
     if (n.length < 16) n = n.concat(S.midsFor(n));
     const P = i => ({ x: n[2 * i] * W, y: n[2 * i + 1] * H });
     const c = [P(0), P(1), P(2), P(3)], m = [P(4), P(5), P(6), P(7)];
-    let w = Math.max(curveLen(c[0], m[0], c[1]), curveLen(c[3], m[2], c[2]));
-    let h = Math.max(curveLen(c[0], m[3], c[3]), curveLen(c[1], m[1], c[2]));
+    const plen = P2 => { let L = 0; for (let t = 1; t <= 40; t++) { const a = evalSide(P2, (t - 1) / 40), b = evalSide(P2, t / 40); L += Math.hypot(b.x - a.x, b.y - a.y); } return L; };
+    const px = P2 => P2.map(p => ({ x: p.x * W, y: p.y * H }));
+    const SD = [0, 1, 2, 3].map(i => px(sidePts(n, i)));
+    let w = Math.max(plen(SD[0]), plen(SD[2]));
+    let h = Math.max(plen(SD[1]), plen(SD[3]));
     const lim = S.MAX_SIDE / Math.max(w, h);
     if (lim < 1) { w *= lim; h *= lim; }
     w = Math.max(10, Math.round(w)); h = Math.max(10, Math.round(h));
@@ -647,7 +824,8 @@
     const Hi = homography(cv, c, unit);   // foto → unitario
     const um = m.map(p => applyH(Hi, p.x, p.y));
     const straight = [{ x: 0.5, y: 0 }, { x: 1, y: 0.5 }, { x: 0.5, y: 1 }, { x: 0, y: 0.5 }];
-    const curved = um.some((p, i) => Math.hypot(p.x - straight[i].x, p.y - straight[i].y) > 0.004);
+    const detail = S.hasDetail(n, 0.0015);
+    const curved = detail || um.some((p, i) => Math.hypot(p.x - straight[i].x, p.y - straight[i].y) > 0.004);
 
     const out = new cv.Mat();
     if (!curved) {
@@ -661,8 +839,16 @@
 
     // Lados curvos: mapa de remuestreo calculado en franjas para no agotar la memoria
     const [T, R, B, L] = um, [p00, p10, p11, p01] = unit;
+    // lados en el espacio rectificado; abajo e izquierda se recorren al revés (de 0 a 1 en u y v)
+    const US = SD.map(P2 => P2.map(p => applyH(Hi, p.x, p.y)));
+    const eT = u => detail ? evalSide(US[0], u) : bez(p00, T, p10, u);
+    const eB = u => detail ? evalSide(US[2], 1 - u) : bez(p01, B, p11, u);
+    const eL = v => detail ? evalSide(US[3], 1 - v) : bez(p00, L, p01, v);
+    const eR = v => detail ? evalSide(US[1], v) : bez(p10, R, p11, v);
     out.delete();
     const dst = new cv.Mat(h, w, src.type());
+    const TT = [], BB = [];
+    for (let x = 0; x < w; x++) { const u = w > 1 ? x / (w - 1) : 0; TT.push(eT(u)); BB.push(eB(u)); }
     const STRIP = 256;
     for (let y0 = 0; y0 < h; y0 += STRIP) {
       const sh = Math.min(STRIP, h - y0);
@@ -670,10 +856,10 @@
       const fx = mapX.data32F, fy = mapY.data32F;
       for (let yy = 0; yy < sh; yy++) {
         const v = h > 1 ? (y0 + yy) / (h - 1) : 0;
-        const l = bez(p00, L, p01, v), r = bez(p10, R, p11, v);
+        const l = eL(v), r = eR(v);
         for (let x = 0; x < w; x++) {
           const u = w > 1 ? x / (w - 1) : 0;
-          const t = bez(p00, T, p10, u), b = bez(p01, B, p11, u);
+          const t = TT[x], b = BB[x];
           const sx = (1 - v) * t.x + v * b.x + (1 - u) * l.x + u * r.x - ((1 - u) * (1 - v) * p00.x + u * (1 - v) * p10.x + (1 - u) * v * p01.x + u * v * p11.x);
           const sy = (1 - v) * t.y + v * b.y + (1 - u) * l.y + u * r.y - ((1 - u) * (1 - v) * p00.y + u * (1 - v) * p10.y + (1 - u) * v * p01.y + u * v * p11.y);
           const k = Hf[6] * sx + Hf[7] * sy + Hf[8];

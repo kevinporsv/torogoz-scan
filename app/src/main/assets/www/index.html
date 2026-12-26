@@ -2639,6 +2639,7 @@ const NP = () => free ? free.length / 2 : 8;
 /** Contorno del recorte de 4 lados (con sus curvas) como 24 puntos */
 function quadToFree() {
   const Q = i => ({ x: pts[2 * i], y: pts[2 * i + 1] }), out = [];
+  if (pts.length > 16) { for (let i = 0; i < 4; i++) { const SP = S.sidePts(pts, i); for (let k = 0; k < 6; k++) { const q = S.evalSide(SP, k / 6); out.push(q.x, q.y); } } return out; }
   for (let i = 0; i < 4; i++) {
     const p0 = Q(i), m = Q(4 + i), p2 = Q((i + 1) % 4), c = { x: 2 * m.x - (p0.x + p2.x) / 2, y: 2 * m.y - (p0.y + p2.y) / 2 };
     for (let k = 0; k < 6; k++) { const t = k / 6, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, d = t * t; out.push(a * p0.x + b * c.x + d * p2.x, a * p0.y + b * c.y + d * p2.y); }
@@ -2666,9 +2667,11 @@ function quadPath(g, fresh = true) {
   if (fresh) g.beginPath();
   if (free) { for (let i = 0; i < NP(); i++) { const p = P(i); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); } g.closePath(); return; }
   const a = P(0); g.moveTo(a.x, a.y);
+  const det = pts.length > 16;
   for (let i = 0; i < 4; i++) {
     const p0 = P(i), m = P(4 + i), p2 = P((i + 1) % 4);
-    g.quadraticCurveTo(2 * m.x - (p0.x + p2.x) / 2, 2 * m.y - (p0.y + p2.y) / 2, p2.x, p2.y);
+    if (det) { const SP = S.sidePts(pts, i); for (let k = 1; k <= 32; k++) { const q = S.evalSide(SP, k / 32); g.lineTo(rect.x + q.x * rect.w, rect.y + q.y * rect.h); } }
+    else g.quadraticCurveTo(2 * m.x - (p0.x + p2.x) / 2, 2 * m.y - (p0.y + p2.y) / 2, p2.x, p2.y);
   }
   g.closePath();
 }
@@ -2727,6 +2730,8 @@ cc.addEventListener('pointermove', e => {
   const nx = Math.min(1, Math.max(0, (e.clientX - b.left + grab.x - rect.x) / rect.w));
   const ny = Math.min(1, Math.max(0, (e.clientY - b.top + grab.y - rect.y) / rect.h));
   if (free) { free[2 * active] = nx; free[2 * active + 1] = ny; redraw(); return; }
+  // un lado ondulado que se mueve a mano vuelve a ser una curva simple
+  if (pts.length > 16) { if (active < 4) { S.plainSide(pts, active); S.plainSide(pts, (active + 3) % 4); } else S.plainSide(pts, active - 4); }
   if (active < 4) {
     // al mover una esquina, los puntos medios de sus dos lados la acompañan (conservan la curva)
     const dx = nx - pts[2 * active], dy = ny - pts[2 * active + 1];
@@ -2736,6 +2741,7 @@ cc.addEventListener('pointermove', e => {
     }
   }
   pts[2 * active] = nx; pts[2 * active + 1] = ny;
+  if (pts.length > 16) { if (active < 4) { S.plainSide(pts, active); S.plainSide(pts, (active + 3) % 4); } else S.plainSide(pts, active - 4); if (!S.hasDetail(pts, 0.0015)) pts.length = 16; }
   redraw();
 });
 const endDrag = () => { if (active >= 0) { active = -1; redraw(); } };
@@ -2788,7 +2794,7 @@ $('bCropOk').onclick = () => {
   if (!validQuad()) { toast('Las esquinas no forman un cuadrilátero válido.'); return; }
   const it = batch.items[cur];
   const sh = free ? free.slice() : null;
-  if (pts.some((v, i) => Math.abs(v - it.pts[i]) > 1e-4) || JSON.stringify(sh) !== JSON.stringify(it.shape || null)) { it.pts = pts.slice(); it.shape = sh; touch(it, true); }
+  if (pts.length !== it.pts.length || pts.some((v, i) => Math.abs(v - it.pts[i]) > 1e-4) || JSON.stringify(sh) !== JSON.stringify(it.shape || null)) { it.pts = pts.slice(); it.shape = sh; touch(it, true); }
   const w = $('slides').children[cur].querySelector('.warn'); if (w) w.remove();
   updateHeader();
   backToReview();
