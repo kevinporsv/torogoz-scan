@@ -422,24 +422,32 @@ class MainActivity : FragmentActivity() {
     @Volatile private var uvSes: ai.onnxruntime.OrtSession? = null
     @Volatile private var birSes: ai.onnxruntime.OrtSession? = null
     @Volatile private var birKey = ""
+    /** Modelos que van juntos: se descargan y se borran como uno solo */
+    private val grupos = mapOf("sam2" to listOf("sam2enc", "sam2dec"))
+    @Volatile private var samEnc: ai.onnxruntime.OrtSession? = null
+    @Volatile private var samDec: ai.onnxruntime.OrtSession? = null
+    @Volatile private var samKey = ""
+    private var samEmb: List<Pair<java.nio.FloatBuffer, LongArray>> = emptyList()
+    private fun cerrarSam() { try { samEnc?.close(); samDec?.close() } catch (e: Exception) {}; samEnc = null; samDec = null; samKey = ""; samEmb = emptyList() }
 
     /** Si Android pide memoria, se suelta el modelo grande (se vuelve a cargar en el próximo uso) */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
-            hiloModelos.execute { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = "" }
+            hiloModelos.execute { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = ""; cerrarSam() }
         }
     }
     /** Modelos que se descargan la primera vez que se usan (repositorio kevinporsv/torogoz-modelos) */
-    private val modelos by lazy {
-        ModelStore(this, mapOf(
+    private val catalogo = mapOf(
             "uvdoc" to ModelStore.Modelo("Alisar hojas con IA", "uvdoc/uvdoc_grid.onnx", "9e15ad6fc0a598d4e71e8e4066ef803cfdac5582e5a08e463d075b44e456849c", 31600799L),
             "birefnet" to ModelStore.Modelo("Quitar fondo en máxima calidad", "birefnet/birefnet_lite_768.onnx", "f2eb71cc0f11a93ad0691edeb7db1416b85a239a43c35ed21491ffc916702eb2", 180853348L),
             "birefnet1024" to ModelStore.Modelo("Quitar fondo, calidad máxima", "birefnet/birefnet_lite_1024.onnx", "f15dbc0e63b76ba07025181593a588fb2a8fa107abf4c014c3fb1d8402bf5876", 180853348L),
             "migan" to ModelStore.Modelo("Borrador mágico: bueno", "migan/migan_pipeline_v2.onnx", "6f1f3530a1a2324b19752018ce756088b07973cda8d7d890034ace5c8a48c40b", 28079181L),
-            "lama" to ModelStore.Modelo("Borrador mágico: máximo", "lama/lama_fp32.onnx", "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6", 208044816L)
-        ))
-    }
+            "lama" to ModelStore.Modelo("Borrador mágico: máximo", "lama/lama_fp32.onnx", "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6", 208044816L),
+            "sam2enc" to ModelStore.Modelo("Seleccionar tocando (análisis)", "sam2/sam2_tiny_encoder_int8.onnx", "bb93629d897c07493b3df46b1e40b2a27c9211f0ae623c748c6e801910bd730c", 53002795L),
+            "sam2dec" to ModelStore.Modelo("Seleccionar tocando (toques)", "sam2/sam2_tiny_decoder.onnx", "63584aef6183aa030df71fcef826fab3a55ab32853c3c075cf3d7cda6d6ca106", 21162352L)
+        )
+    private val modelos by lazy { ModelStore(this, catalogo) }
     private val hiloModelos = Executors.newSingleThreadExecutor()
     @Volatile private var nfcActivo = false
     @Volatile private var nfcEscribir: NdefMessage? = null
@@ -886,9 +894,14 @@ class MainActivity : FragmentActivity() {
 
         /* ---- Modelos descargables ---- */
         /** "ok", "old" (versión vieja), "none" (sin descargar) o "?" */
-        @JavascriptInterface fun modelState(k: String): String = modelos.estado(k)
-        @JavascriptInterface fun modelBytes(k: String): String = modelos.ocupado(k).toString()
+        @JavascriptInterface fun modelState(k: String): String {
+            val g = grupos[k] ?: return modelos.estado(k)
+            val e = g.map { modelos.estado(it) }
+            return if (e.all { it == "ok" }) "ok" else if (e.any { it == "old" }) "old" else "none"
+        }
+        @JavascriptInterface fun modelBytes(k: String): String = (grupos[k] ?: listOf(k)).sumOf { modelos.ocupado(it) }.toString()
         @JavascriptInterface fun modelDelete(k: String) {
+            grupos[k]?.let { g -> hiloModelos.execute { cerrarSam() }; g.forEach { modelos.borrar(it) }; return }
             if (k == "uvdoc") { try { uvSes?.close() } catch (e: Exception) {}; uvSes = null }
             if (k == birKey) { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = "" }
             modelos.borrar(k)
@@ -972,6 +985,99 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        /** SAM 2.1 (Apache 2.0), paso 1: analiza la foto una vez (se guarda para los toques). key identifica la foto. */
+        @JavascriptInterface fun samEmbed(id: String, key: String, b64: String) {
+            hiloModelos.execute {
+                try {
+                    if (key == samKey && samEmb.isNotEmpty()) { js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, 'ok')"); return@execute }
+                    val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
+                    val enc = samEnc ?: env.createSession(modelos.ruta("sam2enc") ?: throw IllegalStateException("Falta descargar el modelo"),
+                        ai.onnxruntime.OrtSession.SessionOptions().apply { setIntraOpNumThreads(4) }).also { samEnc = it }
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    val src = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalArgumentException("imagen no válida")
+                    val R = 1024; val n = R * R
+                    val bmp = Bitmap.createScaledBitmap(src, R, R, true); if (bmp !== src) src.recycle()
+                    val px = IntArray(n); bmp.getPixels(px, 0, R, 0, 0, R, R); bmp.recycle()
+                    val fb = java.nio.FloatBuffer.allocate(3 * n)
+                    val mean = floatArrayOf(0.485f, 0.456f, 0.406f); val sd = floatArrayOf(0.229f, 0.224f, 0.225f)
+                    for (i in 0 until n) {
+                        val c = px[i]
+                        fb.put(i, (((c shr 16) and 255) / 255f - mean[0]) / sd[0]); fb.put(n + i, (((c shr 8) and 255) / 255f - mean[1]) / sd[1]); fb.put(2 * n + i, ((c and 255) / 255f - mean[2]) / sd[2])
+                    }
+                    val out = ArrayList<Pair<java.nio.FloatBuffer, LongArray>>()
+                    ai.onnxruntime.OnnxTensor.createTensor(env, fb, longArrayOf(1, 3, 1024, 1024)).use { t ->
+                        enc.run(mapOf("pixel_values" to t)).use { r ->
+                            for (j in 0 until 3) {
+                                val o = r[j] as ai.onnxruntime.OnnxTensor; val s = o.info.shape; val b = o.floatBuffer
+                                val copia = java.nio.FloatBuffer.allocate(b.remaining()); copia.put(b); copia.rewind(); out.add(copia to s)
+                            }
+                        }
+                    }
+                    samEmb = out; samKey = key
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, 'ok')")
+                } catch (e: OutOfMemoryError) {
+                    cerrarSam(); js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, 'memoria')")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+        /** SAM 2.1, paso 2: máscara del objeto tocado. pts = "x,y,etiqueta;…" (0..1; etiqueta 1 incluir, 0 excluir).
+            Devuelve PNG de 256×256 (blanco con el alfa = máscara), para la foto estirada al cuadrado. */
+        @JavascriptInterface fun samMask(id: String, key: String, pts: String) {
+            hiloModelos.execute {
+                try {
+                    if (key != samKey || samEmb.size != 3) throw IllegalStateException("Hay que analizar la foto otra vez")
+                    val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
+                    val dec = samDec ?: env.createSession(modelos.ruta("sam2dec") ?: throw IllegalStateException("Falta descargar el modelo"),
+                        ai.onnxruntime.OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) }).also { samDec = it }
+                    val P = pts.split(';').filter { it.isNotBlank() }.map { it.split(',') }
+                    val np = P.size; if (np == 0) throw IllegalArgumentException("sin puntos")
+                    val pf = java.nio.FloatBuffer.allocate(2 * np); val lb = java.nio.LongBuffer.allocate(np)
+                    P.forEachIndexed { i, q -> pf.put(2 * i, q[0].toFloat() * 1024f); pf.put(2 * i + 1, q[1].toFloat() * 1024f); lb.put(i, q[2].toLong()) }
+                    val names = listOf("image_embeddings.0", "image_embeddings.1", "image_embeddings.2")
+                    val ts = samEmb.map { (b, s) -> b.rewind(); ai.onnxruntime.OnnxTensor.createTensor(env, b, s) }
+                    var out = ""
+                    try {
+                        ai.onnxruntime.OnnxTensor.createTensor(env, pf, longArrayOf(1, 1, np.toLong(), 2)).use { tp ->
+                        ai.onnxruntime.OnnxTensor.createTensor(env, lb, longArrayOf(1, 1, np.toLong())).use { tl ->
+                        ai.onnxruntime.OnnxTensor.createTensor(env, java.nio.FloatBuffer.allocate(0), longArrayOf(1, 0, 4)).use { tb ->
+                            val inp = HashMap<String, ai.onnxruntime.OnnxTensor>(); inp["input_points"] = tp; inp["input_labels"] = tl; inp["input_boxes"] = tb
+                            names.forEachIndexed { i, nm -> inp[nm] = ts[i] }
+                            dec.run(inp).use { r ->
+                                val sc = (r[0] as ai.onnxruntime.OnnxTensor).floatBuffer
+                                val mt = r[1] as ai.onnxruntime.OnnxTensor; val sh = mt.info.shape; val mb = mt.floatBuffer
+                                val hh = sh[3].toInt(); val ww = sh[4].toInt(); val per = hh * ww
+                                val nm = sh[2].toInt()
+                                // el objeto entero: la máscara más grande entre las de puntaje cercano al mejor
+                                var best = -1e9f; for (j in 0 until nm) best = maxOf(best, sc.get(j))
+                                var pick = 0; var area = -1
+                                for (j in 0 until nm) {
+                                    if (sc.get(j) < best - 0.1f) continue
+                                    var a = 0; for (i in 0 until per) if (mb.get(j * per + i) > 0f) a++
+                                    if (a > area) { area = a; pick = j }
+                                }
+                                val px = IntArray(per)
+                                for (i in 0 until per) {
+                                    val v = mb.get(pick * per + i)
+                                    val a = (255.0 / (1.0 + Math.exp(-v.toDouble() * 2.0))).toInt().coerceIn(0, 255)
+                                    px[i] = (a shl 24) or 0xFFFFFF
+                                }
+                                val bm = Bitmap.createBitmap(px, ww, hh, Bitmap.Config.ARGB_8888)
+                                val os = java.io.ByteArrayOutputStream(); bm.compress(Bitmap.CompressFormat.PNG, 100, os); bm.recycle()
+                                out = Base64.encodeToString(os.toByteArray(), Base64.NO_WRAP)
+                            }
+                        } } }
+                    } finally { ts.forEach { it.close() } }
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(out)})")
+                } catch (e: OutOfMemoryError) {
+                    cerrarSam(); js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, 'memoria')")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+
         @JavascriptInterface fun birefnetMask(id: String, b64: String, key: String) {
             hiloModelos.execute {
                 try {
@@ -1015,7 +1121,12 @@ class MainActivity : FragmentActivity() {
         @JavascriptInterface fun modelDownload(k: String) {
             hiloModelos.execute {
                 try {
-                    modelos.descargar(k) { b, t -> js("window.nativeModel && window.nativeModel(${JSONObject.quote(k)}, 'progress', $b, $t)") }
+                    val partes = grupos[k] ?: listOf(k)
+                    val total = partes.sumOf { catalogo[it]?.bytes ?: 0L }; var antes = 0L
+                    for (p in partes) {
+                        if (modelos.estado(p) != "ok") modelos.descargar(p) { b, _ -> js("window.nativeModel && window.nativeModel(${JSONObject.quote(k)}, 'progress', ${antes + b}, $total)") }
+                        antes += catalogo[p]?.bytes ?: 0L
+                    }
                     js("window.nativeModel && window.nativeModel(${JSONObject.quote(k)}, 'ok', 0, 0)")
                 } catch (e: Throwable) {
                     js("window.nativeModel && window.nativeModel(${JSONObject.quote(k)}, 'error', ${JSONObject.quote(e.message ?: "No se pudo descargar")}, 0)")

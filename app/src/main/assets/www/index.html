@@ -1936,6 +1936,7 @@ const MODELS = {
   birefnet: { name: 'Quitar fondo: calidad alta', mb: 172, what: 'Recorte fino de pelo, mallas y bordes. Unos 10 segundos por foto.' },
   birefnet1024: { name: 'Quitar fondo: calidad máxima', mb: 172, what: 'Aún más fino en pelo y bordes. Unos 20 segundos y el doble de memoria.' },
   migan: { name: 'Borrador mágico: bueno', mb: 28, what: 'Borra objetos pequeños y rellena con textura real. Unos 2 segundos.' },
+  sam2: { name: 'Seleccionar tocando con IA', mb: 71, what: 'Tocas un objeto y se selecciona con bordes precisos, sin llevarse lo de al lado. Analiza cada foto una vez (unos 5 s).' },
   lama: { name: 'Borrador mágico: máximo', mb: 208, what: 'El mejor relleno, también en zonas grandes y al quitar personas. Unos 8 segundos.' }
 };
 const MDLW = {};
@@ -5551,6 +5552,12 @@ function sdOpts() {
       const n = document.createElement('small'); n.textContent = SD.hq === 'max' ? 'Unos 20 s por foto: bordes y pelo más finos.' : SD.hq === 'hq' ? 'Unos 10 s por foto: pelo, mallas y bordes finos.' : 'Al instante, con el recorte de Google.';
       q.append(n); box.append(q);
     }
+    if ((SD.tool === 'wand' || SD.tool === 'wadd') && NAT && !modelReady('sam2')) {
+      const sb = document.createElement('button'); sb.type = 'button'; sb.className = 'sdwide'; sb.id = 'sdSam';
+      sb.innerHTML = ic('wand', 's') + '<span>Selección más precisa con IA (71 MB)</span>';
+      sb.onclick = async () => { if (await ensureModel('sam2')) toast('Listo: ahora tocar usa la IA.'); sdOpts(); };
+      box.append(sb);
+    }
     if (SD.tool === 'erase' || SD.tool === 'rmp') {
       const q = document.createElement('div'); q.className = 'sdq'; q.id = 'sdEq';
       q.innerHTML = '<span>Calidad del borrador</span><div class="seg"></div>';
@@ -5727,13 +5734,14 @@ function sdSwap1(from, to) {
   const it = sdCur(), u = it && it[from] && it[from].pop(); if (!u) return;
   const cnv = u.kind === 'work' ? it.work : it.mask, g = cnv.getContext('2d');
   (it[to] = it[to] || []).push({ kind: u.kind, x: u.x, y: u.y, grp: u.grp, data: g.getImageData(u.x, u.y, u.data.width, u.data.height), on: it.subj && it.subj.map(s => s.on) });
-  g.putImageData(u.data, u.x, u.y); it.fg = null;
+  g.putImageData(u.data, u.x, u.y); it.fg = null; if (u.kind === 'work') it.samKey = null;
   if (u.on && it.subj) u.on.forEach((v, n) => { if (it.subj[n]) it.subj[n].on = v; });
   if (u.kind === 'mask') it.bbox = sdBBox(it.mask) || it.bbox;
 }
 const sdUndo = () => sdSwap('undo', 'redo'), sdRedo = () => sdSwap('redo', 'undo');
 /** Guarda el estado para deshacer (límite por memoria: unas 3 fotos completas) */
 function sdPush(it, entry) {
+  if (entry.kind === 'work') it.samKey = null;
   entry.on = it.subj && it.subj.map(s => s.on);
   it.undo.push(entry); it.redo = [];
   const full = it.work.width * it.work.height;
@@ -5749,6 +5757,29 @@ async function findFaces(c) {
   try { const small = scaledCanvas(c, c.width, c.height, 1600); const b64 = await toB64(await toBlob(small, 'image/jpeg', 0.92), 1600); return JSON.parse(await natCall('faces', b64)).map(([x, y, w, h]) => ({ x, y, w, h })); } catch (e) { return []; }
 }
 /** Selección con un toque del teléfono (MediaPipe): máscara del objeto tocado al tamaño de la foto, o null */
+/** Seleccionar tocando con SAM 2.1: analiza la foto una vez por versión y devuelve la máscara del objeto (tamaño de c) */
+async function samTap(it, x, y, grow) {
+  const c = it.work;
+  try {
+    if (!it.samKey) {
+      it.samKey = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      $('busyTxt').textContent = 'Analizando la foto…';
+    }
+    const small = scaledCanvas(c, c.width, c.height, 1024);
+    const b64 = await toB64(await toBlob(small, 'image/jpeg', 0.92), 1024); small.width = 0;
+    await natCall('samEmbed', it.samKey, b64);
+    const png = await natCall('samMask', it.samKey, `${(x / c.width).toFixed(5)},${(y / c.height).toFixed(5)},1`);
+    const m = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
+    const mc = document.createElement('canvas'); mc.width = c.width; mc.height = c.height;
+    const g = mc.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(m, 0, 0, c.width, c.height);
+    if (grow) {  // al quitar, un poco más ancho para que no quede orilla del objeto
+      const r = Math.max(2, Math.round(Math.max(c.width, c.height) / 350)), cp = document.createElement('canvas'); cp.width = c.width; cp.height = c.height; cp.getContext('2d').drawImage(mc, 0, 0);
+      for (let a = 0; a < 8; a++) g.drawImage(cp, Math.round(Math.cos(a * Math.PI / 4) * r), Math.round(Math.sin(a * Math.PI / 4) * r));
+      cp.width = 0;
+    }
+    return mc;
+  } catch (e) { it.samKey = null; if (String(e && e.message || e).includes('memoria')) toast('Falta memoria para la IA; se usó la selección normal.'); return null; }
+}
 async function nativeTap(c, x, y) {
   if (!(NAT && AndroidBridge.tapSegment)) return null;
   try {
@@ -5800,7 +5831,7 @@ async function sdWand([x, y], add) {
   // 1) en el teléfono: el modelo de selección con un toque reconoce el objeto entero
   if (NAT && AndroidBridge.tapSegment) {
     busy(add ? 'Agregando…' : 'Quitando…'); await frame();
-    const obj = await nativeTap(it.work, x, y);
+    const sam = modelReady('sam2') && await samTap(it, x, y, !add), obj = sam || await nativeTap(it.work, x, y);
     if (obj) {
       const W = it.work.width, H = it.work.height, g = it.mask.getContext('2d');
       const ref = await sdRefineMask(it.work, obj);
