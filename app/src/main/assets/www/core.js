@@ -247,7 +247,7 @@
       const dE = Math.hypot((o[0] - r[0]) * 100 / 255, o[1] - r[1], o[2] - r[2]);
       S._dbg = { dE: +dE.toFixed(1), Lout: +(o[0] * 100 / 255).toFixed(1), sdOut: +(os[0] * 100 / 255).toFixed(1), chroma: +Math.hypot(o[1] - 128, o[2] - 128).toFixed(1) };
       // afuera: claro, parejo, sin color fuerte y casi igual al papel de adentro
-      res = o[0] * 100 / 255 > 70 && os[0] * 100 / 255 < 12 && Math.hypot(o[1] - 128, o[2] - 128) < 14 && dE < 10;
+      res = o[0] * 100 / 255 > 70 && os[0] * 100 / 255 < 12 && Math.hypot(o[1] - 128, o[2] - 128) < 14 && dE < 6;
       del(mo, so, mi, si);
     } else S._dbg = { outA };
     del(mask, mv, pm, outside, ker, inner, ring);
@@ -413,7 +413,7 @@
       inkOut = all ? (all - ins) / all : 0;
       if (S._trace) S._trace.push(['tintaFuera', +inkOut.toFixed(3), all - ins]);
       // tinta afuera = el contorno elegido es un recuadro DENTRO de la hoja: la foto ya es la hoja
-      if (inkOut > 0.1 && all - ins > 0.002 * A) { del(pm, pv, pp, inn, inkP, lab2); return { pts: null, score: 1, flat: true, more: [] }; }
+      if (inkOut > 0.1 && all - ins > 0.002 * A) { del(pm, pv, pp, inn, inkP, lab2); return { pts: null, score: 1, flat: true, ink: true, more: [] }; }
       del(pm, pv, pp, inn);
     }
     inkP.delete();
@@ -504,6 +504,57 @@
     }
     return out;
   }
+  /** Hoja digital (PDF, captura o escaneo) con un marco tenue cerca de la orilla: busca en cada lado,
+      dentro del 12 % exterior, una línea o salto de tono parejo a lo largo de casi todo el lado.
+      Devuelve 16 números como S.detect, o null si no hay marco claro. */
+  function pageFrame(cv, src) {
+    const s = Math.min(1, 1000 / Math.max(src.cols, src.rows)), sm = new cv.Mat();
+    if (s < 1) cv.resize(src, sm, new cv.Size(0, 0), s, s, cv.INTER_AREA); else src.copyTo(sm);
+    const g = new cv.Mat();
+    if (sm.channels() === 1) sm.copyTo(g); else cv.cvtColor(sm, g, sm.channels() === 4 ? cv.COLOR_RGBA2GRAY : cv.COLOR_RGB2GRAY);
+    sm.delete();
+    const W = g.cols, H = g.rows, D = g.data, at = (x, y) => D[y * W + x];
+    // fuerza de borde en la posición k (fila o columna), medida a lo largo del 10-90 % del lado
+    const strength = (horiz, k, out) => {
+      const n = horiz ? W : H, a = Math.round(n * 0.1), b = Math.round(n * 0.9);
+      let hit = 0, tot = 0;
+      for (let t = a; t < b; t += 2) {
+        const v = (d) => horiz ? at(t, Math.min(H - 1, Math.max(0, k + d))) : at(Math.min(W - 1, Math.max(0, k + d)), t);
+        const c0 = v(0), o3 = v(-3 * out), i3 = v(3 * out);
+        // línea delgada más oscura que ambos lados, o salto de tono claro
+        if ((c0 < o3 - 4 && c0 < i3 - 4) || Math.abs(i3 - o3) > 10) hit++;
+        tot++;
+      }
+      return tot ? hit / tot : 0;
+    };
+    const side = (horiz, from0) => {
+      const n = horiz ? H : W, lim = Math.round(n * 0.12), out = from0 ? -1 : 1;
+      let best = -1, bk = -1;
+      for (let j = 2; j < lim; j++) { const k = from0 ? j : n - 1 - j, f = strength(horiz, k, out); if (f > best + 0.02) { best = f; bk = k; } }
+      if (best < 0.6) return null;
+      // un marco es una línea pareja (el texto no) y afuera de él no queda nada impreso
+      const n2 = horiz ? W : H, vals = [];
+      for (let t = Math.round(n2 * 0.1); t < n2 * 0.9; t += 2) vals.push(horiz ? at(t, bk) : at(bk, t));
+      const mu = vals.reduce((x, y) => x + y, 0) / vals.length, sd = Math.sqrt(vals.reduce((x, y) => x + (y - mu) ** 2, 0) / vals.length);
+      let dark = 0, cnt = 0;
+      for (let j = from0 ? 0 : bk + 2; j < (from0 ? bk - 1 : n); j++) for (let t = 0; t < n2; t += 2) { const v = horiz ? at(t, j) : at(j, t); if (v < 140) dark++; cnt++; }
+      if (S._trace) S._trace.push(['lado-marco', horiz, from0, +best.toFixed(2), +sd.toFixed(1), cnt ? +(dark / cnt).toFixed(4) : 0]);
+      if (sd > 22 || (cnt && dark / cnt > 0.004)) return null;
+      // se recorta del lado de adentro de la línea
+      let k = bk; for (let j = 1; j <= 4; j++) { const k2 = bk - out * j; if (k2 > 0 && k2 < n - 1 && strength(horiz, k2, out) > best * 0.5) k = k2; else break; }
+      return (k - out * 1) / n;
+    };
+    const T = side(true, true), B = side(true, false), L = side(false, true), R = side(false, false);
+    g.delete();
+    const found = [T, B, L, R].filter(v => v != null).length;
+    if (S._trace) S._trace.push(['marco', [T, B, L, R].map(v => v == null ? null : +v.toFixed(3))]);
+    if (found < 3) return null;
+    const t = T ?? 0, b = B ?? 1, l = L ?? 0, r = R ?? 1;
+    if (b - t < 0.5 || r - l < 0.5) return null;
+    const c4 = [l, t, r, t, r, b, l, b];
+    return c4.concat(S.midsFor(c4));
+  }
+
   /** Devuelve 16 números 0..1: 4 esquinas (sup-izq, sup-der, inf-der, inf-izq) y los puntos medios
       de los lados (arriba, derecha, abajo, izquierda), o null si no encuentra la hoja. */
   S.detect = function (cv, src) {
@@ -511,14 +562,18 @@
     S.lastMore = [];
     let r = detectAt(cv, src, 600);
     if (S._trace) S._trace.push(['600', r && r.pts && r.pts.slice(0, 8).map(v => +v.toFixed(2)), r && +r.score.toFixed(3), S._dbg]);
-    if (r && r.flat) { S.lastFlat = true; return null; } // la foto ya es la hoja completa (escaneo o captura)
+    if (r && r.flat) { // la foto ya es la hoja: si tiene un marco tenue alrededor, se recorta ahí
+      const fr = r.ink ? pageFrame(cv, src) : null;
+      if (fr) return fr;
+      S.lastFlat = true; return null;
+    }
     if (!r || r.score < 0.45) {
       // foto con ruido, borrosa o con poca luz: a menor resolución el ruido pesa menos
       const r2 = detectAt(cv, src, 360);
       if (S._trace) S._trace.push(['360', r2 && r2.pts && r2.pts.slice(0, 8).map(v => +v.toFixed(2)), r2 && +r2.score.toFixed(3), S._dbg]);
       if (r2 && (!r || r2.score > r.score)) r = r2;
     }
-    if (r && r.flat) { S.lastFlat = true; return null; }
+    if (r && r.flat) { const fr = r.ink ? pageFrame(cv, src) : null; if (fr) return fr; S.lastFlat = true; return null; }
     S.lastMore = r && r.more ? r.more : [];
     if (!r) return null;
     try { return refineFull(cv, src, r.pts); } catch (e) { return r.pts; }
