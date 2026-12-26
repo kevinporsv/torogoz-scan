@@ -1,6 +1,6 @@
 {
-  "versionCode": 33,
-  "versionName": "1.19.2",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.19.2/torogoz.apk",
-  "notas": "1.19.2: no recortar por dentro del texto (recibo de cerca), tarjetas redondas sin contorno ondulado, capturas completas"
+  "versionCode": 34,
+  "versionName": "1.20.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.20.0/torogoz.apk",
+  "notas": "1.20.0: Alisar con IA (UVDoc, MIT) para hojas onduladas, arrugadas o curvas; detector probado a 1000 px como en la app (contraste en cada lado, marcos de 4 lados)"
 }
