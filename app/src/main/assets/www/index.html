@@ -7246,36 +7246,44 @@ async function itUpPreview(box) {
 }
 /* Visor del resultado: antes y después con una línea que se desliza; se guarda solo si el usuario quiere */
 const UP = { list: [], i: 0, split: 0.5 };
-function upOpen(list) { UP.list = list; UP.i = 0; UP.split = 0.5; $('vUp').hidden = false; UPZ.reset(); upDraw(); }
-function upClose() { $('vUp').hidden = true; for (const x of UP.list) { x.before.width = x.after.width = 0; } UP.list = []; }
+/** Elemento para el visor: antes (si conserva la forma) y después, a la misma medida en pantalla */
+function upItem(before, after, filename, data, note) {
+  const k = Math.min(1, 2400 / Math.max(after.width, after.height)), dw = Math.round(after.width * k), dh = Math.round(after.height * k);
+  const same = before && Math.abs(before.width / before.height - after.width / after.height) < 0.01;
+  return { filename, data, after: scaledCanvasTo(after, dw, dh), before: same ? scaledCanvasTo(before, dw, dh) : null, size: [after.width, after.height], note };
+}
+function upOpen(list) { UP.share = !!SHARE.next; SHARE.next = false; UP.list = list; UP.i = 0; UP.split = 0.5; $('vUp').hidden = false; UPZ.reset(); upDraw(); }
+function upClose() { $('vUp').hidden = true; for (const x of UP.list) { if (x.before) x.before.width = 0; x.after.width = 0; } UP.list = []; }
 function upDraw() {
   const x = UP.list[UP.i]; if (!x) return upClose();
   const c = $('upCv'); if (c.width !== x.after.width || c.height !== x.after.height) { c.width = x.after.width; c.height = x.after.height; }
-  const g = c.getContext('2d'), sx = Math.round(c.width * UP.split);
+  const g = c.getContext('2d'), cmp = !!x.before, sx = Math.round(c.width * UP.split);
   g.drawImage(x.after, 0, 0);
-  g.drawImage(x.before, 0, 0, sx, c.height, 0, 0, sx, c.height);
+  if (cmp) g.drawImage(x.before, 0, 0, sx, c.height, 0, 0, sx, c.height);
   $('upLine').style.left = (UP.split * 100) + '%';
+  $('upLine').hidden = !cmp; for (const t of $('vUp').querySelectorAll('.uptag')) t.hidden = !cmp;
   $('upCount').textContent = UP.list.length > 1 ? `${UP.i + 1} de ${UP.list.length}` : '';
-  $('upFoot').querySelector('p').textContent = `${x.size[0]} × ${x.size[1]} px · desliza para comparar`;
+  $('upFoot').querySelector('p').textContent = `${x.size[0]} × ${x.size[1]} px` + (x.note ? ` · ${x.note}` : '') + (cmp ? ' · desliza para comparar' : ' · dos dedos para acercar');
   $('upPrev').hidden = $('upNext').hidden = UP.list.length < 2;
   $('upPrev').disabled = UP.i === 0; $('upNext').disabled = UP.i === UP.list.length - 1;
-  $('upSave').querySelector('span').textContent = UP.list.length > 1 ? `Guardar ${UP.list.length}` : 'Guardar';
+  $('upSave').querySelector('span').textContent = (UP.share ? 'Compartir' : 'Guardar') + (UP.list.length > 1 ? ` ${UP.list.length}` : '');
+  $('upShare').hidden = UP.share;
 }
 const UPZ = pinchZoom($('upStage'), { el: () => $('upBox'), max: 6, dbl: true, pan1: () => false });
 {
   let drag = null;
   const at = e => { const r = $('upCv').getBoundingClientRect(); UP.split = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); upDraw(); };
-  $('upStage').addEventListener('pointerdown', e => { if (e.target.closest('.zfit') || UPZ.busy()) return; drag = e.pointerId; try { $('upStage').setPointerCapture(e.pointerId); } catch (er) {} at(e); });
+  $('upStage').addEventListener('pointerdown', e => { if (e.target.closest('.zfit') || UPZ.busy() || !(UP.list[UP.i] && UP.list[UP.i].before)) return; drag = e.pointerId; try { $('upStage').setPointerCapture(e.pointerId); } catch (er) {} at(e); });
   $('upStage').addEventListener('pointermove', e => { if (drag === e.pointerId && !UPZ.busy()) at(e); });
   const end = e => { if (drag === e.pointerId) drag = null; };
   $('upStage').addEventListener('pointerup', end); $('upStage').addEventListener('pointercancel', end);
 }
 $('upPrev').onclick = () => { if (UP.i > 0) { UP.i--; UPZ.reset(); upDraw(); } };
 $('upNext').onclick = () => { if (UP.i < UP.list.length - 1) { UP.i++; UPZ.reset(); upDraw(); } };
-$('upDrop').onclick = () => { const x = UP.list.splice(UP.i, 1)[0]; if (x) x.before.width = x.after.width = 0; if (!UP.list.length) { upClose(); return toast('Descartada.'); } UP.i = Math.min(UP.i, UP.list.length - 1); upDraw(); };
-$('upBack').onclick = async () => { if (await ask(UP.list.length > 1 ? `¿Salir sin guardar las ${UP.list.length} fotos?` : '¿Salir sin guardar la foto mejorada?', 'Salir sin guardar', 'Seguir aquí')) upClose(); };
+$('upDrop').onclick = () => { const x = UP.list.splice(UP.i, 1)[0]; if (x) { if (x.before) x.before.width = 0; x.after.width = 0; } if (!UP.list.length) { upClose(); return toast('Descartada.'); } UP.i = Math.min(UP.i, UP.list.length - 1); upDraw(); };
+$('upBack').onclick = async () => { if (await ask(UP.list.length > 1 ? `¿Salir sin guardar las ${UP.list.length} fotos?` : '¿Salir sin guardar la foto?', 'Salir sin guardar', 'Seguir aquí')) upClose(); };
 const upOut = () => UP.list.map(x => ({ filename: x.filename, data: x.data }));
-$('upSave').onclick = async () => { const l = upOut(); upClose(); await saveOut(l); };
+$('upSave').onclick = async () => { const l = upOut(), sh = UP.share; upClose(); await saveOut(l, { share: sh }); };
 $('upShare').onclick = async () => { const l = upOut(); await saveOut(l, { share: true }); };
 async function itPreview() {
   const k = PT.tool, box = $('toolPages'); if (!TOOLDEF[k] || TOOLDEF[k].accept !== 'images' || !PT.files.length) return;
@@ -7472,12 +7480,12 @@ Object.assign(EXTRA_OPTS, {
 { const i = document.createElement('input'); i.type = 'file'; i.id = 'iwLogo'; i.accept = 'image/*'; i.hidden = true; document.body.append(i);
   i.addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const bmp = await openBitmap(f); PT.o.logo = scaledCanvas(bmp, bmp.width, bmp.height, 1200); bmp.close && bmp.close(); renderToolOpts(); } catch (er) { toast('No se pudo abrir la imagen.'); } }); }
 Object.assign(EXTRA_GO, {
-  async icrop(T, f, o, nm) { const c = await itCanvas(f, 99999); const out = itCropApply(c, o); const ext = itExt(f); unbusy(); await saveOut([{ filename: `${nm} (recortada).${ext}`, data: await itBlob(out, ext, 0.94) }]); },
+  async icrop(T, f, o, nm) { const c = await itCanvas(f, 99999); const out = itCropApply(c, o); const ext = itExt(f); const it = upItem(c, out, `${nm} (recortada).${ext}`, await itBlob(out, ext, 0.94)); unbusy(); upOpen([it]); },
   async imark(T, f, o, nm) {
     if (!PT.ann[0] || !PT.ann[0].length) { unbusy(); return toast('Toca la foto para editarla primero.'); }
     const c = await itCanvas(f, 99999); const out = document.createElement('canvas'); out.width = c.width; out.height = c.height; const g = out.getContext('2d'); g.drawImage(c, 0, 0);
     await loadSigs(PT.ann[0]); drawAnn(g, PT.ann[0], out.width, out.height);
-    const ext = itExt(f); unbusy(); await saveOut([{ filename: `${nm} (editada).${ext}`, data: await itBlob(out, ext, 0.94) }]);
+    const ext = itExt(f); const it = upItem(c, out, `${nm} (editada).${ext}`, await itBlob(out, ext, 0.94)); unbusy(); upOpen([it]);
   },
   async iblur(T, f, o, nm) { return EXTRA_GO.imark(T, f, o, nm); },
   async ifilter(T, f, o, nm) { return itBatch(c => itFilter(c, o), '(filtro)'); },
@@ -7498,10 +7506,7 @@ Object.assign(EXTRA_GO, {
       catch (e) { unbusy(); inp.width = 0; return toast(String(e && e.message || e).includes('memoria') ? 'Falta memoria para esta foto. Prueba con «Mejorar» o ×2.' : 'No se pudo mejorar la foto.'); }
       inp.width = 0;
       const ext = itExt(fi), data = await itBlob(r, ext, 0.94);
-      // para comparar en pantalla: misma medida, hasta 2400 px
-      const k = Math.min(1, 2400 / Math.max(r.width, r.height)), dw = Math.round(r.width * k), dh = Math.round(r.height * k);
-      const after = scaledCanvasTo(r, dw, dh), before = scaledCanvasTo(full, dw, dh); r.width = 0;
-      out.push({ filename: `${baseName(fi.name)} ${tag}.${ext}`, data, before, after, size: [P.outW, P.outH] });
+      out.push(upItem(full, r, `${baseName(fi.name)} ${tag}.${ext}`, data)); r.width = 0;
     }
     unbusy(); upOpen(out);
   },
@@ -7512,10 +7517,11 @@ Object.assign(EXTRA_GO, {
       const c = await itCanvas(PT.files[i], 99999); let b = await itCompress(c, o.kb || 500, o.fmt);
       // si la foto ya pesaba menos, se deja como estaba
       if (b.size >= PT.files[i].size && PT.files[i].size <= (o.kb || 500) * 1024 && /jpe?g|webp/i.test(PT.files[i].file.type)) b = PT.files[i].file;
-      out.push({ filename: `${baseName(PT.files[i].name)} (comprimida).${o.fmt === 'webp' ? 'webp' : 'jpg'}`, data: b });
+      // se muestra como queda de verdad (la versión comprimida decodificada)
+      const bm = await createImageBitmap(b), r = document.createElement('canvas'); r.width = bm.width; r.height = bm.height; r.getContext('2d').drawImage(bm, 0, 0); bm.close && bm.close();
+      out.push(upItem(c, r, `${baseName(PT.files[i].name)} (comprimida).${o.fmt === 'webp' ? 'webp' : 'jpg'}`, b, `${fmtSize(PT.files[i].size)} → ${fmtSize(b.size)}`)); r.width = 0;
     }
-    const before = PT.files.reduce((a, x) => a + x.size, 0), after = out.reduce((a, x) => a + x.data.size, 0);
-    unbusy(); await saveOut(out); toast(`${fmtSize(before)} → ${fmtSize(after)}`);
+    unbusy(); upOpen(out);
   },
   async iconvert(T, f, o, nm) {
     if (o.fmt === 'pdf') {
@@ -7523,25 +7529,25 @@ Object.assign(EXTRA_GO, {
       for (let i = 0; i < PT.files.length; i++) { $('busyTxt').textContent = `Imagen ${i + 1} de ${PT.files.length}…`; await frame(); const c = await itCanvas(PT.files[i], 3000); imgs.push({ data: new Uint8Array(await (await toBlob(c, 'image/jpeg', 0.92)).arrayBuffer()), w: c.width, h: c.height, cs: '/DeviceRGB', bpc: 8, filter: '/DCTDecode' }); }
       unbusy(); return saveOut([{ filename: `${PT.files.length > 1 ? 'Fotos' : nm}.pdf`, data: S.buildPdf(imgs, { perSheet: 1, paper: 'ajustada', scale: 'fill' }) }]);
     }
-    return itBatch(c => c, '', o.fmt, true);
+    return itBatch(c => c, '', o.fmt, true, undefined, false);
   },
-  async istrip(T, f, o, nm) { return itBatch(c => c, '(sin datos)', null, false, 0.95); },
+  async istrip(T, f, o, nm) { return itBatch(c => c, '(sin datos)', null, false, 0.95, false); },
   async icollage(T, f, o, nm) {
     const cs = []; for (const x of PT.files) cs.push(await itCanvas(x, 2000));
-    const out = itCollage(cs, Object.assign({}, o, { max: 2400 })); unbusy();
-    await saveOut([{ filename: 'Collage.jpg', data: await itBlob(out, 'jpg', 0.93) }]);
+    const out = itCollage(cs, Object.assign({}, o, { max: 2400 }));
+    const it = upItem(null, out, 'Collage.jpg', await itBlob(out, 'jpg', 0.93)); unbusy(); upOpen([it]);
   }
 });
-async function itBatch(fn, tag, forceExt, plainName, q) {
+async function itBatch(fn, tag, forceExt, plainName, q, view = true) {
   const out = [];
   for (let i = 0; i < PT.files.length; i++) {
     const f = PT.files[i];
-    $('busyTxt').textContent = PT.files.length > 1 ? `Foto ${i + 1} de ${PT.files.length}…` : 'Guardando…'; await frame();
+    $('busyTxt').textContent = PT.files.length > 1 ? `Foto ${i + 1} de ${PT.files.length}…` : (view ? 'Preparando…' : 'Guardando…'); await frame();
     const c = await itCanvas(f, 99999); const r = fn(c, { w: c.width, h: c.height });
-    const ext = forceExt || itExt(f);
-    out.push({ filename: `${baseName(f.name)}${tag ? ' ' + tag : ''}.${ext}`, data: await itBlob(r, ext, q ?? 0.93) });
+    const ext = forceExt || itExt(f), filename = `${baseName(f.name)}${tag ? ' ' + tag : ''}.${ext}`, data = await itBlob(r, ext, q ?? 0.93);
+    out.push(view ? upItem(c, r, filename, data) : { filename, data });
   }
-  unbusy(); await saveOut(out);
+  unbusy(); if (view) upOpen(out); else await saveOut(out);
 }
 /* ---------- QR y códigos de barras ---------- */
 let codeLibP = null;
