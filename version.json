@@ -1,6 +1,6 @@
 {
-  "versionCode": 42,
-  "versionName": "1.26.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.26.0/torogoz.apk",
-  "notas": "1.26.0: bordes de respaldo con DocAligner (Apache 2.0) en fotos difíciles"
+  "versionCode": 44,
+  "versionName": "1.27.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.27.0/torogoz.apk",
+  "notas": "1.27.0: visor antes/después para todas las herramientas de fotos"
 }
