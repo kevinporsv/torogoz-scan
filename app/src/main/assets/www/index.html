@@ -484,6 +484,11 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 #vStudio .bar small{color:var(--soft)}
 #sdStage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:12px;overflow:hidden;touch-action:none}
 #sdCv{max-width:100%;max-height:100%;box-shadow:0 2px 14px #0003;background-color:#fff;background-image:linear-gradient(45deg,#e3e7e5 25%,transparent 25%),linear-gradient(-45deg,#e3e7e5 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e3e7e5 75%),linear-gradient(-45deg,transparent 75%,#e3e7e5 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0}
+#sdLoupe{position:absolute;width:128px;height:128px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 12px #0008;pointer-events:none;background:#fff;z-index:3}
+#sdCv.px{image-rendering:pixelated}
+.sdplace{display:flex;align-items:center;gap:8px}
+.sdplace small{flex:1;color:var(--soft);font-size:12.5px}
+.sdplace button{min-height:38px;padding:0 12px;font-size:13px}
 #sdNote{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#14201ad9;color:#fff;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;white-space:nowrap;pointer-events:none}
 #sdThumbs{display:flex;gap:8px;overflow-x:auto;padding:0 12px 8px;scrollbar-width:none}
 #sdThumbs button{flex:none;width:52px;height:52px;padding:0;border-radius:var(--r-s);overflow:hidden;min-height:0}
@@ -526,7 +531,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .ic.flipx{transform:scaleX(-1)}
 </style>
 <div class="bar"><button id="sdClose" class="ib" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2>Estudio</h2><small id="sdCount"></small><button id="sdShare" class="ib" aria-label="Compartir" title="Compartir"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg></button><button id="sdSave" class="pri"><svg class="ic s" aria-hidden="true"><use href="#i-download"/></svg><span>Guardar</span></button></div>
-<div id="sdStage"><canvas id="sdCv" aria-label="Vista previa de la foto"></canvas><span id="sdNote" hidden></span></div>
+<div id="sdStage"><canvas id="sdCv" aria-label="Vista previa de la foto"></canvas><span id="sdNote" hidden></span><canvas id="sdLoupe" hidden aria-hidden="true"></canvas></div>
 <div id="sdThumbs" hidden></div>
 <div id="sdPanel">
   <div id="sdOpts"></div>
@@ -1448,7 +1453,7 @@ const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 3
     o.el: elemento o función que lo devuelve · o.pan1(e): ¿un dedo mueve la vista cuando hay zoom?
     o.cancel(): se llama al empezar a pellizcar (para anular un trazo que empezó con el primer dedo). */
 function pinchZoom(stage, o) {
-  const Z = { z: 1, x: 0, y: 0 }, P = new Map();
+  const Z = { z: 1, x: 0, y: 0 }, P = new Map(), mx = () => typeof o.max === 'function' ? o.max() : (o.max || 6);
   let g = null, pan = null, lastTap = 0;
   const el = () => typeof o.el === 'function' ? o.el() : o.el;
   const size = () => { if (o.size) return o.size(); const e = el(); return e ? [e.offsetWidth, e.offsetHeight] : [1, 1]; };
@@ -1461,7 +1466,7 @@ function pinchZoom(stage, o) {
     fit.hidden = Z.z <= 1.001; o.change && o.change(Z.z > 1.001);
   }
   function clamp() {
-    Z.z = Math.min(o.max || 6, Math.max(1, Z.z));
+    Z.z = Math.min(mx(), Math.max(1, Z.z));
     const [w, hh] = size();
     Z.x = Math.min(0, Math.max(w * (1 - Z.z), Z.x));
     Z.y = Math.min(0, Math.max(hh * (1 - Z.z), Z.y));
@@ -1475,7 +1480,7 @@ function pinchZoom(stage, o) {
   }
   const mid = () => { const [a, b] = [...P.values()]; return [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.hypot(a.x - b.x, a.y - b.y)]; };
   stage.addEventListener('pointerdown', e => {
-    if (e.target === fit || fit.contains(e.target) || !el()) return;
+    if (e.target === fit || fit.contains(e.target) || !el() || (o.off && o.off())) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     P.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (P.size === 2) {
@@ -1499,7 +1504,7 @@ function pinchZoom(stage, o) {
     P.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (g && P.size >= 2) {
       const [cx, cy, d] = mid(), [lx, ly] = local(cx, cy);
-      const z = Math.min(o.max || 6, Math.max(1, g.z * d / g.d)), u = (g.lx - g.x) / g.z, v = (g.ly - g.y) / g.z;
+      const z = Math.min(mx(), Math.max(1, g.z * d / g.d)), u = (g.lx - g.x) / g.z, v = (g.ly - g.y) / g.z;
       set(z, lx - u * z, ly - v * z);
       e.stopPropagation(); e.preventDefault();
     } else if (pan) { set(Z.z, pan.x + e.clientX - pan.sx, pan.y + e.clientY - pan.sy); e.stopPropagation(); e.preventDefault(); }
@@ -5491,6 +5496,11 @@ function sdCompose(it, maxSide) {
     return out;
   }
   if (keep) { g.filter = filt; g.drawImage(cc, X, Y); return out; }
+  const PL = it.place; let moved = false;
+  if (PL && (PL.dx || PL.dy || PL.s !== 1 || PL.r)) {
+    moved = true; const cx = X + (b.x + b.w / 2) * k, cy = Y + (b.y + b.h / 2) * k;
+    g.save(); g.translate(cx + PL.dx * out.width, cy + PL.dy * out.height); g.rotate(PL.r); g.scale(PL.s, PL.s); g.translate(-cx, -cy);
+  }
   if (SD.shadow === 'soft') {
     const sc = document.createElement('canvas'); sc.width = cw; sc.height = ch; const sg = sc.getContext('2d');
     sg.drawImage(cc, 0, 0); sg.globalCompositeOperation = 'source-in'; sg.fillStyle = '#000'; sg.fillRect(0, 0, cw, ch);
@@ -5501,6 +5511,7 @@ function sdCompose(it, maxSide) {
     g.beginPath(); g.ellipse(cx, cy - ry * 0.3, rx, ry, 0, 0, 7); g.fill(); g.restore();
   }
   g.filter = filt; g.drawImage(cc, X, Y);
+  if (moved) g.restore();
   return out;
 }
 /** Vista para retocar: la foto sin reencuadrar */
@@ -5527,12 +5538,13 @@ function sdRender() {
   sdRaf = requestAnimationFrame(() => {
     const it = sdCur(); if (!it) return;
     const st = $('sdStage'), max = Math.round(Math.max(st.clientWidth, st.clientHeight) * Math.min(2, window.devicePixelRatio || 1));
-    const c = SD.tab === 'fix' ? sdRetouchView(it, max) : sdCompose(it, max);
+    // al retocar, la foto en su resolución real: con mucho zoom se ven los píxeles
+    const c = SD.tab === 'fix' ? sdRetouchView(it, Math.max(it.work.width, it.work.height)) : sdCompose(it, max);
     sdCv.width = c.width; sdCv.height = c.height; sdCv.getContext('2d').drawImage(c, 0, 0);
     // tamaño en pantalla
     const sw = st.clientWidth - 24, sh = st.clientHeight - 24, s = Math.min(sw / c.width, sh / c.height);
     sdCv.style.width = Math.round(c.width * s) + 'px'; sdCv.style.height = Math.round(c.height * s) + 'px';
-    c.width = c.height = 0;
+    c.width = c.height = 0; sdPx();
   });
 }
 function sdOpts() {
@@ -5565,6 +5577,13 @@ function sdOpts() {
     }
     box.append(row);
     const p = document.createElement('p'); p.className = 'sdlab'; p.textContent = (SD_BGS.find(x => x[0] === SD.bg) || [, ''])[1] + (it && it.err && SD.bg !== 'orig' ? ' · ' + it.err : ''); box.append(p);
+    if (sdPlaceOn()) {
+      const pl = it.place, moved = pl && (pl.dx || pl.dy || pl.s !== 1 || pl.r);
+      const d = document.createElement('div'); d.className = 'sdplace';
+      d.innerHTML = `<small>Arrastra para mover · dos dedos para tamaño y giro</small>${moved ? '<button type="button">Restablecer</button>' : ''}`;
+      if (moved) d.querySelector('button').onclick = () => { it.place = null; sdOpts(); sdRender(); };
+      box.append(d);
+    }
     requestAnimationFrame(() => { const sel = row.querySelector('[aria-pressed=true]'); if (sel) sel.scrollIntoView({ inline: 'center', block: 'nearest' }); });
   } else if (SD.tab === 'shadow') {
     seg([['none', 'Ninguna'], ['soft', 'Suave'], ['floor', 'Al piso']], SD.shadow, v => { SD.shadow = v; store.set('sdSh', v); });
@@ -5641,7 +5660,7 @@ function sdOpts() {
     range('Color', 's', -60, 60, SD.adj.s, v => { SD.adj.s = v; sdRender(); });
   }
 }
-for (const b of $('sdTabs').children) b.onclick = () => { SD.tab = b.dataset.t; sdOpts(); sdRender(); };
+for (const b of $('sdTabs').children) b.onclick = () => { const was = SD.tab; SD.tab = b.dataset.t; if ((was === 'fix') !== (SD.tab === 'fix') && typeof SDZ !== 'undefined') SDZ.reset(); sdOpts(); sdRender(); };
 function sdThumbs() {
   const box = $('sdThumbs'); box.hidden = SD.items.length < 2; box.textContent = '';
   $('sdCount').textContent = SD.items.length > 1 ? `${SD.i + 1} de ${SD.items.length}` : '';
@@ -5726,8 +5745,38 @@ sdCv.addEventListener('pointerdown', e => {
   SD.stroke = [sdToWork(e)]; SD.stroke.w = SD.brush * it.work.width / r.width;
   sdRender();
 });
-sdCv.addEventListener('pointermove', e => { if (!SD.stroke) return; SD.stroke.push(sdToWork(e)); sdRender(); });
+sdCv.addEventListener('pointermove', e => {
+  if (!SD.stroke) return;
+  const it = sdCur(), p = sdToWork(e), q = SD.stroke[SD.stroke.length - 1]; SD.stroke.push(p);
+  // se dibuja solo el tramo nuevo (sin recomponer la foto entera)
+  const k = sdCv.width / it.work.width, g = sdCv.getContext('2d');
+  g.strokeStyle = SD.tool === 'keep' ? '#00a862aa' : '#e53935aa'; g.lineCap = g.lineJoin = 'round'; g.lineWidth = SD.stroke.w * k;
+  g.beginPath(); g.moveTo(q[0] * k, q[1] * k); g.lineTo(p[0] * k, p[1] * k); g.stroke();
+  sdLoupe(e, p);
+});
+/** Lupa: lo que queda bajo el dedo, ampliado, con el tamaño del pincel */
+function sdLoupe(e, p) {
+  const L = $('sdLoupe'), it = sdCur(); if (!it) return;
+  const st = $('sdStage').getBoundingClientRect(), r = sdCv.getBoundingClientRect(), D = 128, dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (L.width !== D * dpr) { L.width = L.height = D * dpr; }
+  const css = r.width / sdCv.width, mag = 2.5, srcSide = D / (css * mag), k = sdCv.width / it.work.width;
+  const g = L.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, L.width, L.height);
+  g.imageSmoothingEnabled = css * mag < 3;
+  g.drawImage(sdCv, p[0] * k - srcSide / 2, p[1] * k - srcSide / 2, srcSide, srcSide, 0, 0, L.width, L.height);
+  // círculo del pincel y punto central
+  const rad = Math.max(2, SD.stroke.w * k / 2 * css * mag * dpr);
+  g.strokeStyle = '#fff'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(L.width / 2, L.height / 2, rad, 0, 7); g.stroke();
+  g.strokeStyle = '#000a'; g.lineWidth = 1 * dpr; g.beginPath(); g.arc(L.width / 2, L.height / 2, rad + 1.5 * dpr, 0, 7); g.stroke();
+  // arriba del dedo; si no cabe, abajo
+  let x = e.clientX - st.left - D / 2, y = e.clientY - st.top - D - 46;
+  if (y < 4) y = e.clientY - st.top + 46;
+  L.style.left = Math.max(4, Math.min(st.width - D - 4, x)) + 'px'; L.style.top = Math.max(4, Math.min(st.height - D - 4, y)) + 'px';
+  L.hidden = false;
+}
+/** Píxeles nítidos cuando hay mucho zoom */
+function sdPx() { const it = sdCur(); if (!it) return; const css = (parseFloat(sdCv.style.width) || 1) / sdCv.width * (typeof SDZ !== 'undefined' ? SDZ.Z.z : 1); sdCv.classList.toggle('px', SD.tab === 'fix' && css > 2); }
 const sdUp = async () => {
+  $('sdLoupe').hidden = true;
   const s = SD.stroke; if (!s) return; SD.stroke = null;
   const it = sdCur(), W = it.work.width, H = it.work.height, w = s.w;
   let x1 = W, y1 = H, x2 = 0, y2 = 0; for (const [x, y] of s) { x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); }
@@ -6112,7 +6161,40 @@ async function sdToggleSubj(n) {
   unbusy(); sdOpts(); sdRender();
 }
 addEventListener('resize', () => { if (!$('vStudio').hidden) sdRender(); });
-const SDZ = pinchZoom($('sdStage'), { el: sdCv, max: 6, dbl: () => SD.tab !== 'fix', pan1: () => SD.tab !== 'fix', cancel: () => { sdTapP = null; if (SD.stroke) { SD.stroke = null; sdRender(); } } });
+// en Retocar se puede acercar hasta ver cada píxel (unos 14 px de pantalla por píxel de la foto)
+const sdMaxZ = () => { const it = sdCur(); if (SD.tab !== 'fix' || !it) return 6; const css = (parseFloat(sdCv.style.width) || 1) / it.work.width; return Math.max(6, Math.min(80, 14 / css)); };
+const SDZ = pinchZoom($('sdStage'), { el: sdCv, max: sdMaxZ, dbl: () => SD.tab !== 'fix', pan1: () => SD.tab !== 'fix', off: () => sdPlaceOn(), change: () => sdPx(), cancel: () => { sdTapP = null; $('sdLoupe').hidden = true; if (SD.stroke) { SD.stroke = null; sdRender(); } } });
+/* Mover, agrandar y girar la persona sobre el fondo (fuera de Retocar) */
+function sdPlaceOn() {
+  const it = sdCur();
+  return !!(it && it.mask && SD.tab !== 'fix' && SD.bg !== 'orig' && SD.bg !== 'portrait' && SD.bg !== 'gray' && SD.fmt !== 'sticker');
+}
+{
+  const P = new Map(); let g0 = null;
+  const st = $('sdStage');
+  const snap = () => { const it = sdCur(); return it.place ? { ...it.place } : { dx: 0, dy: 0, s: 1, r: 0 }; };
+  const mid = () => { const [a, b] = [...P.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x) }; };
+  const start = () => { const r = sdCv.getBoundingClientRect(); g0 = { p: snap(), w: r.width, h: r.height, n: P.size, m: P.size === 2 ? mid() : null, f: P.size === 1 ? [...P.values()][0] : null }; };
+  st.addEventListener('pointerdown', e => {
+    if (!sdPlaceOn() || e.target.closest('.zfit')) return;
+    P.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { st.setPointerCapture(e.pointerId); } catch (er) {}
+    if (P.size <= 2) start(); e.preventDefault();
+  });
+  st.addEventListener('pointermove', e => {
+    if (!P.has(e.pointerId) || !g0) return;
+    P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const it = sdCur(), q = { ...g0.p };
+    if (P.size === 1 && g0.f) { const c = [...P.values()][0]; q.dx += (c.x - g0.f.x) / g0.w; q.dy += (c.y - g0.f.y) / g0.h; }
+    else if (P.size >= 2 && g0.m) {
+      const m = mid(); q.s = Math.min(6, Math.max(0.1, g0.p.s * m.d / Math.max(10, g0.m.d)));
+      let r = g0.p.r + (m.a - g0.m.a); const deg = ((r * 180 / Math.PI) % 360 + 540) % 360 - 180; if (Math.abs(deg) < 3) r = 0;   // se endereza solo cerca de 0°
+      q.r = r; q.dx += (m.x - g0.m.x) / g0.w; q.dy += (m.y - g0.m.y) / g0.h;
+    }
+    it.place = q; sdRender(); e.preventDefault();
+  });
+  const end = e => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (P.size) start(); else { g0 = null; if (SD.tab === 'bg') sdOpts(); } };
+  st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
+}
 window.__dbgSD = SD;
 
 /* ---------- 1.16: Medir y utilidades ---------- */
