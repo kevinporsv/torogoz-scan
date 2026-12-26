@@ -1,6 +1,6 @@
 {
-  "versionCode": 45,
-  "versionName": "1.27.1",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.27.1/torogoz.apk",
-  "notas": "1.27.1: mover, escalar y girar la persona sobre el fondo; zoom hasta píxeles y lupa al retocar"
+  "versionCode": 46,
+  "versionName": "1.28.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.28.0/torogoz.apk",
+  "notas": "1.28.0: refinar borde con IA, limpiar halo, orilla (contraer/suavizar) y clonar"
 }
