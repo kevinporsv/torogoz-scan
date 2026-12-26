@@ -1,6 +1,6 @@
 {
-  "versionCode": 35,
-  "versionName": "1.21.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.21.0/torogoz.apk",
-  "notas": "1.21.0: modelos de IA se descargan en el primer uso (kevinporsv/torogoz-modelos), con verificación SHA-256; UVDoc fuera del APK"
+  "versionCode": 36,
+  "versionName": "1.22.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.22.0/torogoz.apk",
+  "notas": "1.22.0: quitar fondo con IA en calidad alta (768) y máxima (1024), ONNX Runtime 1.29"
 }
