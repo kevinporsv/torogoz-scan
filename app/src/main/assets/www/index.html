@@ -472,6 +472,11 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 </section>
 
 <!-- ============ ESTUDIO DE FOTOS ============ -->
+<section id="vUp" class="full" hidden aria-label="Resultado de Mejorar con IA">
+<div class="bar"><button id="upBack" class="ib" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2>Resultado</h2><small id="upCount"></small><button id="upShare" class="ib" aria-label="Compartir" title="Compartir"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg></button><button id="upSave" class="pri"><svg class="ic s" aria-hidden="true"><use href="#i-download"/></svg><span>Guardar</span></button></div>
+<div id="upStage"><div id="upBox"><canvas id="upCv" aria-label="Comparación antes y después"></canvas><div id="upLine" aria-hidden="true"><span></span></div><b class="uptag l">Antes</b><b class="uptag r">Después</b></div></div>
+<div id="upFoot"><button id="upPrev" class="ib" aria-label="Foto anterior" title="Foto anterior"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button><p>Desliza para comparar · dos dedos para acercar</p><button id="upNext" class="ib" aria-label="Foto siguiente" title="Foto siguiente"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button><button id="upDrop" class="ghost">Descartar</button></div>
+</section>
 <section id="vStudio" class="full lightfull" hidden>
 <style>
 #vStudio{z-index:6}
@@ -1043,6 +1048,21 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .sdq .seg button{min-height:44px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--card);font-weight:700}
 .sdq .seg button[aria-pressed=true]{background:var(--g2);border-color:var(--g2);color:#fff}
 .sdq small{font-size:12px;color:var(--soft)}
+.upo{position:relative;width:100%;display:flex;justify-content:center;cursor:crosshair;touch-action:manipulation}
+.upo canvas{max-width:100%;max-height:240px;border-radius:var(--r-m)}
+.upo i{position:absolute;border:2px solid #fff;box-shadow:0 0 0 2px #0008;border-radius:4px;pointer-events:none}
+.upv>small:first-child{display:block;text-align:center;margin:4px 0 8px}
+#vUp{z-index:9}
+#upStage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:10px;overflow:hidden;touch-action:none}
+#upBox{position:relative;max-width:100%;max-height:100%;display:flex}
+#upCv{max-width:100%;max-height:calc(100vh - 150px);display:block}
+#upLine{position:absolute;top:0;bottom:0;width:0;border-left:2px solid #fff;box-shadow:0 0 4px #000a;pointer-events:none}
+#upLine span{position:absolute;top:50%;left:-15px;width:28px;height:28px;margin-top:-14px;border-radius:50%;background:#fff;box-shadow:0 1px 6px #0008}
+.uptag{position:absolute;top:8px;font-size:12px;background:#000a;color:#fff;padding:3px 8px;border-radius:999px;pointer-events:none}
+.uptag.l{left:8px}.uptag.r{right:8px}
+#upFoot{display:flex;align-items:center;gap:8px;padding:8px 12px}
+#upFoot p{flex:1;margin:0;text-align:center;font-size:13px;color:#cfd8d3}
+#upFoot .ghost{min-height:44px;padding:0 14px;border-radius:var(--r-m);border:1px solid #fff4;background:transparent;color:#fff;font-weight:700}
 .upg{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
 .upg figure{margin:0;display:flex;flex-direction:column;gap:4px;align-items:center}
 .upg canvas{width:100%;height:auto;aspect-ratio:1;object-fit:contain;border-radius:var(--r-m);background:var(--mist);image-rendering:auto}
@@ -1321,6 +1341,7 @@ if (window.AndroidBridge) {
     if (vis('selBar')) return click('selOff');
     if (vis('stDlg')) return click('stNo');
     if (vis('sigDlg')) { document.getElementById('sigDlg').hidden = true; return true; }
+    if (vis('vUp')) return click('upBack');
     if (vis('vMark')) return click('mkCancel');
     if (vis('vCam')) return click('camClose');
     if (vis('vTool')) return click('toolBack');
@@ -7196,13 +7217,19 @@ async function itUpPreview(box) {
   const P = upPlan(o, full.width, full.height);
   box.textContent = '';
   const wrap = document.createElement('div'); wrap.className = 'iprev upv';
-  wrap.innerHTML = `<div class="upg"><figure><canvas></canvas><figcaption>Antes</figcaption></figure><figure><canvas></canvas><figcaption>Después</figcaption></figure></div><small class="upi"></small><p class="note upw" hidden></p>`;
+  wrap.innerHTML = `<small>Toca la foto para elegir qué parte comparar</small><div class="upo"><canvas></canvas><i></i></div><div class="upg"><figure><canvas></canvas><figcaption>Antes</figcaption></figure><figure><canvas></canvas><figcaption>Después</figcaption></figure></div><small class="upi"></small><p class="note upw" hidden></p>`;
   box.append(wrap);
-  const [ca, cb] = wrap.querySelectorAll('canvas'), info = wrap.querySelector('.upi');
+  const [co, ca, cb] = wrap.querySelectorAll('canvas'), info = wrap.querySelector('.upi'), mark = wrap.querySelector('.upo i');
+  { const k0 = Math.min(1, 700 / Math.max(full.width, full.height)); co.width = Math.round(full.width * k0); co.height = Math.round(full.height * k0); const og = co.getContext('2d'); og.imageSmoothingQuality = 'high'; og.drawImage(full, 0, 0, co.width, co.height); }
+  co.parentElement.onclick = e => { const r = co.getBoundingClientRect(); o.px = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); o.py = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)); itPreview(); };
   info.textContent = `${full.width} × ${full.height} px → ${P.outW} × ${P.outH} px · ${fmtSecs(P.secs)} por foto${P.reduced ? ' · la foto se achica antes para no pasar de 4096 px' + (P.key === 'swin2sr' ? ' (Natural trabaja hasta ~500 px)' : '') : ''}`;
   // detalle del centro, a la escala final
-  const inp = scaledCanvasTo(full, P.inW, P.inH), T = P.key === 'swin2sr' ? 64 : 112;
-  const cw = Math.min(T, inp.width), ch = Math.min(T, inp.height), x0 = Math.round((inp.width - cw) / 2), y0 = Math.round((inp.height - ch) / 2);
+  const inp = scaledCanvasTo(full, P.inW, P.inH), T = P.key === 'swin2sr' ? 80 : 160;
+  const cw = Math.min(T, inp.width), ch = Math.min(T, inp.height);
+  const x0 = Math.round(Math.min(inp.width - cw, Math.max(0, (o.px ?? 0.5) * inp.width - cw / 2))), y0 = Math.round(Math.min(inp.height - ch, Math.max(0, (o.py ?? 0.5) * inp.height - ch / 2)));
+  // recuadro de la zona elegida sobre la foto entera
+  requestAnimationFrame(() => { const r = co.getBoundingClientRect(), pr = co.parentElement.getBoundingClientRect(), sx = r.width / inp.width, sy = r.height / inp.height;
+    Object.assign(mark.style, { left: (r.left - pr.left + x0 * sx) + 'px', top: (r.top - pr.top + y0 * sy) + 'px', width: Math.max(8, cw * sx) + 'px', height: Math.max(8, ch * sy) + 'px' }); });
   const crop = document.createElement('canvas'); crop.width = cw; crop.height = ch; crop.getContext('2d').drawImage(inp, x0, y0, cw, ch, 0, 0, cw, ch);
   // "antes": el mismo pedazo de la foto original, al mismo tamaño en pantalla
   const k = full.width / P.inW; ca.width = cb.width = cw * P.s; ca.height = cb.height = ch * P.s;
@@ -7217,6 +7244,39 @@ async function itUpPreview(box) {
   if (NAT && o.txt === undefined) { o.txt = null; ocrFile(f.file, 1600).then(r => { o.txt = String(r.text || '').split(/\s+/).filter(w => w.length > 1).length; if (PT.o === o) itPreview(); }).catch(() => { o.txt = 0; }); }
   if (o.txt >= 10) { const w = wrap.querySelector('.upw'); w.hidden = false; w.textContent = 'Esta foto tiene texto. La IA puede cambiar letras o números: revisa el resultado, o usa Filtros y luz → Nitidez si es un documento.'; }
 }
+/* Visor del resultado: antes y después con una línea que se desliza; se guarda solo si el usuario quiere */
+const UP = { list: [], i: 0, split: 0.5 };
+function upOpen(list) { UP.list = list; UP.i = 0; UP.split = 0.5; $('vUp').hidden = false; UPZ.reset(); upDraw(); }
+function upClose() { $('vUp').hidden = true; for (const x of UP.list) { x.before.width = x.after.width = 0; } UP.list = []; }
+function upDraw() {
+  const x = UP.list[UP.i]; if (!x) return upClose();
+  const c = $('upCv'); if (c.width !== x.after.width || c.height !== x.after.height) { c.width = x.after.width; c.height = x.after.height; }
+  const g = c.getContext('2d'), sx = Math.round(c.width * UP.split);
+  g.drawImage(x.after, 0, 0);
+  g.drawImage(x.before, 0, 0, sx, c.height, 0, 0, sx, c.height);
+  $('upLine').style.left = (UP.split * 100) + '%';
+  $('upCount').textContent = UP.list.length > 1 ? `${UP.i + 1} de ${UP.list.length}` : '';
+  $('upFoot').querySelector('p').textContent = `${x.size[0]} × ${x.size[1]} px · desliza para comparar`;
+  $('upPrev').hidden = $('upNext').hidden = UP.list.length < 2;
+  $('upPrev').disabled = UP.i === 0; $('upNext').disabled = UP.i === UP.list.length - 1;
+  $('upSave').querySelector('span').textContent = UP.list.length > 1 ? `Guardar ${UP.list.length}` : 'Guardar';
+}
+const UPZ = pinchZoom($('upStage'), { el: () => $('upBox'), max: 6, dbl: true, pan1: () => false });
+{
+  let drag = null;
+  const at = e => { const r = $('upCv').getBoundingClientRect(); UP.split = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); upDraw(); };
+  $('upStage').addEventListener('pointerdown', e => { if (e.target.closest('.zfit') || UPZ.busy()) return; drag = e.pointerId; try { $('upStage').setPointerCapture(e.pointerId); } catch (er) {} at(e); });
+  $('upStage').addEventListener('pointermove', e => { if (drag === e.pointerId && !UPZ.busy()) at(e); });
+  const end = e => { if (drag === e.pointerId) drag = null; };
+  $('upStage').addEventListener('pointerup', end); $('upStage').addEventListener('pointercancel', end);
+}
+$('upPrev').onclick = () => { if (UP.i > 0) { UP.i--; UPZ.reset(); upDraw(); } };
+$('upNext').onclick = () => { if (UP.i < UP.list.length - 1) { UP.i++; UPZ.reset(); upDraw(); } };
+$('upDrop').onclick = () => { const x = UP.list.splice(UP.i, 1)[0]; if (x) x.before.width = x.after.width = 0; if (!UP.list.length) { upClose(); return toast('Descartada.'); } UP.i = Math.min(UP.i, UP.list.length - 1); upDraw(); };
+$('upBack').onclick = async () => { if (await ask(UP.list.length > 1 ? `¿Salir sin guardar las ${UP.list.length} fotos?` : '¿Salir sin guardar la foto mejorada?', 'Salir sin guardar', 'Seguir aquí')) upClose(); };
+const upOut = () => UP.list.map(x => ({ filename: x.filename, data: x.data }));
+$('upSave').onclick = async () => { const l = upOut(); upClose(); await saveOut(l); };
+$('upShare').onclick = async () => { const l = upOut(); await saveOut(l, { share: true }); };
 async function itPreview() {
   const k = PT.tool, box = $('toolPages'); if (!TOOLDEF[k] || TOOLDEF[k].accept !== 'images' || !PT.files.length) return;
   const my = ++itPrevT;
@@ -7437,9 +7497,13 @@ Object.assign(EXTRA_GO, {
       try { r = await upRun(inp, P.key, P.s, (a, b) => { $('busyTxt').textContent = `${pre}mejorando… ${Math.round(a / b * 100)} %`; }); }
       catch (e) { unbusy(); inp.width = 0; return toast(String(e && e.message || e).includes('memoria') ? 'Falta memoria para esta foto. Prueba con «Mejorar» o ×2.' : 'No se pudo mejorar la foto.'); }
       inp.width = 0;
-      const ext = itExt(fi); out.push({ filename: `${baseName(fi.name)} ${tag}.${ext}`, data: await itBlob(r, ext, 0.94) }); r.width = 0;
+      const ext = itExt(fi), data = await itBlob(r, ext, 0.94);
+      // para comparar en pantalla: misma medida, hasta 2400 px
+      const k = Math.min(1, 2400 / Math.max(r.width, r.height)), dw = Math.round(r.width * k), dh = Math.round(r.height * k);
+      const after = scaledCanvasTo(r, dw, dh), before = scaledCanvasTo(full, dw, dh); r.width = 0;
+      out.push({ filename: `${baseName(fi.name)} ${tag}.${ext}`, data, before, after, size: [P.outW, P.outH] });
     }
-    unbusy(); await saveOut(out);
+    unbusy(); upOpen(out);
   },
   async icompress(T, f, o, nm) {
     const out = [];
