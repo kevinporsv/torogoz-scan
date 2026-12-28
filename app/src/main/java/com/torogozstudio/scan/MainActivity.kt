@@ -459,6 +459,7 @@ class MainActivity : FragmentActivity() {
     @Volatile private var samKey = ""
     private var samEmb: List<Pair<java.nio.FloatBuffer, LongArray>> = emptyList()
     @Volatile private var daSes: ai.onnxruntime.OrtSession? = null
+    @Volatile private var oriSes: ai.onnxruntime.OrtSession? = null
     private fun cerrarSam() { try { samEnc?.close(); samDec?.close() } catch (e: Exception) {}; samEnc = null; samDec = null; samKey = ""; samEmb = emptyList() }
 
     /** Si Android pide memoria, se suelta el modelo grande (se vuelve a cargar en el próximo uso) */
@@ -481,6 +482,7 @@ class MainActivity : FragmentActivity() {
             "esrgan" to ModelStore.Modelo("Mejorar fotos: nítido", "esrgan/realesr_general_x4v3_t128.onnx", "a7cd14832b3fb84623c688c841c41b829ff62873b89bdc89943e6e1a1a8420c1", 4876685L),
             "swin2sr" to ModelStore.Modelo("Mejorar fotos: natural", "swin2sr/swin2sr_realworld_x4.onnx", "987d88b356554161cbb8f67b7a8f4162cad6dc147839c344e3d5142140f25d6f", 53827735L),
             "docaligner" to ModelStore.Modelo("Bordes de documentos", "docaligner/docaligner-fastvit-sa24.onnx", "7f9f5a8935b2eb22b3ee0245d34996063f54562df390d34714af2d76928695bc", 83084930L),
+            "docori" to ModelStore.Modelo("Girar páginas solas", "docori/pplcnet_doc_ori.onnx", "d85b3185075afca1a83157f73eac2e52b598d72e9d47dd19cc4a2f3605e23e3f", 6715311L),
             "textodet" to ModelStore.Modelo("Lector preciso (renglones)", "ppocrv6/ppocrv6_det_small.onnx", "be0afc58e0ae9528c6acdfeedcca3be2dfdfae56ae4714e47bc7157801670d5b", 4959952L),
             "textorec" to ModelStore.Modelo("Lector preciso (letras)", "ppocrv6/ppocrv6_rec_medium_latin.onnx", "7fe44d41bb32ccb76e207288f04232a8ba75e46b50b3148c41d23d7842f89b83", 31099194L)
         )
@@ -944,7 +946,8 @@ class MainActivity : FragmentActivity() {
         }
         @JavascriptInterface fun modelBytes(k: String): String = (grupos[k] ?: listOf(k)).sumOf { modelos.ocupado(it) }.toString()
         @JavascriptInterface fun modelDelete(k: String) {
-            grupos[k]?.let { g -> hiloModelos.execute { cerrarSam() }; g.forEach { modelos.borrar(it) }; return }
+            grupos[k]?.let { g -> if (k == "texto") synchronized(this@MainActivity) { try { lectorFino?.close() } catch (e: Exception) {}; lectorFino = null } else hiloModelos.execute { cerrarSam() }; g.forEach { modelos.borrar(it) }; return }
+            if (k == "docori") hiloModelos.execute { try { oriSes?.close() } catch (e: Exception) {}; oriSes = null }
             if (k == "uvdoc") { try { uvSes?.close() } catch (e: Exception) {}; uvSes = null }
             if (k == "docaligner") hiloModelos.execute { try { daSes?.close() } catch (e: Exception) {}; daSes = null }
             if (k == birKey) { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = "" }
@@ -1192,6 +1195,34 @@ class MainActivity : FragmentActivity() {
 
         /** Esquinas de un documento con DocAligner (Apache 2.0). Llega la foto (se estira a 256×256).
             Devuelve JSON {pts:[x0,y0,…,x3,y3] en 0..1 (arriba-izq., arriba-der., abajo-der., abajo-izq.), conf: mínimo de las 4 esquinas} */
+        /** Orientación de una página (PP-LCNet doc_ori): probabilidades de que esté girada 0°, 90°, 180° o 270° (horario) */
+        @JavascriptInterface fun docOrient(id: String, b64: String) {
+            hiloModelos.execute {
+                try {
+                    val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
+                    val ses = oriSes ?: env.createSession(modelos.ruta("docori") ?: throw IllegalStateException("Falta descargar el modelo"),
+                        ai.onnxruntime.OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) }).also { oriSes = it }
+                    val by = Base64.decode(b64, Base64.DEFAULT)
+                    val s0 = BitmapFactory.decodeByteArray(by, 0, by.size) ?: throw IllegalArgumentException("imagen no válida")
+                    // lado corto a 256 y recorte central de 224 (como PaddleX)
+                    val k = 256f / minOf(s0.width, s0.height); val sw = maxOf(224, Math.round(s0.width * k)); val sh = maxOf(224, Math.round(s0.height * k))
+                    val sc = Bitmap.createScaledBitmap(s0, sw, sh, true); if (sc !== s0) s0.recycle()
+                    val R = 224; val n = R * R; val px = IntArray(n); sc.getPixels(px, 0, R, (sw - R) / 2, (sh - R) / 2, R, R); sc.recycle()
+                    val fb = java.nio.FloatBuffer.allocate(3 * n)
+                    for (i in 0 until n) {
+                        val c = px[i]
+                        fb.put(i, (((c shr 16) and 255) / 255f - .485f) / .229f); fb.put(n + i, (((c shr 8) and 255) / 255f - .456f) / .224f); fb.put(2 * n + i, ((c and 255) / 255f - .406f) / .225f)
+                    }
+                    val out = ai.onnxruntime.OnnxTensor.createTensor(env, fb, longArrayOf(1, 3, 224, 224)).use { t ->
+                        ses.run(mapOf(ses.inputNames.first() to t)).use { r -> val o = (r[0] as ai.onnxruntime.OnnxTensor).floatBuffer; FloatArray(4) { o.get(it) } }
+                    }
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(JSONArray(out.map { it.toDouble() }).toString())})")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
+
         @JavascriptInterface fun docCorners(id: String, b64: String) {
             hiloModelos.execute {
                 try {

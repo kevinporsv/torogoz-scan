@@ -1997,6 +1997,7 @@ const MODELS = {
   swin2sr: { name: 'Mejorar fotos: natural', mb: 54, what: 'Amplía fotos pequeñas con el resultado más fiel. Lento: solo fotos chicas.' },
   sam2: { name: 'Seleccionar tocando con IA', mb: 71, what: 'Tocas un objeto y se selecciona con bordes precisos, sin llevarse lo de al lado. Analiza cada foto una vez (unos 5 s).' },
   lama: { name: 'Borrador mágico: máximo', mb: 208, what: 'El mejor relleno, también en zonas grandes y al quitar personas. Unos 8 segundos.' },
+  docori: { name: 'Girar páginas solas', mb: 7, what: 'Si escaneas una hoja de lado o de cabeza, la endereza sola. Solo gira cuando está segura.' },
   texto: { name: 'Lector de texto preciso', mb: 35, what: 'Lee mejor recibos, letra pequeña, gastada o inclinada, con tildes y ñ. Se usa en todo lo que lee texto; tarda unos segundos más.' }
 };
 const MDLW = {};
@@ -2144,9 +2145,21 @@ async function warpedRot(it, maxSide) {
     try { if (!done) { if (it.noFing) S.removeFingers(cv, rgb); if (it.noGlare) S.removeGlare(cv, rgb); } if (it.fixBook) S.flattenText(cv, rgb); } catch (e) {}
     const back = new cv.Mat(); cv.cvtColor(rgb, back, cv.COLOR_RGB2RGBA); rgb.delete(); w.delete(); w = back;
   }
+  // páginas nuevas: si están de lado o de cabeza, se giran solas (una vez; luego manda el botón Girar)
+  if (!it.oriDone && it.pageId == null && NAT && AndroidBridge.docOrient && modelReady('docori')) {
+    it.oriDone = true;
+    try {
+      const k = Math.min(1, 512 / Math.max(w.cols, w.rows)), sm = new cv.Mat(); cv.resize(w, sm, new cv.Size(Math.max(1, Math.round(w.cols * k)), Math.max(1, Math.round(w.rows * k))), 0, 0, cv.INTER_AREA);
+      const c = document.createElement('canvas'); cv.imshow(c, sm); sm.delete();
+      const pr = JSON.parse(await natCall('docOrient', (await toBlobB64(c))));
+      let b = 0; for (let i = 1; i < 4; i++) if (pr[i] > pr[b]) b = i;
+      if (b && pr[b] >= 0.75 && !(it.rot)) { it.rot = (4 - b) % 4; it.autoRot = true; }
+    } catch (e) {}
+  }
   for (let r = 0; r < (it.rot || 0); r++) w = S.rotate(cv, w);
   return w;
 }
+async function toBlobB64(c) { const u = c.toDataURL('image/jpeg', 0.9); c.width = 0; return u.slice(u.indexOf(',') + 1); }
 /** Filtro + ajustes sobre la imagen ya enderezada. Devuelve una Mat nueva. */
 function finishMat(it, w) {
   let out = S.applyFilter(cv, w, it.filter);
