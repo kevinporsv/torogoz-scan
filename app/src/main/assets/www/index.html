@@ -5452,10 +5452,10 @@ const sdRatio = f => { const [a, b] = f.split(':').map(Number); return a / b; };
 /* ---- Fondo creado con IA desde texto: solo se envía el texto, nunca la foto ---- */
 const AI_IDEAS = ['Plaza con árbol de Navidad y luces de noche', 'Playa al atardecer', 'Estudio fotográfico con luz suave', 'Jardín lleno de flores', 'Ciudad de noche con luces desenfocadas', 'Salón de fiesta con globos', 'Bosque con niebla al amanecer', 'Montañas nevadas', 'Oficina moderna y luminosa', 'Fuegos artificiales sobre la ciudad'];
 let aiLast = 0;
-async function sdAiBg(again) {
+async function sdAiBg(again, th) {
   const it = sdCur(); if (!it || !it.mask) return toast('Primero hay que quitar el fondo.');
-  if (!(NAT && AndroidBridge.fetchImage)) return toast('El fondo con IA funciona en la app del teléfono, con internet.');
-  let prompt = again;
+  if (!(NAT && AndroidBridge.fetchImage)) { if (th) { SD.bg = th.fb; sdOpts(); sdRender(); } return toast('El fondo con IA funciona en la app del teléfono, con internet.'); }
+  let prompt = th ? th.label : again;
   if (!prompt) {
     const recent = store.get('aiRecent', []);
     const opts = [...recent.map(r => ({ label: '↺ ' + r, v: r })), ...AI_IDEAS.filter(x => !recent.includes(x)).map(x => ({ label: x, v: x })), { label: 'Escribir otro…', v: '__otro' }];
@@ -5473,7 +5473,7 @@ async function sdAiBg(again) {
   const r = SD.fmt && SD.fmt !== 'orig' && SD.fmt !== 'sticker' ? sdRatio(SD.fmt) : it.work.width / it.work.height;
   const W = r >= 1 ? 1024 : Math.round(1024 * r / 8) * 8, H = r >= 1 ? Math.round(1024 / r / 8) * 8 : 1024;
   const seed = Math.floor(Math.random() * 1e6);
-  const text = `${prompt}, fondo fotográfico realista, sin personas, sin texto, alta calidad`;
+  const text = th ? `${th.en}, realistic photographic background, no people, no text, high quality` : `${prompt}, fondo fotográfico realista, sin personas, sin texto, alta calidad`;
   const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(text)}?width=${W}&height=${H}&seed=${seed}&nologo=true&model=flux`;
   aiLast = Date.now();
   try {
@@ -5481,10 +5481,11 @@ async function sdAiBg(again) {
     const blob = await (await fetch('data:image/jpeg;base64,' + b64)).blob();
     const bmp = await createImageBitmap(blob);
     const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close && bmp.close();
-    SD.aiImg = c; SD.aiPrompt = prompt; SD.aiUrl = scaledCanvas(c, c.width, c.height, 120).toDataURL('image/jpeg', 0.8); SD.bg = 'ai';
+    SD.aiImg = c; SD.aiPrompt = prompt; SD.aiTheme = th || null; SD.aiUrl = scaledCanvas(c, c.width, c.height, 120).toDataURL('image/jpeg', 0.8); SD.bg = 'ai';
     unbusy(); sdOpts(); sdRender();
   } catch (e) {
     unbusy(); const m = String(e && e.message || e);
+    if (th) { SD.bg = th.fb; sdOpts(); sdRender(); return toast(m.includes('internet') ? 'Sin internet: usé el fondo dibujado del tema.' : 'No se pudo crear el fondo con IA: usé el fondo dibujado del tema.'); }
     toast(m.includes('internet') ? 'Sin internet: el fondo con IA necesita conexión.' : m.includes('espera') ? 'El servicio está ocupado. Prueba de nuevo en unos segundos.' : m.includes('tardó') ? 'El servicio tardó demasiado. Prueba de nuevo.' : 'No se pudo crear el fondo. Prueba de nuevo o con otras palabras.');
   }
 }
@@ -5838,7 +5839,7 @@ function sdOpts() {
       const d = document.createElement('div'); d.className = 'sdplace';
       d.innerHTML = '<small></small><button type="button">Otra versión</button><button type="button">Cambiar</button>';
       d.querySelector('small').textContent = '«' + SD.aiPrompt + '»';
-      const [b1, b2] = d.querySelectorAll('button'); b1.onclick = () => sdAiBg(SD.aiPrompt); b2.onclick = () => sdAiBg(); box.append(d);
+      const [b1, b2] = d.querySelectorAll('button'); b1.onclick = () => SD.aiTheme ? sdAiBg(null, SD.aiTheme) : sdAiBg(SD.aiPrompt); b2.onclick = () => sdAiBg(); box.append(d);
     }
     if (sdPlaceOn()) {
       const pl = it.place, moved = pl && (pl.dx || pl.dy || pl.s !== 1 || pl.r);
@@ -5861,19 +5862,20 @@ function sdOpts() {
     // temas: cada uno pone fondo, lluvia, accesorio, marco y texto (después se cambia cada cosa)
     const TH = { xmas: ['Navidad', 'xmas_bokeh', 'snow', 'santa', 'xmas', '¡Feliz Navidad!'], newyear: ['Año Nuevo', 'th_fireworks', 'gold', 'party', 'newyear', '¡Feliz Año Nuevo!'],
       bday: ['Cumpleaños', 'th_balloons', 'confetti', 'party', 'party', '¡Feliz cumpleaños!'], love: ['Amor', 'th_hearts', 'hearts', '', 'hearts', 'Te quiero'], grad: ['Graduación', 'th_grad', 'stars', 'grad', 'newyear', '¡Felicidades, graduado!'] };
+    const TH_AI = { xmas: 'cozy living room with a decorated christmas tree, warm bokeh lights and wrapped gifts', newyear: 'new year fireworks over a city skyline at night, golden bokeh', bday: 'birthday party room with colorful balloons, streamers and soft lights', love: 'romantic background with soft pink bokeh lights and roses', grad: 'graduation ceremony hall with golden lights and confetti, blurred' };
     const tr = document.createElement('div'); tr.className = 'seg sdtools';
     for (const [k, l] of [['', 'Ninguno'], ...Object.entries(TH).map(([k, v]) => [k, v[0]])]) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = l; b.setAttribute('aria-pressed', String((D.theme || '') === k));
       b.onclick = async () => {
         if (!k) { Object.assign(D, { theme: '', fall: '', hat: '', frame: '', text: '' }); return save(); }
-        const t = TH[k]; Object.assign(D, { theme: k, fall: t[2], frame: t[4], text: t[5], hat: '' });
-        if (it && it.mask) { SD.bg = t[1]; store.set('sdBg', SD.bg); }
-        if (t[3] && it && (it.faces || NAT) && await needFaces()) D.hat = t[3];
+        const t = TH[k]; Object.assign(D, { theme: k, fall: '', frame: '', text: t[5], hat: '' });
         save();
+        if (it && it.mask) sdAiBg(null, { label: t[0], en: TH_AI[k], fb: t[1] });
       };
       tr.append(b);
     }
     box.append(tr);
+    if (SD.bg === 'ai' && SD.aiTheme && D.theme) { const d = document.createElement('div'); d.className = 'sdplace'; d.innerHTML = '<small>Fondo creado con IA</small><button type="button">Otra versión</button>'; d.querySelector('button').onclick = () => sdAiBg(null, SD.aiTheme); box.append(d); }
     const pick = (label, opts, val, fn) => {
       const r = document.createElement('div'); r.className = 'sdrowp'; r.innerHTML = `<span>${label}</span>`;
       const s = document.createElement('div'); s.className = 'seg sdtools';
