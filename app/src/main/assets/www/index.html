@@ -7683,6 +7683,69 @@ function upPlan(o, W, H) {
 const fmtSecs = s => s < 60 ? `unos ${s} s` : `unos ${Math.round(s / 60)} min`;
 let upSeq = 0; const upProg = {};
 window.nativeSRp = (id, a, b) => { const f = upProg[id]; if (f) f(a, b); };
+/* ---- Texto seguro: la IA de ampliar puede inventar o deformar letras. Si la foto tiene texto, se lee
+   antes y después con OCR; si el texto ya no coincide, se usa una mejora clásica que no cambia letras. ---- */
+const ocrWords = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9ñ$.,%/-]+/).map(w => w.replace(/^[.,]+|[.,]+$/g, '')).filter(w => w.length > 1);
+async function canvasWords(c) { try { const b = await toBlob(c, 'image/jpeg', 0.92); return ocrWords((await ocrFile(b, 2000)).text); } catch (e) { return null; } }
+function wordMatch(a, b) {
+  const m = new Map(); for (const w of b) m.set(w, (m.get(w) || 0) + 1);
+  let ok = 0; for (const w of a) { const n = m.get(w) || 0; if (n) { ok++; m.set(w, n - 1); } }
+  return a.length ? ok / a.length : 1;
+}
+/** Mejora clásica para texto: agranda con buen suavizado y enfoca los bordes (no inventa nada) */
+function textEnhance(src, w, h) {
+  const c = scaledCanvasTo(src, w, h), g = c.getContext('2d');
+  const bl = document.createElement('canvas'); bl.width = w; bl.height = h; const bg = bl.getContext('2d');
+  bg.filter = `blur(${Math.max(1, Math.round(Math.max(w, h) / 1200))}px)`; bg.drawImage(c, 0, 0);
+  const a = g.getImageData(0, 0, w, h), b = bg.getImageData(0, 0, w, h).data, d = a.data;
+  for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) d[i + j] = d[i + j] + (d[i + j] - b[i + j]) * 0.9;
+  g.putImageData(a, 0, 0); bl.width = 0; return c;
+}
+/** ¿Parece un documento? (papel claro sin color con muchas manchitas de tinta encima). Sirve cuando el texto
+    está tan borroso que el OCR no lo lee: justo ahí la IA convierte las letras en bloques sin sentido. */
+function looksLikeDoc(src) {
+  const k = Math.min(1, 400 / Math.max(src.width, src.height)), w = Math.max(8, Math.round(src.width * k)), hh = Math.max(8, Math.round(src.height * k));
+  const c = scaledCanvasTo(src, w, hh), d = c.getContext('2d').getImageData(0, 0, w, hh).data; c.width = 0;
+  const N = w * hh, V = new Uint8Array(N), P = new Uint8Array(N); let np = 0;
+  for (let i = 0; i < N; i++) { const r = d[4 * i], g = d[4 * i + 1], b = d[4 * i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); V[i] = mx; if (mx > 160 && (mx ? (mx - mn) * 255 / mx : 0) < 45) { P[i] = 1; np++; } }
+  if (np < N * 0.25) return false;
+  const hist = new Uint32Array(256); for (let i = 0; i < N; i++) if (P[i]) hist[V[i]]++;
+  let pm = 0; for (let t = 0, acc = 0; t < 256; t++) { acc += hist[t]; if (acc >= np / 2) { pm = t; break; } }
+  // tinta: más oscura que el papel y con papel cerca (5×5)
+  const ink = new Uint8Array(N); let ni = 0;
+  for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (V[i] >= pm - 45) continue;
+    let near = false; for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < hh && xx >= 0 && xx < w && P[yy * w + xx]) { near = true; break; } }
+    if (near) { ink[i] = 1; ni++; }
+  }
+  const ratio = ni / np; if (ratio <= 0.005 || ratio >= 0.5) return false;
+  // manchitas de tinta (letras): de 3 a 600 píxeles
+  let small = 0; const st = [];
+  for (let i = 0; i < N; i++) if (ink[i] === 1) {
+    let a = 0; ink[i] = 2; st.push(i);
+    while (st.length) { const j = st.pop(); a++; const y = (j / w) | 0, x = j - y * w;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < hh && xx >= 0 && xx < w) { const q = yy * w + xx; if (ink[q] === 1) { ink[q] = 2; st.push(q); } } } }
+    if (a >= 3 && a <= 600) small++;
+  }
+  return small >= 60;
+}
+/** Devuelve { c, txt } : el resultado de la IA si respeta el texto; si no, la mejora clásica.
+    src = foto antes de la IA (para leer el texto), ai = resultado de la IA. */
+async function textSafe(src, ai, msg) {
+  if (!NAT) return { c: ai, txt: false };
+  if (msg) $('busyTxt').textContent = msg;
+  const before = await canvasWords(src);
+  if (!before || before.length < 10) {
+    // no se lee texto: si igual parece documento (texto muy borroso), no se arriesga
+    if (!looksLikeDoc(src)) return { c: ai, txt: false };
+    const out = textEnhance(src, ai.width, ai.height); ai.width = 0; return { c: out, txt: true };
+  }
+  const after = await canvasWords(ai);
+  if (after && wordMatch(before, after) >= 0.9 && after.length >= before.length * 0.9) return { c: ai, txt: false };
+  const out = textEnhance(src, ai.width, ai.height); ai.width = 0;
+  return { c: out, txt: true };
+}
+const TXT_NOTE = 'Tiene texto: se usó la mejora que no cambia letras.';
 async function upRun(c, key, s, prog) {
   const id = 'sr' + (++upSeq); if (prog) upProg[id] = prog;
   try {
@@ -7723,7 +7786,7 @@ async function itUpPreview(box) {
   inp.width = crop.width = 0;
   // ¿tiene texto? se avisa: la IA puede cambiar letras y números
   if (NAT && o.txt === undefined) { o.txt = null; ocrFile(f.file, 1600).then(r => { o.txt = String(r.text || '').split(/\s+/).filter(w => w.length > 1).length; if (PT.o === o) itPreview(); }).catch(() => { o.txt = 0; }); }
-  if (o.txt >= 10) { const w = wrap.querySelector('.upw'); w.hidden = false; w.textContent = 'Esta foto tiene texto. La IA puede cambiar letras o números: revisa el resultado, o usa Filtros y luz → Nitidez si es un documento.'; }
+  if (o.txt >= 10) { const w = wrap.querySelector('.upw'); w.hidden = false; w.textContent = 'Esta foto tiene texto. Al guardar, la app lee el texto antes y después: si la IA deforma letras, usa una mejora que no las cambia.'; }
 }
 /* Visor del resultado: antes y después con una línea que se desliza; se guarda solo si el usuario quiere */
 const UP = { list: [], i: 0, split: 0.5 };
@@ -7978,7 +8041,11 @@ Object.assign(EXTRA_GO, {
     return itBatch(async (c, full, i) => {
       const r = itFilter(c, o); if (!ai) return r;
       const small = r.width * r.height <= 1.2e6, P = small ? { s: 1 } : upPlan({ what: 'fix' }, r.width, r.height), inp = small ? r : scaledCanvasTo(r, P.inW, P.inH), pre = PT.files.length > 1 ? `Foto ${i + 1} de ${PT.files.length}: ` : '';
-      try { const x = await upRun(inp, 'esrgan', P.s, (a, b) => { $('busyTxt').textContent = `${pre}recuperando detalle… ${Math.round(a / b * 100)} %`; }); if (x.width !== r.width || x.height !== r.height) { const y = scaledCanvasTo(x, r.width, r.height); x.width = 0; if (inp !== r) r.width = 0; return y; } r.width = 0; return x; }
+      try {
+        let x = await upRun(inp, 'esrgan', P.s, (a, b) => { $('busyTxt').textContent = `${pre}recuperando detalle… ${Math.round(a / b * 100)} %`; });
+        if (x.width !== r.width || x.height !== r.height) { const y = scaledCanvasTo(x, r.width, r.height); x.width = 0; x = y; }
+        const ts = await textSafe(r, x, pre + 'revisando el texto…'); if (ts.c !== r) r.width = 0; return { c: ts.c, note: ts.txt ? TXT_NOTE : undefined };
+      }
       catch (e) { return r; } finally { if (inp !== r) inp.width = 0; }
     }, '(filtro)');
   },
@@ -7995,7 +8062,11 @@ Object.assign(EXTRA_GO, {
       // entra la foto original (no se achica antes); el modelo tarda según los píxeles de entrada: como mucho 1.5 MP
       const s = k > 2.2 ? 4 : 2, lim = Math.min(1, r0.width * 1.6 / s / c.width, Math.sqrt(1.5e6 / (c.width * c.height)));
       const inp = lim < 1 ? scaledCanvasTo(c, Math.max(16, Math.round(c.width * lim)), Math.max(16, Math.round(c.height * lim))) : c, pre = PT.files.length > 1 ? `Foto ${i + 1} de ${PT.files.length}: ` : '';
-      try { const x = await upRun(inp, 'esrgan', s, (a, b) => { $('busyTxt').textContent = `${pre}agrandando con IA… ${Math.round(a / b * 100)} %`; }); const out = scaledCanvasTo(x, r0.width, r0.height); x.width = 0; r0.width = 0; return out; }
+      try {
+        const x = await upRun(inp, 'esrgan', s, (a, b) => { $('busyTxt').textContent = `${pre}agrandando con IA… ${Math.round(a / b * 100)} %`; });
+        const out = scaledCanvasTo(x, r0.width, r0.height); x.width = 0;
+        const ts = await textSafe(c, out, pre + 'revisando el texto…'); r0.width = 0; return { c: ts.c, note: ts.txt ? TXT_NOTE : undefined };
+      }
       catch (e) { return r0; } finally { if (inp !== c) inp.width = 0; }
     }, '(tamaño)');
   },
@@ -8012,8 +8083,9 @@ Object.assign(EXTRA_GO, {
       try { r = await upRun(inp, P.key, P.s, (a, b) => { $('busyTxt').textContent = `${pre}mejorando… ${Math.round(a / b * 100)} %`; }); }
       catch (e) { unbusy(); inp.width = 0; return toast(String(e && e.message || e).includes('memoria') ? 'Falta memoria para esta foto. Prueba con «Mejorar» o ×2.' : 'No se pudo mejorar la foto.'); }
       inp.width = 0;
+      const ts = await textSafe(full, r, pre + 'revisando el texto…'); r = ts.c;
       const ext = itExt(fi), data = await itBlob(r, ext, 0.94);
-      out.push(upItem(full, r, `${baseName(fi.name)} ${tag}.${ext}`, data)); r.width = 0;
+      out.push(upItem(full, r, `${baseName(fi.name)} ${tag}.${ext}`, data, ts.txt ? TXT_NOTE : undefined)); r.width = 0;
     }
     unbusy(); upOpen(out);
   },
@@ -8050,9 +8122,9 @@ async function itBatch(fn, tag, forceExt, plainName, q, view = true) {
   for (let i = 0; i < PT.files.length; i++) {
     const f = PT.files[i];
     $('busyTxt').textContent = PT.files.length > 1 ? `Foto ${i + 1} de ${PT.files.length}…` : (view ? 'Preparando…' : 'Guardando…'); await frame();
-    const c = await itCanvas(f, 99999); const r = await fn(c, { w: c.width, h: c.height }, i);
+    const c = await itCanvas(f, 99999); let r = await fn(c, { w: c.width, h: c.height }, i), note; if (r && r.c) { note = r.note; r = r.c; }
     const ext = forceExt || itExt(f), filename = `${baseName(f.name)}${tag ? ' ' + tag : ''}.${ext}`, data = await itBlob(r, ext, q ?? 0.93);
-    out.push(view ? upItem(c, r, filename, data) : { filename, data });
+    out.push(view ? upItem(c, r, filename, data, note) : { filename, data });
   }
   unbusy(); if (view) upOpen(out); else await saveOut(out);
 }
