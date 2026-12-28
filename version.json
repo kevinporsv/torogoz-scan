@@ -1,6 +1,6 @@
 {
-  "versionCode": 63,
-  "versionName": "1.45.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.45.0/torogoz.apk",
-  "notas": "1.45.0: Nombre automático mejor: más tipos, quién lo emite, fecha del documento y fotos por lo que se ve"
+  "versionCode": 64,
+  "versionName": "1.46.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.46.0/torogoz.apk",
+  "notas": "1.46.0: Bordes: encuentra la hoja aunque se salga de la foto (zona clara con letras, lados rectos)"
 }
