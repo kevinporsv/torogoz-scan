@@ -1,6 +1,6 @@
 {
-  "versionCode": 57,
-  "versionName": "1.39.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.39.0/torogoz.apk",
-  "notas": "1.39.0: Collage recorta cada foto alrededor de las caras"
+  "versionCode": 58,
+  "versionName": "1.40.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.40.0/torogoz.apk",
+  "notas": "1.40.0: Lector de texto preciso (PP-OCRv6, Apache 2.0) opcional para todo lo que lee texto"
 }
