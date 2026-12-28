@@ -2442,7 +2442,9 @@ async function splitBook(i, auto) {
   const box = $('slides'), mk = () => { const s = document.createElement('div'); s.className = 'slide'; const c = document.createElement('canvas'); const sp = document.createElement('div'); sp.className = 'spin'; sp.textContent = 'Preparando…'; s.append(sp, c); return s; };
   box.replaceChild(mk(), box.children[i]); box.insertBefore(mk(), box.children[i + 1] || null);
   $('adjPanel').hidden = true;
-  toast('Libro separado en 2 páginas. Si los renglones salen curvos, activa «Alisar página de libro».');
+  // cada página se alisa con IA si el modelo ya está (la curva del lomo es justo lo que corrige)
+  if (hasAI() && modelReady('uvdoc')) { left.ai = right.ai = true; toast('Libro separado en 2 páginas y alisadas con IA.'); }
+  else toast('Libro separado en 2 páginas. Si los renglones salen curvos, activa «Alisar con IA» o «Alisar página de libro».');
   updateHeader(); renderAround();
   return true;
 }
@@ -7658,6 +7660,37 @@ function itCollage(cs, o) {
   return c;
 }
 /* recorte: rotación y volteo + rectángulo */
+/** Recorte automático al sujeto: la máscara (BiRefNet si está descargado, si no ML Kit) da el recuadro,
+    con un margen y respetando la forma elegida. */
+async function icSubject(o) {
+  busy('Buscando el sujeto…'); await frame();
+  try {
+    const src = await itCanvas(PT.files[0], 1000), rot = o.rot || 0, sw = rot % 180 ? src.height : src.width, sh = rot % 180 ? src.width : src.height;
+    const t = document.createElement('canvas'); t.width = sw; t.height = sh; const g = t.getContext('2d');
+    g.translate(sw / 2, sh / 2); g.rotate(rot * Math.PI / 180); g.scale(o.fx ? -1 : 1, o.fy ? -1 : 1); g.drawImage(src, -src.width / 2, -src.height / 2);
+    let mc;
+    if (modelReady('birefnet')) { try { mc = await hqMask(t, false, 'birefnet'); } catch (e) { mc = null; } }
+    if (!mc) mc = (await nativeSegment(t)).mask;
+    const d = mc.getContext('2d').getImageData(0, 0, sw, sh).data, cols = new Float64Array(sw), rows = new Float64Array(sh); let tot = 0;
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) { const a = d[4 * (y * sw + x) + 3]; if (a > 128) { cols[x]++; rows[y]++; tot++; } }
+    t.width = 0;
+    if (tot < sw * sh * 0.005) { unbusy(); return toast('No encontré un sujeto claro en la foto.'); }
+    // se ignoran pedacitos sueltos: se recorta el 0.5 % de cada lado
+    const span = (arr) => { let a = 0, s = 0; while (a < arr.length - 1 && s + arr[a] < tot * 0.005) s += arr[a++]; let b = arr.length - 1; s = 0; while (b > a && s + arr[b] < tot * 0.005) s += arr[b--]; return [a, b + 1]; };
+    let [x0, x1] = span(cols), [y0, y1] = span(rows);
+    const pad = 0.06 * Math.max(x1 - x0, y1 - y0); x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
+    if (o.ratio && o.ratio !== 'free') {
+      const [ra, rb] = o.ratio.split(':').map(Number), want = ra / rb; let w = x1 - x0, hh = y1 - y0;
+      if (w / hh < want) w = hh * want; else hh = w / want;
+      if (w > sw) { w = sw; hh = w / want; } if (hh > sh) { hh = sh; w = hh * want; }
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; x0 = cx - w / 2; x1 = cx + w / 2; y0 = cy - hh / 2; y1 = cy + hh / 2;
+      if (x0 < 0) { x1 -= x0; x0 = 0; } if (x1 > sw) { x0 -= x1 - sw; x1 = sw; } if (y0 < 0) { y1 -= y0; y0 = 0; } if (y1 > sh) { y0 -= y1 - sh; y1 = sh; }
+    }
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(sw, x1); y1 = Math.min(sh, y1);
+    o.r = { x: x0 / sw, y: y0 / sh, w: (x1 - x0) / sw, h: (y1 - y0) / sh };
+    PT.dirty = true; unbusy(); renderToolOpts();
+  } catch (e) { unbusy(); toast('No se pudo encontrar el sujeto.'); }
+}
 function itCropApply(src, o) {
   const rot = o.rot || 0, sw = rot % 180 ? src.height : src.width, sh = rot % 180 ? src.width : src.height;
   const t = document.createElement('canvas'); t.width = sw; t.height = sh; const g = t.getContext('2d');
@@ -7933,6 +7966,7 @@ Object.assign(EXTRA_OPTS, {
     o.rot = o.rot || 0; o.ratio = o.ratio || 'free';
     box.innerHTML = optBox('Forma', segHtml('icR', [['free', 'Libre'], ['1:1', '1:1'], ['4:3', '4:3'], ['3:4', '3:4'], ['16:9', '16:9'], ['9:16', '9:16']], o.ratio)) +
       `<div class="fbtns four" style="margin-top:10px"><button type="button" id="icL">${ic('rotate', 's')}<span>Izquierda</span></button><button type="button" id="icRr">${ic('rotate', 's')}<span>Derecha</span></button><button type="button" id="icH">${ic('mirror', 's')}<span>Voltear</span></button><button type="button" id="icV">${ic('mirror', 's')}<span>De cabeza</span></button></div>`;
+    if (NAT && AndroidBridge.segment) { box.insertAdjacentHTML('beforeend', `<button type="button" class="wbtn" id="icSub" style="margin-top:10px;width:100%">${ic('wand', 's')}<span>Recortar al sujeto (persona, objeto o mascota)</span></button>`); $('icSub').onclick = () => icSubject(o); }
     $('icL').querySelector('svg').style.transform = 'scaleX(-1)'; $('icV').querySelector('svg').style.transform = 'rotate(90deg)';
     const re = async () => { const c = await itCanvas(PT.files[0], 1000); if (o.ratio !== 'free') itSetRatio(o.ratio, c.width, c.height); PT.dirty = true; renderToolOpts(); };
     for (const b of $('icR').children) b.onclick = async () => { const c = await itCanvas(PT.files[0], 1000); itSetRatio(b.dataset.v, c.width, c.height); renderToolOpts(); };
