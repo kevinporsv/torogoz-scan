@@ -1053,7 +1053,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .nfcwait{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:22px 16px;margin:0 0 12px;border:2px dashed var(--line);border-radius:var(--r-l);color:var(--soft)}
 .nfcwait>.ic{width:44px;height:44px;color:var(--g2);animation:nfcp 1.6s ease-in-out infinite}
 .nfcwait b{font-size:17px;color:var(--ink)}.nfcwait span{font-size:14px;line-height:1.4}
-.nfcwait .wbtn{margin-top:8px}
+.nfcwait .wbtn{margin-top:8px}.nfalt{display:grid;gap:8px}.nfalt .wbtn{width:100%;justify-content:flex-start;text-align:left}
 .nfcwait.w{border-color:var(--g2);background:color-mix(in srgb,var(--g2) 8%,transparent)}
 @keyframes nfcp{50%{transform:scale(1.12);opacity:.7}}
 .xcw{overflow:auto;max-height:46vh;margin:10px 0;border:1px solid var(--line);border-radius:12px}.xct{border-collapse:collapse;font-size:13px;min-width:100%}.xct th,.xct td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}.xct td.n{text-align:right;font-variant-numeric:tabular-nums}.xct tr.h td{font-weight:700}.xct th{position:sticky;top:0;background:var(--card)}.xct th{min-width:118px}.xct select{width:100%;font:inherit;font-size:12px;padding:4px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}.xct s{color:var(--red,#c0392b)}
@@ -6909,7 +6909,18 @@ function openNfc() {
   openGen('nfc'); $('genTitle').textContent = 'NFC';
   const NB = window.AndroidBridge, st = NB && NB.nfcState ? NB.nfcState() : 'no';
   const f = $('genForm');
-  if (st === 'no') { f.innerHTML = '<p class="note" style="margin:0">Este teléfono no tiene NFC, o la app no está instalada en el teléfono.</p>'; genActs([]); return; }
+  if (st === 'no') {
+    // sin NFC: lo mismo con la cámara. Un QR impreso hace el trabajo de la etiqueta y cualquier teléfono lo lee.
+    f.innerHTML = `<div class="nfcwait"><svg class="ic" aria-hidden="true"><use href="#i-qr"/></svg><b>Este teléfono no tiene NFC</b><span>Puedes hacer lo mismo con códigos QR: se leen con la cámara de cualquier teléfono, y uno impreso sirve como etiqueta.</span></div>
+      <div class="nfalt"><button type="button" class="wbtn" id="nfAltCam">${ic('camera', 's')}<span>Leer un código con la cámara</span></button>
+      <button type="button" class="wbtn" id="nfAltQr">${ic('qr', 's')}<span>Crear un QR (enlace, Wi‑Fi, contacto…)</span></button>
+      <button type="button" class="wbtn" id="nfAltLab">${ic('print', 's')}<span>Etiquetas en lote para imprimir</span></button></div>
+      <p class="note">Consejo: pega el QR impreso donde pondrías la etiqueta NFC.</p>`;
+    $('nfAltCam').onclick = () => codeAction('cam');
+    $('nfAltQr').onclick = () => { $('vCode').hidden = false; codeAction('qr'); };
+    $('nfAltLab').onclick = () => { $('vCode').hidden = false; codeAction('labels'); };
+    genActs([]); return;
+  }
   if (st === 'off') {
     f.innerHTML = `<div class="opt"><b>El NFC está apagado</b><p class="note" style="margin:6px 0 10px">Actívalo en los ajustes y regresa: la app lo detecta sola.</p><button type="button" class="wbtn" id="nfcOn">${ic('gear', 's')}<span>Abrir ajustes de NFC</span></button></div>`;
     $('nfcOn').onclick = () => AndroidBridge.nfcSettings();
