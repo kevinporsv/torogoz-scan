@@ -1,6 +1,6 @@
 {
-  "versionCode": 50,
-  "versionName": "1.32.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.32.0/torogoz.apk",
-  "notas": "1.32.0: Mejorado endereza solo el papel pandeado (UVDoc mide la curva) y da más nitidez al texto"
+  "versionCode": 51,
+  "versionName": "1.33.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.33.0/torogoz.apk",
+  "notas": "1.33.0: Quitar dedos y reflejos con IA (MI-GAN); el detector de reflejos ya no borra el texto"
 }
