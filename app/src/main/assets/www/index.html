@@ -1119,6 +1119,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
     <button id="trGo" class="pri ib" aria-label="Traducir" title="Traducir"><svg class="ic" aria-hidden="true"><use href="#i-translate"/></svg></button>
     <button id="spGo" class="sp"><svg class="ic s" aria-hidden="true"><use href="#i-speaker"/></svg><span>Escuchar</span></button>
   </div>
+  <button type="button" id="shPrec" class="wbtn" hidden style="width:100%;margin:6px 0"><svg class="ic s" aria-hidden="true"><use href="#i-text"/></svg><span>¿Letra a mano o borrosa? Leer con el lector preciso</span></button>
   <textarea id="shTxt" aria-label="Texto reconocido" spellcheck="false"></textarea>
 </div>
 <div class="acts2" id="shActs"><button id="shCopy" class="pri"><svg class="ic s" aria-hidden="true"><use href="#i-copy"/></svg>Copiar</button><button id="shShare"><svg class="ic s" aria-hidden="true"><use href="#i-share"/></svg>Compartir</button></div>
@@ -3266,7 +3267,7 @@ async function ocrPage(id) {
   const r = await nativeScan('ocr', await toB64(p.blob, 2400));
   const fresh = await db.get('pages', id);
   if (!fresh || fresh.blob.size !== size) return null; // la página cambió mientras se leía
-  fresh.ocr = { v: 1, text: String(r.text || ''), lines: Array.isArray(r.lines) ? r.lines : [], codes: Array.isArray(r.codes) ? r.codes : [] };
+  fresh.ocr = { v: 1, text: String(r.text || ''), lines: Array.isArray(r.lines) ? r.lines : [], codes: Array.isArray(r.codes) ? r.codes : [], engine: r.engine || 'normal' };
   await db.put('pages', fresh);
   searchCache = null;
   afterOcr(fresh);
@@ -3309,7 +3310,7 @@ function openSheet(title, note) {
   $('shTitle').textContent = title; $('shNote').textContent = note || '';
   $('shCodes').textContent = ''; $('shTxt').value = ''; $('shTxt').hidden = false; $('shActs').hidden = false;
   $('shTools').hidden = !NAT; if (window.AndroidBridge && AndroidBridge.stopSpeak && SPK.on) AndroidBridge.stopSpeak();
-  $('sheet').hidden = false;
+  $('shPrec').hidden = true; $('sheet').hidden = false;
 }
 $('shClose').onclick = () => { $('sheet').hidden = true; if (SPK.on && AndroidBridge.stopSpeak) AndroidBridge.stopSpeak(); };
 $('shCopy').onclick = () => { const t = $('shTxt').value; if (!t.trim()) return toast('No hay texto para copiar.'); AndroidBridge.copyText(t); toast('Texto copiado'); };
@@ -3390,6 +3391,23 @@ async function showPageText(id, n) {
   $('shTxt').value = o.text;
   $('shTxt').hidden = !o.text.trim();
   $('shTools').hidden = !NAT || !o.text.trim();
+  // letra a mano, gastada o borrosa: el lector preciso (PP-OCRv6) suele leerla mejor
+  if (NAT && AndroidBridge.ocrFine && o.engine !== 'preciso') {
+    $('shPrec').hidden = false;
+    $('shPrec').onclick = async () => {
+      if (!modelReady('texto') && !(await ensureModel('texto'))) return;
+      busy('Leyendo con el lector preciso…'); await frame();
+      try {
+        const pg = await db.get('pages', id), r = await nativeScan0('ocrFine', await toB64(pg.blob, 2400));
+        const f = await db.get('pages', id);
+        f.ocr = Object.assign({}, f.ocr || {}, { v: 1, text: String(r.text || ''), lines: Array.isArray(r.lines) ? r.lines : [], engine: 'preciso' });
+        if (!f.ocr.codes) f.ocr.codes = [];
+        await db.put('pages', f); searchCache = null;
+        unbusy(); $('shTxt').value = f.ocr.text; $('shTxt').hidden = !f.ocr.text.trim(); $('shTools').hidden = !f.ocr.text.trim(); $('shPrec').hidden = true;
+        $('shNote').textContent = f.ocr.text.trim() ? 'Leído con el lector preciso. Revisa y corrige si hace falta.' : 'Tampoco se encontró texto con el lector preciso.';
+      } catch (e) { unbusy(); toast('No se pudo leer: ' + (e.message || e)); }
+    };
+  }
 }
 $('docText').onclick = async () => {
   const ids = curDoc.pages.slice();
