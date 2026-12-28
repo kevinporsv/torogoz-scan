@@ -1362,6 +1362,10 @@ if (window.AndroidBridge) {
     if (vis('vUp')) return click('upBack');
     if (vis('vMark')) return click('mkCancel');
     if (vis('vCam')) return click('camClose');
+    if (vis('vLive')) return click('lvClose');
+    if (vis('vLevel')) return click('lvlClose');
+    if (vis('vSens')) return click('snClose');
+    if (vis('vMeas')) return click('msClose');
     if (vis('vTool')) return click('toolBack');
     if (vis('vPdf')) return click('pdfClose');
     if (vis('vGen')) return click('genBack');
@@ -1376,6 +1380,7 @@ if (window.AndroidBridge) {
     if (vis('vCount')) return click('cntClose');
     if (vis('adjPanel')) return click('adjClose');
     if (vis('vCrop')) return click('cropBack');
+    if (vis('vUtil')) return click('utilClose');
     if (vis('vReview')) return click('rvCancel');
     if (vis('vDoc')) return click('dBack');
     return false;
