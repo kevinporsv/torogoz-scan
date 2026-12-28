@@ -1,6 +1,6 @@
 {
-  "versionCode": 49,
-  "versionName": "1.31.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.31.0/torogoz.apk",
-  "notas": "1.31.0: Los temas piden un fondo realista con IA (con respaldo dibujado sin internet); gorros, lluvia y marco quedan opcionales"
+  "versionCode": 50,
+  "versionName": "1.32.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.32.0/torogoz.apk",
+  "notas": "1.32.0: Mejorado endereza solo el papel pandeado (UVDoc mide la curva) y da más nitidez al texto"
 }
