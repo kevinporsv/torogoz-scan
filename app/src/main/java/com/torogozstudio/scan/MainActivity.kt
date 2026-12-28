@@ -98,6 +98,36 @@ class MainActivity : FragmentActivity() {
     private var voz: android.speech.tts.TextToSpeech? = null
     private var vozLista = false
     private val lectorTexto by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    /** Lector preciso (PP-OCRv6): se abre la primera vez que se usa y se cierra si falta memoria */
+    @Volatile private var lectorFino: LectorFino? = null
+    @Synchronized private fun lectorPreciso(): LectorFino {
+        lectorFino?.let { return it }
+        val d = modelos.ruta("textodet") ?: throw IllegalStateException("Falta descargar el lector preciso")
+        val r = modelos.ruta("textorec") ?: throw IllegalStateException("Falta descargar el lector preciso")
+        return LectorFino(d, r, Runtime.getRuntime().availableProcessors().coerceIn(2, 4)).also { lectorFino = it }
+    }
+    /** Lee con PP-OCRv6 y arma lo mismo que ML Kit: texto con renglones juntos o separados, renglones y palabras con su lugar */
+    private fun leerPreciso(bmp0: Bitmap, lineas: JSONArray, palabras: JSONArray): String {
+        val k = minOf(1f, 2400f / maxOf(bmp0.width, bmp0.height))
+        val bmp = if (k < 1f) Bitmap.createScaledBitmap(bmp0, (bmp0.width * k).toInt(), (bmp0.height * k).toInt(), true) else bmp0
+        val w = bmp.width; val h = bmp.height; val px = IntArray(w * h); bmp.getPixels(px, 0, w, 0, 0, w, h)
+        if (bmp !== bmp0) bmp.recycle()
+        val ren = lectorPreciso().leer(LectorFino.Imagen(px, w, h), 500, 90000)
+        val sb = StringBuilder(); var cy = -1f; var alto = 0f
+        for (r in ren) {
+            val c = r.caja; val ca = kotlin.math.abs(kotlin.math.cos(c.ang)); val sa = kotlin.math.abs(kotlin.math.sin(c.ang))
+            val bw = c.largo * ca + c.alto * sa; val bh = c.largo * sa + c.alto * ca
+            val x0 = c.cx - bw / 2; val y0 = c.cy - bh / 2
+            lineas.put(JSONArray().put(r.texto).put(x0 / w).put(y0 / h).put(bw / w).put(bh / h))
+            // palabras: el ancho del renglón repartido según las letras
+            val total = r.texto.length.coerceAtLeast(1); var pos = 0
+            for (pal in r.texto.split(' ')) { if (pal.isNotEmpty()) palabras.put(JSONArray().put(pal).put((x0 + bw * pos / total) / w).put(y0 / h).put(bw * pal.length / total / w).put(bh / h)); pos += pal.length + 1 }
+            // el mismo renglón de la hoja (varias cajas a la misma altura) va junto, separado por espacio
+            if (cy >= 0 && kotlin.math.abs(c.cy - cy) < 0.5f * maxOf(alto, c.alto)) sb.append(' ') else if (sb.isNotEmpty()) sb.append('\n')
+            sb.append(r.texto); cy = c.cy; alto = c.alto
+        }
+        return sb.toString()
+    }
     private val lectorCodigos by lazy { BarcodeScanning.getClient() }
 
     private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -423,7 +453,7 @@ class MainActivity : FragmentActivity() {
     @Volatile private var birSes: ai.onnxruntime.OrtSession? = null
     @Volatile private var birKey = ""
     /** Modelos que van juntos: se descargan y se borran como uno solo */
-    private val grupos = mapOf("sam2" to listOf("sam2enc", "sam2dec"))
+    private val grupos = mapOf("sam2" to listOf("sam2enc", "sam2dec"), "texto" to listOf("textodet", "textorec"))
     @Volatile private var samEnc: ai.onnxruntime.OrtSession? = null
     @Volatile private var samDec: ai.onnxruntime.OrtSession? = null
     @Volatile private var samKey = ""
@@ -436,6 +466,7 @@ class MainActivity : FragmentActivity() {
         super.onTrimMemory(level)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             hiloModelos.execute { try { birSes?.close() } catch (e: Exception) {}; birSes = null; birKey = ""; cerrarSam(); try { daSes?.close() } catch (e: Exception) {}; daSes = null }
+            synchronized(this) { try { lectorFino?.close() } catch (e: Exception) {}; lectorFino = null }
         }
     }
     /** Modelos que se descargan la primera vez que se usan (repositorio kevinporsv/torogoz-modelos) */
@@ -449,7 +480,9 @@ class MainActivity : FragmentActivity() {
             "sam2dec" to ModelStore.Modelo("Seleccionar tocando (toques)", "sam2/sam2_tiny_decoder.onnx", "63584aef6183aa030df71fcef826fab3a55ab32853c3c075cf3d7cda6d6ca106", 21162352L),
             "esrgan" to ModelStore.Modelo("Mejorar fotos: nítido", "esrgan/realesr_general_x4v3_t128.onnx", "a7cd14832b3fb84623c688c841c41b829ff62873b89bdc89943e6e1a1a8420c1", 4876685L),
             "swin2sr" to ModelStore.Modelo("Mejorar fotos: natural", "swin2sr/swin2sr_realworld_x4.onnx", "987d88b356554161cbb8f67b7a8f4162cad6dc147839c344e3d5142140f25d6f", 53827735L),
-            "docaligner" to ModelStore.Modelo("Bordes de documentos", "docaligner/docaligner-fastvit-sa24.onnx", "7f9f5a8935b2eb22b3ee0245d34996063f54562df390d34714af2d76928695bc", 83084930L)
+            "docaligner" to ModelStore.Modelo("Bordes de documentos", "docaligner/docaligner-fastvit-sa24.onnx", "7f9f5a8935b2eb22b3ee0245d34996063f54562df390d34714af2d76928695bc", 83084930L),
+            "textodet" to ModelStore.Modelo("Lector preciso (renglones)", "ppocrv6/ppocrv6_det_small.onnx", "be0afc58e0ae9528c6acdfeedcca3be2dfdfae56ae4714e47bc7157801670d5b", 4959952L),
+            "textorec" to ModelStore.Modelo("Lector preciso (letras)", "ppocrv6/ppocrv6_rec_medium_latin.onnx", "7fe44d41bb32ccb76e207288f04232a8ba75e46b50b3148c41d23d7842f89b83", 31099194L)
         )
     private val modelos by lazy { ModelStore(this, catalogo) }
     private val hiloModelos = Executors.newSingleThreadExecutor()
@@ -664,13 +697,16 @@ class MainActivity : FragmentActivity() {
     }
 
     /** Lee texto (con posiciones, para el PDF buscable) y códigos de una imagen. */
-    private fun analizarImagen(bytes: ByteArray, conTexto: Boolean): JSONObject {
+    private fun analizarImagen(bytes: ByteArray, conTexto: Boolean, preciso: Boolean = false): JSONObject {
         val bmp: Bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?: throw IllegalArgumentException("imagen no válida")
         val w = bmp.width.toDouble(); val h = bmp.height.toDouble()
         val img = InputImage.fromBitmap(bmp, 0)
         val res = JSONObject()
-        if (conTexto) {
+        if (conTexto && preciso) {
+            val lineas = JSONArray(); val palabras = JSONArray()
+            res.put("text", leerPreciso(bmp, lineas, palabras)); res.put("lines", lineas); res.put("words", palabras); res.put("engine", "preciso")
+        } else if (conTexto) {
             val t = Tasks.await(lectorTexto.process(img))
             val lineas = JSONArray()
             val palabras = JSONArray()
@@ -729,13 +765,16 @@ class MainActivity : FragmentActivity() {
         /** OCR + códigos de una página. Responde con window.nativeOcr(id, json) o window.nativeOcrError(id, msg). */
         @JavascriptInterface fun ocr(id: String, b64: String) = scan(id, b64, true)
 
+        /** Igual que ocr, pero con el lector preciso (PP-OCRv6), si ya está descargado */
+        @JavascriptInterface fun ocrFine(id: String, b64: String) = scan(id, b64, true, true)
+
         /** Solo códigos (QR, barras). Responde igual que ocr. */
         @JavascriptInterface fun codes(id: String, b64: String) = scan(id, b64, false)
 
-        private fun scan(id: String, b64: String, conTexto: Boolean) {
+        private fun scan(id: String, b64: String, conTexto: Boolean, preciso: Boolean = false) {
             hilo.execute {
                 try {
-                    val json = analizarImagen(Base64.decode(b64, Base64.DEFAULT), conTexto)
+                    val json = analizarImagen(Base64.decode(b64, Base64.DEFAULT), conTexto, preciso)
                     js("window.nativeOcr && window.nativeOcr(${JSONObject.quote(id)}, ${json})")
                 } catch (e: Exception) {
                     js("window.nativeOcrError && window.nativeOcrError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")

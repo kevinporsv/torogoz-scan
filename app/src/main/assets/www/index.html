@@ -1996,7 +1996,8 @@ const MODELS = {
   esrgan: { name: 'Mejorar fotos: nítido', mb: 5, what: 'Limpia ruido y desenfoque, y amplía fotos ×2 o ×4. Rápido.' },
   swin2sr: { name: 'Mejorar fotos: natural', mb: 54, what: 'Amplía fotos pequeñas con el resultado más fiel. Lento: solo fotos chicas.' },
   sam2: { name: 'Seleccionar tocando con IA', mb: 71, what: 'Tocas un objeto y se selecciona con bordes precisos, sin llevarse lo de al lado. Analiza cada foto una vez (unos 5 s).' },
-  lama: { name: 'Borrador mágico: máximo', mb: 208, what: 'El mejor relleno, también en zonas grandes y al quitar personas. Unos 8 segundos.' }
+  lama: { name: 'Borrador mágico: máximo', mb: 208, what: 'El mejor relleno, también en zonas grandes y al quitar personas. Unos 8 segundos.' },
+  texto: { name: 'Lector de texto preciso', mb: 35, what: 'Lee mejor recibos, letra pequeña, gastada o inclinada, con tildes y ñ. Se usa en todo lo que lee texto; tarda unos segundos más.' }
 };
 const MDLW = {};
 window.nativeModel = (k, st, a, b) => { const w = MDLW[k]; if (w) w(st, a, b); };
@@ -2037,6 +2038,10 @@ function renderModels() {
       else downloadModel(k);
     };
     L.append(r);
+    if (k === 'texto' && ready) {
+      L.insertAdjacentHTML('beforeend', `<label class="chk"><span>Usar el lector preciso al leer texto</span><input type="checkbox" id="ocrFinoSw" role="switch" ${store.get('ocrFino', true) ? 'checked' : ''}></label>`);
+      $('ocrFinoSw').onchange = e => store.set('ocrFino', e.target.checked);
+    }
   }
 }
 $('setBtn').addEventListener('click', renderModels);
@@ -3224,8 +3229,14 @@ async function toB64(blob, maxSide) {
   for (let j = 0; j < buf.length; j += 32768) s += String.fromCharCode.apply(null, buf.subarray(j, j + 32768));
   return btoa(s);
 }
-function nativeScan(kind, b64) {
+function nativeScan0(kind, b64) {
   return new Promise((res, rej) => { const id = 'o' + (++seq); waiting.set(id, { res, rej }); AndroidBridge[kind](id, b64); });
+}
+/** Leer texto: con el lector preciso (PP-OCRv6) si está descargado y encendido; si falla, con el normal */
+const ocrFineOn = () => NAT && !!AndroidBridge.ocrFine && store.get('ocrFino', true) && modelReady('texto');
+async function nativeScan(kind, b64) {
+  if (kind === 'ocr' && ocrFineOn()) { try { return await nativeScan0('ocrFine', b64); } catch (e) {} }
+  return nativeScan0(kind, b64);
 }
 /** Lee el texto de una página guardada y lo guarda con ella. */
 async function ocrPage(id) {
