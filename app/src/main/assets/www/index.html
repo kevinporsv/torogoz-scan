@@ -3280,6 +3280,21 @@ async function labelPage(id) {
   try { ls = JSON.parse(await natCall('labels', await toB64(p.blob, 640))).map(x => x[0]); } catch (e) { ls = []; }
   const f = await db.get('pages', id); if (!f || !f.ocr) return;
   f.ocr.labels = [...new Set(ls)]; await db.put('pages', f); searchCache = null;
+  // foto sin texto ni tipo: se nombra por lo que se ve («Perro y gato 28/12/2026»)
+  try {
+    const d = await db.get('docs', f.docId);
+    if (d && d.pages[0] === f.id && store.get('autoKind', true) && !d.named && !d.kind && f.ocr.labels.length && (f.ocr.text || '').split(/\s+/).filter(w => w.length > 2).length < 8) {
+      const L = f.ocr.labels.filter(x => !/^(fotograf|imagen|foto|diversión|tela|patrón|cielo)/i.test(x)).slice(0, 2);
+      if (L.length) {
+        const old = d.name; d.kind = 'Foto';
+        d.name = `${L.join(' y ').replace(/^\p{L}/u, c => c.toUpperCase())} ${new Date(d.created).toLocaleDateString('es-SV')}`;
+        await db.put('docs', d);
+        if (curDoc && curDoc.id === d.id) { Object.assign(curDoc, { name: d.name, kind: d.kind }); $('docName').value = d.name; }
+        renderIfHome();
+        toast(`Nombrado: ${d.name}`, { label: 'Deshacer', fn: async () => { const x = await db.get('docs', d.id); if (!x) return; x.name = old; x.named = true; await db.put('docs', x); if (curDoc && curDoc.id === x.id) { curDoc = x; $('docName').value = old; } renderIfHome(); } });
+      }
+    }
+  } catch (e) {}
 }
 /** Cola en segundo plano: lee el texto de las páginas que aún no lo tienen (primero las del documento abierto). */
 let ocrRunning = false;
@@ -4661,17 +4676,36 @@ const KINDS = [
   ['DUI', /DOCUMENTO\s+[ÚU]NICO\s+DE\s+IDENTIDAD|IDSLV/i, 'id'],
   ['Pasaporte', /PASAPORTE|PASSPORT|\bP<[A-Z]{3}/i, 'pass'],
   ['Licencia de conducir', /LICENCIA\s+DE\s+CONDUCIR|DRIVER'?S?\s+LICEN[CS]E/i, 'person'],
+  ['Tarjeta de circulación', /TARJETA\s+DE\s+CIRCULACI[ÓO]N/i],
   ['NIT', /N[ÚU]MERO\s+DE\s+IDENTIFICACI[ÓO]N\s+TRIBUTARIA/i, 'person'],
   ['Partida de nacimiento', /PARTIDA\s+DE\s+NACIMIENTO/i],
-  ['Factura', /FACTURA|CR[ÉE]DITO\s+FISCAL|DOCUMENTO\s+TRIBUTARIO\s+ELECTR[ÓO]NICO/i],
-  ['Estado de cuenta', /ESTADO\s+DE\s+CUENTA/i],
-  ['Cotización', /COTIZACI[ÓO]N/i],
-  ['Recibo', /\bRECIBO\b/i],
-  ['Constancia', /\bCONSTANCIA\b/i],
+  ['Boleta de pago', /BOLETA\s+DE\s+PAGO|COMPROBANTE\s+DE\s+PAGO\s+DE\s+(SALARIO|PLANILLA)|DESCUENTOS?\s+DE\s+LEY|\bISSS\b[\s\S]{0,200}\bAFP\b/i, 'emp'],
+  ['Constancia de salario', /CONSTANCIA\s+DE\s+(SALARIO|SUELDO|TRABAJO|LABORES)/i],
+  ['Crédito fiscal', /COMPROBANTE\s+DE\s+CR[ÉE]DITO\s+FISCAL|CR[ÉE]DITO\s+FISCAL/i, 'emp'],
+  ['Factura', /FACTURA|DOCUMENTO\s+TRIBUTARIO\s+ELECTR[ÓO]NICO|\bDTE\b/i, 'emp'],
+  ['Nota de remisión', /NOTA\s+DE\s+REMISI[ÓO]N/i, 'emp'],
+  ['Orden de compra', /ORDEN\s+DE\s+COMPRA|PURCHASE\s+ORDER/i, 'emp'],
+  ['Estado de cuenta', /ESTADO\s+DE\s+CUENTA/i, 'emp'],
+  ['Cotización', /COTIZACI[ÓO]N|PRESUPUESTO/i, 'emp'],
+  ['Comprobante de pago', /AUTORIZACI[ÓO]N\s*:?\s*\d{4,}[\s\S]{0,300}(TARJETA|VISA|MASTERCARD)|(TARJETA|VISA|MASTERCARD)[\s\S]{0,300}AUTORIZACI[ÓO]N\s*:?\s*\d{4,}|VOUCHER|COMPROBANTE\s+DE\s+(PAGO|TRANSFERENCIA|DEP[ÓO]SITO)/i, 'emp'],
+  ['Recibo', /\bRECIBO\b|\bTICKET\b/i, 'emp'],
+  ['Póliza de seguro', /P[ÓO]LIZA|ASEGURADO/i, 'emp'],
+  ['Pagaré', /\bPAGAR[ÉE]\b/i],
+  ['Garantía', /CERTIFICADO\s+DE\s+GARANT[ÍI]A|\bGARANT[ÍI]A\b/i, 'emp'],
+  ['Incapacidad', /INCAPACIDAD/i],
+  ['Receta', /\bRECETA\b|\bRx\b/i],
+  ['Examen médico', /RESULTADOS?\s+DE\s+(LABORATORIO|EX[ÁA]MEN)|HEMOGRAMA|LABORATORIO\s+CL[ÍI]NICO/i, 'emp'],
+  ['Constancia', /\bCONSTANCIA\b|\bCERTIFICACI[ÓO]N\b/i],
   ['Contrato', /\bCONTRATO\b/i],
-  ['Receta', /\bRECETA\b/i],
+  ['Acta', /\bACTA\s+(DE|N[°ºo])/i],
+  ['Solicitud', /\bSOLICITUD\b/i],
+  ['Currículum', /CURR[ÍI]CULUM|HOJA\s+DE\s+VIDA|EXPERIENCIA\s+LABORAL[\s\S]{0,800}(EDUCACI[ÓO]N|FORMACI[ÓO]N)/i],
+  ['Boleta de notas', /BOLETA\s+DE\s+(NOTAS|CALIFICACIONES)|CALIFICACIONES/i],
   ['Título', /T[ÍI]TULO\s+DE\s|DIPLOMA/i],
   ['Solvencia', /\bSOLVENCIA\b/i],
+  ['Esquela', /ESQUELA|MULTA\s+DE\s+TR[ÁA]NSITO/i],
+  ['Inventario', /REPORTE\s+DE\s+VARIACIONES|CONTEO\s+F[ÍI]SICO|INVENTARIO\s+F[ÍI]SICO/i, 'emp'],
+  ['Menú', /\bMEN[ÚU]\b[\s\S]{0,400}\$\s?\d/i, 'emp'],
   ['Carta', /^\s*(Estimad[oa]s?|Señor(es|a)?|Sr\.|Sra\.|A quien corresponda)/im]
 ];
 const titleCase = s => s.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase());
@@ -4687,12 +4721,40 @@ function personFromMrz(text) {
   }
   return '';
 }
+/** Quién emite (tienda, empresa, banco): el primer renglón de arriba que parece un nombre y no un dato */
+const NOT_ISSUER = /FACTURA|CR[ÉE]DITO|FISCAL|TRIBUTARIO|ELECTR[ÓO]NICO|DOCUMENTO|RECIBO|TICKET|COMPROBANTE|COTIZACI|ESTADO DE CUENTA|FECHA|HORA|CAJ(A|ERO)|N[°º]|\bNO\.|NIT|NRC|REG|GIRO|TEL|CORREO|@|WWW|HTTP|DIRECCI|COL\.|AV(ENIDA|\.)|CALLE|KM|BLVD|SUCURSAL|\bSUC\b|TRANS|SERIE|RESOLUCI|CONTROL|C[ÓO]DIGO|CLIENTE|NOMBRE|SEÑOR|ORIGINAL|COPIA|PAGINA|P[ÁA]GINA|BIENVENID|GRACIAS|TOTAL|SUBTOTAL|IVA|\$|^S\.A\.? DE C\.V\.?$|REVISAR|GUARDAR/i;
+function issuerOf(text) {
+  const lines = String(text || '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, 8);
+  for (const l of lines) {
+    const letters = (l.match(/\p{L}/gu) || []).length, digits = (l.match(/\d/g) || []).length;
+    if (letters < 4 || digits > letters / 3 || l.length > 40 || NOT_ISSUER.test(l)) continue;
+    let s = l.replace(/^(emisor|empresa|raz[óo]n social|proveedor|nombre comercial)\s*:?\s*/i, '').replace(/[^\p{L}\d&.,' -]/gu, ' ').replace(/\s+/g, ' ').trim();
+    // sin «S.A. de C.V.», «Ltda. de C.V.»: el nombre corto basta
+    s = s.replace(/,?\s*(S\.?\s?A\.?|LTDA\.?|LIMITADA)(\s+DE\s+C\.?\s?V\.?)?\s*$/i, '').replace(/,?\s+DE\s+C\.?\s?V\.?\s*$/i, '').replace(/[.,-]+$/, '').trim();
+    if (s.length < 3 || s.split(' ').length > 6) continue;
+    return /[a-zà-ÿ]/.test(s) ? s : titleCase(s);
+  }
+  return '';
+}
+/** Fecha del documento (la primera que aparece), dd/mm/aaaa */
+function docDateOf(text) {
+  const fmt = x => `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`;
+  try { const d = S.findData(text).dates; if (d && d.length) { const x = new Date(d[0].ms); if (x.getFullYear() > 1990 && x.getFullYear() < 2100) return fmt(x); } } catch (e) {}
+  const m = String(text).match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b/); return m ? `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[3]}` : '';
+}
 function classify(text) {
   for (const [name, re, who] of KINDS) if (re.test(text)) {
-    let person = who ? personFromMrz(text) : '';
-    return { kind: name, person };
+    let person = who && who !== 'emp' ? personFromMrz(text) : '';
+    const emp = who === 'emp' ? issuerOf(text) : '';
+    return { kind: name, person, emp, date: docDateOf(text) };
   }
   return null;
+}
+/** Nombre a partir del tipo: «Factura – Super Selectos 01/12/2026», «DUI – Ana Pérez» */
+function nameFor(c, created) {
+  if (c.person) return `${c.kind} – ${c.person}`;
+  const x = new Date(created), when = c.date || `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`;
+  return c.emp ? `${c.kind} – ${c.emp} ${when}` : `${c.kind} ${when}`;
 }
 async function afterOcr(page) {
   try {
@@ -4706,7 +4768,7 @@ async function afterOcr(page) {
       if (c) {
         const old = d.name;
         d.kind = c.kind;
-        d.name = c.person ? `${c.kind} – ${c.person}` : `${c.kind} ${new Date(d.created).toLocaleDateString('es-SV')}`;
+        d.name = nameFor(c, d.created);
         changed = true;
         toast(`Nombrado: ${d.name}`, { label: 'Deshacer', fn: async () => { const x = await db.get('docs', d.id); if (!x) return; x.name = old; x.named = true; await db.put('docs', x); if (curDoc && curDoc.id === x.id) { curDoc = x; $('docName').value = old; } renderIfHome(); } });
       }
