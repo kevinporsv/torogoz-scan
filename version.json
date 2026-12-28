@@ -1,6 +1,6 @@
 {
-  "versionCode": 48,
-  "versionName": "1.30.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.30.0/torogoz.apk",
-  "notas": "1.30.0: Fondo creado con IA desde texto (solo se envía el texto), ideas, otra versión, espera de 15 s y avisos sin internet"
+  "versionCode": 49,
+  "versionName": "1.31.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.31.0/torogoz.apk",
+  "notas": "1.31.0: Los temas piden un fondo realista con IA (con respaldo dibujado sin internet); gorros, lluvia y marco quedan opcionales"
 }
