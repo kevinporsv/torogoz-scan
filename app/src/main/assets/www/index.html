@@ -466,7 +466,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 <div class="bar"><button id="docsClose" class="ib" aria-label="Cerrar" title="Cerrar"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button><h2>Trámites y Excel</h2></div>
 <div class="fbody"><p class="note" style="margin:0 0 6px">Todo se procesa en tu teléfono: tus documentos no se suben a internet.</p>
 <h3 class="pgh" style="margin-top:6px">Trámites</h3><div class="ptg"><button class="ptile" data-dk="idphoto"><svg class="ic" aria-hidden="true"><use href="#i-idphoto"/></svg><b>Foto de carné</b><small>Fondo y tamaño oficial</small></button><button class="ptile" data-dk="duicopy"><svg class="ic" aria-hidden="true"><use href="#i-copies"/></svg><b>Copia de DUI</b><small>Frente y reverso en una hoja</small></button><button class="ptile" data-dk="mrz"><svg class="ic" aria-hidden="true"><use href="#i-dui"/></svg><b>Leer DUI o pasaporte</b><small>Nombre, número y fechas</small></button><button class="ptile" data-dk="receipts"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg><b>Recibos y gastos</b><small>Total, fecha y NIT a Excel</small></button></div>
-<h3 class="pgh">Excel</h3><div class="ptg"><button class="ptile" data-dk="table"><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg><b>Tabla de una foto</b><small>Filas y columnas a Excel</small></button><button class="ptile" data-dk="xview"><svg class="ic" aria-hidden="true"><use href="#i-excel"/></svg><b>Ver Excel o CSV</b><small>Buscar y revisar</small></button><button class="ptile" data-dk="xconv"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg><b>Excel ↔ CSV</b><small>Convertir el formato</small></button><button class="ptile" data-dk="xmerge"><svg class="ic" aria-hidden="true"><use href="#i-merge"/></svg><b>Unir Excel</b><small>Varios archivos en uno</small></button></div>
+<h3 class="pgh">Excel</h3><div class="ptg"><button class="ptile" data-dk="table"><svg class="ic" aria-hidden="true"><use href="#i-table"/></svg><b>Tabla de una foto</b><small>Filas y columnas a Excel</small></button><button class="ptile" data-dk="xview"><svg class="ic" aria-hidden="true"><use href="#i-excel"/></svg><b>Ver Excel o CSV</b><small>Buscar y revisar</small></button><button class="ptile" data-dk="xconv"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg><b>Excel ↔ CSV o TXT</b><small>Con separador, ceros y códigos bien</small></button><button class="ptile" data-dk="xmerge"><svg class="ic" aria-hidden="true"><use href="#i-merge"/></svg><b>Unir Excel</b><small>Varios archivos en uno</small></button></div>
 <h3 class="pgh">Escaneo</h3><div class="ptg"><button class="ptile" data-dk="stitch"><svg class="ic" aria-hidden="true"><use href="#i-stitch"/></svg><b>Recibo largo</b><small>Une varias fotos en una</small></button></div>
 </div>
 </section>
@@ -1056,6 +1056,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 .nfcwait .wbtn{margin-top:8px}
 .nfcwait.w{border-color:var(--g2);background:color-mix(in srgb,var(--g2) 8%,transparent)}
 @keyframes nfcp{50%{transform:scale(1.12);opacity:.7}}
+.xcw{overflow:auto;max-height:46vh;margin:10px 0;border:1px solid var(--line);border-radius:12px}.xct{border-collapse:collapse;font-size:13px;min-width:100%}.xct th,.xct td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}.xct td.n{text-align:right;font-variant-numeric:tabular-nums}.xct tr.h td{font-weight:700}.xct th{position:sticky;top:0;background:var(--card)}.xct th{min-width:118px}.xct select{width:100%;font:inherit;font-size:12px;padding:4px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}.xct s{color:var(--red,#c0392b)}
 @media (prefers-reduced-motion:reduce){.nfcwait>.ic{animation:none}}
 .nfccard{margin-bottom:10px}.nfch b{display:block;font-size:16px}.nfch small{display:block;color:var(--soft);font-size:13px;margin-top:2px;word-break:break-all}
 .nfccard .citem{margin-top:8px}
@@ -8541,7 +8542,7 @@ async function makeLabels() {
       if (/\.xlsx$/i.test(f.name)) {
         const sh = (await S.readXlsx(await S.unzip(f)))[0];
         rows = (sh ? sh.rows : []).filter(r => r[0]).map(r => [String(r[0]).trim(), String(r[1] || '').trim()]);
-      } else rows = S.readCsv(await f.text()).filter(r => r[0]);
+      } else rows = S.readCsv(S.decodeText(await f.arrayBuffer())).filter(r => r[0]);
       // si la primera fila es encabezado (no parece código) se salta
       if (rows.length > 1 && /[a-zá-ú]{3,}/i.test(rows[0][0]) && /\d/.test(rows[1][0]) && !/\d/.test(rows[0][0])) rows.shift();
       GEN.o.list = rows.map(r => r[1] ? `${r[0]};${r[1]}` : r[0]).join('\n'); $('lL').value = GEN.o.list; labelsStat();
@@ -8793,10 +8794,10 @@ async function tableTool() {
 /* --- Ver, convertir y unir Excel --- */
 async function readSheetFile(f) {
   if (/\.xlsx$/i.test(f.name)) return S.readXlsx(await S.unzip(f));
-  if (/\.(csv|txt|tsv)$/i.test(f.name) || /text/.test(f.type)) return [{ name: baseName(f.name), rows: S.readCsv(await f.text()) }];
+  if (/\.(csv|txt|tsv|prn|dat)$/i.test(f.name) || /text/.test(f.type)) return [{ name: baseName(f.name), rows: S.readCsv(S.decodeText(await f.arrayBuffer())) }];
   throw new Error('Formato no soportado: usa .xlsx o .csv (los .xls viejos se pueden guardar como .xlsx desde Excel).');
 }
-const SHEET_ACCEPT = '.xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const SHEET_ACCEPT = '.xlsx,.csv,.txt,.tsv,.prn,.dat,text/csv,text/plain,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 async function xView() {
   const fs = await pickFiles(SHEET_ACCEPT, false); if (!fs.length) return;
   busy('Abriendo…'); await frame();
@@ -8816,18 +8817,81 @@ async function xView() {
   draw();
   genActs([['CSV', 'txt', () => saveOut([{ filename: cleanName(baseName(fs[0].name) + ' - ' + sheets[cur].name) + '.csv', data: new Blob([S.toCsv(sheets[cur].rows)], { type: 'text/csv' }) }])], ['Compartir', 'share', () => saveOut([{ filename: fs[0].name, data: fs[0] }], { share: true })]]);
 }
+/* Excel ↔ CSV o TXT: al pasar texto a Excel se muestra una vista previa para revisar el separador,
+   la fila de títulos y el formato de cada columna (los códigos quedan como texto: sin perder ceros ni
+   pasar a notación científica). De Excel a texto se elige el separador. */
 async function xConv() {
   const fs = await pickFiles(SHEET_ACCEPT, true); if (!fs.length) return;
-  busy('Convirtiendo…'); await frame();
-  const out = [];
-  try {
-    for (const f of fs) {
-      const sheets = await readSheetFile(f);
-      if (/\.xlsx$/i.test(f.name)) for (const s of sheets) out.push({ filename: cleanName(baseName(f.name) + (sheets.length > 1 ? ' - ' + s.name : '')) + '.csv', data: new Blob([S.toCsv(s.rows)], { type: 'text/csv' }) });
-      else out.push({ filename: cleanName(baseName(f.name)) + '.xlsx', data: xlsxBlob(sheets.map(s => ({ name: s.name, header: true, rows: s.rows }))) });
-    }
-  } catch (e) { unbusy(); return toast(e.message); }
-  unbusy(); saveOut(out);
+  const xl = fs.filter(f => /\.xlsx$/i.test(f.name)), tx = fs.filter(f => !/\.xlsx$/i.test(f.name));
+  if (xl.length && tx.length) return toast('Elige solo archivos de Excel, o solo archivos de texto.');
+  if (xl.length) {
+    const fmt = await pickOption('Pasar Excel a texto', 'Las fechas quedan como día/mes/año y los códigos tal cual.', [
+      { label: 'CSV con punto y coma y coma decimal (Excel en español)', v: ';' }, { label: 'CSV con coma', v: ',' }, { label: 'TXT separado por tabulador', v: '\t' }]);
+    if (!fmt) return;
+    busy('Convirtiendo…'); await frame();
+    const out = [];
+    try {
+      for (const f of xl) {
+        const sheets = await readSheetFile(f);
+        for (const s of sheets) out.push({ filename: cleanName(baseName(f.name) + (sheets.length > 1 ? ' - ' + s.name : '')) + (fmt === '\t' ? '.txt' : '.csv'),
+          data: new Blob([S.toCsv(fmt === ';' ? s.rows.map(r => r.map(v => /^-?\d+\.\d+$/.test(String(v)) ? String(v).replace('.', ',') : v)) : s.rows, fmt)], { type: fmt === '\t' ? 'text/plain' : 'text/csv' }) });
+      }
+    } catch (e) { unbusy(); return toast(e.message); }
+    unbusy(); return saveOut(out);
+  }
+  busy('Leyendo…'); await frame();
+  let texts;
+  try { texts = await Promise.all(tx.map(async f => S.decodeText(await f.arrayBuffer()))); } catch (e) { unbusy(); return toast('No se pudo leer el archivo.'); }
+  unbusy();
+  const SEPS = [['', 'Automático'], [';', 'Punto y coma'], [',', 'Coma'], ['\t', 'Tabulador'], ['|', 'Barra |'], ['fixed', 'Columnas alineadas']];
+  const TYPES = [['auto', 'Auto'], ['text', 'Texto'], ['number', 'Número'], ['date', 'Fecha']];
+  const st = { sep: '', head: true, dec: '', types: null };
+  const sepName = s => (SEPS.find(x => x[0] === s) || [, s])[1];
+  openGen('xconv'); $('genTitle').textContent = tx.length > 1 ? `${tx.length} archivos a Excel` : baseName(tx[0].name) + ' a Excel';
+  const draw = () => {
+    const det = S.detectSep(texts[0]), sep = st.sep || det, rows = S.readCsv(texts[0], sep);
+    const dec = st.dec || S.detectDec(rows, sep);
+    const auto = S.guessTypes(rows, st.head, dec);
+    if (!st.types || st.types.length !== auto.length) st.types = auto.map(() => 'auto');
+    const types = st.types.map((t, j) => t === 'auto' ? auto[j] : t);
+    const f = $('genForm'); f.innerHTML = '';
+    const seg = (id, opts, val) => `<div class="qtypes" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${v === val}">${esc(l)}</button>`).join('')}</div>`;
+    f.insertAdjacentHTML('beforeend', `<div class="opt"><b>Separador</b>${seg('xcS', SEPS, st.sep)}<small class="note">${st.sep ? '' : 'Detectado: ' + esc(sepName(det)) + ' · '}${rows.length} filas, ${Math.max(0, ...rows.map(r => r.length))} columnas</small></div>
+      <div class="opt"><b>Decimales</b>${seg('xcD', [['', 'Automático'], [',', 'Coma: 1.234,56'], ['.', 'Punto: 1,234.56']], st.dec)}${st.dec ? '' : `<small class="note">Detectado: ${dec === ',' ? 'coma' : 'punto'}</small>`}</div>
+      <label class="chk"><span>La primera fila son los títulos</span><input type="checkbox" id="xcH" role="switch" ${st.head ? 'checked' : ''}></label>`);
+    // vista previa: formato de cada columna arriba de los datos
+    const n = Math.max(0, ...rows.map(r => r.length)), prev = rows.slice(0, 9);
+    const fmtCell = (v, j, i) => { if (st.head && i === 0) return esc(v); const t = types[j], s = String(v ?? '').trim(); if (!s) return '';
+      if (t === 'number') { const x = S.parseNum(s, dec); if (x == null) return `<s>${esc(s)}</s>`; const t2 = x.toLocaleString('en-US', { maximumFractionDigits: 10 }); return esc(dec === ',' ? t2.replace(/[,.]/g, m => m === ',' ? '.' : ',') : t2); }
+      if (t === 'date') { const x = S.parseDate(s); return x == null ? `<s>${esc(s)}</s>` : esc(S.serialToDate(x)); }
+      return esc(s); };
+    const tbl = document.createElement('div'); tbl.className = 'xcw';
+    tbl.innerHTML = `<table class="xct"><thead><tr>${Array.from({ length: n }, (_, j) => `<th><select data-j="${j}" aria-label="Formato de la columna ${j + 1}">${TYPES.map(([v, l]) => `<option value="${v}" ${st.types[j] === v ? 'selected' : ''}>${v === 'auto' ? 'Auto: ' + (TYPES.find(x => x[0] === auto[j]) || [, 'Texto'])[1] : l}</option>`).join('')}</select></th>`).join('')}</tr></thead><tbody>${prev.map((r, i) => `<tr${st.head && i === 0 ? ' class="h"' : ''}>${Array.from({ length: n }, (_, j) => `<td class="${types[j] === 'number' ? 'n' : ''}">${fmtCell(r[j], j, i)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    f.append(tbl);
+    const codes = types.map((t, j) => t === 'text' && rows.slice(st.head ? 1 : 0).some(r => S.isCode(r[j] || ''))).filter(Boolean).length;
+    if (codes) f.insertAdjacentHTML('beforeend', `<p class="note">${codes === 1 ? 'Una columna tiene' : codes + ' columnas tienen'} códigos (ceros al inicio o muchos dígitos): se guardan como texto para que Excel no los cambie.</p>`);
+    if (prev.some((r, i) => !(st.head && i === 0) && r.some((v, j) => (types[j] === 'number' && String(v).trim() && S.parseNum(v, dec) == null) || (types[j] === 'date' && String(v).trim() && S.parseDate(v) == null))))
+      f.insertAdjacentHTML('beforeend', '<p class="note">Lo tachado no se pudo leer con ese formato: quedará como texto.</p>');
+    for (const b of $('xcS').children) b.onclick = () => { st.sep = b.dataset.v; st.types = null; draw(); };
+    for (const b of $('xcD').children) b.onclick = () => { st.dec = b.dataset.v; draw(); };
+    $('xcH').onchange = e => { st.head = e.target.checked; draw(); };
+    for (const s of tbl.querySelectorAll('select')) s.onchange = () => { st.types[+s.dataset.j] = s.value; draw(); };
+    st._cur = { types, dec };
+  };
+  draw();
+  genActs([['Guardar Excel', 'excel', async () => {
+    busy('Convirtiendo…'); await frame();
+    const out = [];
+    try {
+      texts.forEach((t, i) => {
+        const sep = st.sep || S.detectSep(t), rows = S.readCsv(t, sep), dec = st.dec || S.detectDec(rows, sep);
+        // el formato elegido vale para todos los archivos; si otro archivo tiene distintas columnas, se detecta solo
+        const auto = S.guessTypes(rows, st.head, dec), types = auto.map((a, j) => i === 0 || auto.length === st.types.length ? (st.types[j] && st.types[j] !== 'auto' ? st.types[j] : a) : a);
+        out.push({ filename: cleanName(baseName(tx[i].name)) + '.xlsx', data: xlsxBlob([{ name: baseName(tx[i].name), header: st.head, rows, types, dec }]) });
+      });
+    } catch (e) { unbusy(); return toast('No se pudo convertir: ' + (e.message || e)); }
+    unbusy(); saveOut(out);
+  }]]);
 }
 async function xMerge() {
   const fs = await pickFiles(SHEET_ACCEPT, true); if (fs.length < 2) return fs.length && toast('Elige dos o más archivos.');

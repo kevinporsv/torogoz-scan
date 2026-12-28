@@ -2123,10 +2123,14 @@
       ...media
     ]);
   };
-  /** sheets: [{name, rows: [[celda]]}] — los números se guardan como números */
+  /** sheets: [{name, rows: [[celda]], header, types?: ['auto'|'text'|'number'|'date'], dec?: ',' o '.'}]
+      Sin types: los números se guardan como números, pero los códigos (ceros a la izquierda o 12 dígitos o más)
+      quedan como texto para que Excel no les quite los ceros ni los pase a notación científica. */
   S.xlsx = function (sheets) {
     const colName = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; };
-    const sheetXml = (rows, head) => {
+    const sheetXml = (rows, head, types, dec) => {
+      // sin formato elegido: fechas y números por columna; los códigos, texto; lo mezclado, celda por celda
+      if (!types) types = S.guessTypes(rows, head, dec).map((t, j) => t === 'date' || t === 'number' ? t : (vs => vs.length && vs.filter(S.isCode).length >= vs.length / 2)(rows.slice(head ? 1 : 0).map(r => String(r[j] ?? '').trim()).filter(Boolean)) ? 'text' : 'auto');
       const widths = [];
       rows.forEach(r => r.forEach((c, j) => { widths[j] = Math.max(widths[j] || 8, Math.min(60, String(c).length + 2)); }));
       const cols = widths.length ? '<cols>' + widths.map((w, j) => `<col min="${j + 1}" max="${j + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>' : '';
@@ -2134,9 +2138,12 @@
         const ref = colName(j) + (i + 1), v = String(c).trim();
         if (!v) return '';
         if (head && i === 0) return `<c r="${ref}" t="inlineStr" s="1"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
-        const num = v.replace(/^\$\s?/, '').replace(/,(?=\d{3}(\D|$))/g, '');
-        if (/^-?\d+(\.\d+)?$/.test(num) && num.length < 15 && !/^0\d/.test(num)) return `<c r="${ref}"><v>${num}</v></c>`;
-        return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
+        const ty = (types && types[j]) || 'auto', txt = (st) => `<c r="${ref}" t="inlineStr"${st ? ' s="2"' : ''}><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
+        if (ty === 'text') return txt(true);
+        if (ty === 'date') { const d = S.parseDate(v); if (d != null) return `<c r="${ref}" s="${d % 1 ? 4 : 3}"><v>${d}</v></c>`; return txt(); }
+        const n = S.parseNum(v, dec);
+        if (n != null && (ty === 'number' || !S.isCode(v))) return `<c r="${ref}"><v>${n}</v></c>`;
+        return txt(S.isCode(v));
       }).join('') + '</row>').join('');
       const frz = head ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '';
       return X + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${frz}${cols}<sheetData>${data}</sheetData></worksheet>`;
@@ -2147,8 +2154,8 @@
       { name: '_rels/.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
       { name: 'xl/workbook.xml', data: X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + names.map((n, i) => `<sheet name="${xe(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>' },
       { name: 'xl/_rels/workbook.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
-      { name: 'xl/styles.xml', data: X + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B6B47"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>' },
-      ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s.rows, s.header) }))
+      { name: 'xl/styles.xml', data: X + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy hh:mm"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B6B47"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>' },
+      ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s.rows, s.header, s.types, s.dec) }))
     ]);
   };
 
@@ -2158,7 +2165,7 @@
     // las entradas del zip se leen con await e.get()
     const T = {};
     const keys = z instanceof Map ? [...z.keys()] : Object.keys(z);
-    for (const k of keys) if (/^xl\/(workbook\.xml|sharedStrings\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/.test(k)) {
+    for (const k of keys) if (/^xl\/(workbook\.xml|sharedStrings\.xml|styles\.xml|_rels\/workbook\.xml\.rels|worksheets\/[^/]+\.xml)$/.test(k)) {
       const e = z instanceof Map ? z.get(k) : z[k];
       const v = e && typeof e.get === 'function' ? await e.get() : e;
       T[k] = typeof v === 'string' ? v : new TextDecoder().decode(v);
@@ -2173,6 +2180,12 @@
     });
     if (!sheets.length) for (const k of keys) if (/^xl\/worksheets\/sheet\d+\.xml$/.test(k)) sheets.push({ name: k.match(/sheet(\d+)/)[1], path: k });
     const col = s => { let n = 0; for (const ch of s) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+    // estilos de fecha: las fechas se guardan como número de serie; se pasan a dd/mm/aaaa
+    const sty = dec('xl/styles.xml'), fmts = {};
+    for (const m of sty.matchAll(/<numFmt\b[^>]*numFmtId="(\d+)"[^>]*formatCode="([^"]*)"/g)) fmts[m[1]] = un(m[2]);
+    const isDateFmt = id => { id = +id; if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47) || (id >= 27 && id <= 36) || (id >= 50 && id <= 58)) return true; const f = fmts[id]; return !!f && /[dy]/i.test(f.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')) && !/^[#0.,%\s]*$/.test(f); };
+    const xfs = ((sty.match(/<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/) || [])[1] || '').match(/<xf\b[^>]*>/g) || [];
+    const dateXf = xfs.map(x => isDateFmt((x.match(/numFmtId="(\d+)"/) || [])[1] || 0));
     return sheets.map(s => {
       const xml = dec(s.path), rows = [];
       for (const rm of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
@@ -2180,7 +2193,9 @@
         for (const cm of rm[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
           const at = cm[1], inner = cm[2] || '', ref = (at.match(/r="([A-Z]+)\d+"/) || [])[1];
           const t = (at.match(/t="(\w+)"/) || [])[1], v = (inner.match(/<v>([\s\S]*?)<\/v>/) || [])[1], is = [...inner.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(x => x[1]).join('');
-          const val = t === 's' ? ss[+v] || '' : t === 'inlineStr' ? un(is) : t === 'b' ? (v === '1' ? 'VERDADERO' : 'FALSO') : un(v || '');
+          const sIdx = +((at.match(/\bs="(\d+)"/) || [])[1] || 0);
+          let val = t === 's' ? ss[+v] || '' : t === 'inlineStr' ? un(is) : t === 'b' ? (v === '1' ? 'VERDADERO' : 'FALSO') : un(v || '');
+          if ((!t || t === 'n') && v != null && v !== '' && isFinite(+v)) val = dateXf[sIdx] ? S.serialToDate(+v) : String(+(+v).toPrecision(15));
           row[ref ? col(ref) : row.length] = val;
         }
         rows[rn] = Array.from(row, x => x ?? '');
@@ -2188,24 +2203,122 @@
       return { name: s.name, rows: Array.from(rows, r => r || []) };
     });
   };
-  /** CSV o texto con ; , o tabulador → filas */
-  S.readCsv = function (text) {
-    text = text.replace(/^\ufeff/, '');
-    const first = text.split(/\r?\n/)[0] || '';
-    const sep = [';', '\t', ',', '|'].map(c => [c, first.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
-    const rows = []; let row = [], cur = '', q = false;
+  /** ¿Es un código? (ceros a la izquierda, 12 dígitos o más, o muy largo): siempre texto */
+  S.isCode = v => { v = String(v).trim(); return /^0\d/.test(v) && /^\d+$/.test(v) || /^\d{12,}$/.test(v) || /^\+?\d[\d -]{7,}\d$/.test(v) && /[ -]/.test(v) && !/^\d{1,3}( \d{3})+$/.test(v); };
+  /** Número según el separador decimal (',' o '.'); acepta $, % y miles. Devuelve null si no es número. */
+  S.parseNum = function (v, dec) {
+    let s = String(v).trim().replace(/^\$\s?|\s?\$$/g, '').replace(/^\((.*)\)$/, '-$1');
+    if (!s || s.length > 20) return null;
+    const pct = /%$/.test(s); if (pct) s = s.slice(0, -1).trim();
+    if (!dec) dec = /^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) || /^-?\d+,\d{1,2}$/.test(s) ? ',' : '.';
+    const th = dec === ',' ? '.' : ',';
+    if (new RegExp(`^-?\\d{1,3}(\\${th}\\d{3})+(\\${dec}\\d+)?$`).test(s)) s = s.split(th).join('');
+    if (dec === ',') s = s.replace(',', '.');
+    if (!/^-?\d+(\.\d+)?$/.test(s) && !/^-?\.\d+$/.test(s)) return null;
+    const n = +s; if (!isFinite(n)) return null;
+    return pct ? +(n / 100).toPrecision(15) : n;
+  };
+  /** Fecha dd/mm/aaaa (o aaaa-mm-dd), con hora opcional → número de serie de Excel; null si no es fecha */
+  S.parseDate = function (v) {
+    const s = String(v).trim(); let m, d, mo, y, hh = 0, mi = 0, se = 0;
+    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/))) { y = +m[1]; mo = +m[2]; d = +m[3]; hh = +(m[4] || 0); mi = +(m[5] || 0); se = +(m[6] || 0); }
+    else if ((m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/))) { d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000; hh = +(m[4] || 0); mi = +(m[5] || 0); se = +(m[6] || 0); }
+    else return null;
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1900 || y > 2200 || hh > 23 || mi > 59) return null;
+    const t = Date.UTC(y, mo - 1, d); if (new Date(t).getUTCDate() !== d) return null;
+    return +((t - Date.UTC(1899, 11, 30)) / 864e5 + (hh * 3600 + mi * 60 + se) / 86400).toFixed(8);
+  };
+  /** Número de serie de Excel → texto dd/mm/aaaa (con hora si tiene) */
+  S.serialToDate = function (n) {
+    const ms = Math.round((+n) * 864e5) + Date.UTC(1899, 11, 30), d = new Date(ms), p = x => String(x).padStart(2, '0');
+    const f = `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+    return (+n) % 1 ? `${f} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}` : f;
+  };
+  /** Texto de un archivo: UTF-8 si es válido; si no, Windows-1252 (archivos viejos de Excel o de sistemas) */
+  S.decodeText = function (buf) {
+    const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u).replace(/^\ufeff/, ''); }
+    catch (e) { return new TextDecoder('windows-1252').decode(u); }
+  };
+  /** Divide en filas respetando comillas (RFC 4180): separadores, saltos de línea y "" dentro de comillas */
+  const splitRows = (text, sep, maxRows) => {
+    const rows = []; let row = [], cur = '', q = false, start = true;
     for (let i = 0; i < text.length; i++) {
       const ch = text[i];
-      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
-      else if (ch === '"') q = true;
-      else if (ch === sep) { row.push(cur); cur = ''; }
-      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
-      else cur += ch;
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; continue; }
+      if (ch === '"' && start) { q = true; start = false; continue; }
+      if (ch === sep) { row.push(cur); cur = ''; start = true; continue; }
+      if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; start = true; if (maxRows && rows.length >= maxRows) return rows; continue; }
+      if (start && (ch === ' ') && sep !== ' ') { cur += ch; continue; }
+      start = false; cur += ch;
     }
     if (cur || row.length) { row.push(cur); rows.push(row); }
-    return rows.filter(r => r.some(c => String(c).trim()));
+    return rows;
   };
-  S.toCsv = rows => '\ufeff' + rows.map(r => r.map(c => { const s = String(c ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(';')).join('\r\n');
+  /** Separador más probable: el que da el mismo número de columnas (más de 1) en más filas */
+  S.detectSep = function (text) {
+    text = text.replace(/^\ufeff/, '');
+    let best = null;
+    for (const sep of [';', '\t', ',', '|']) {
+      const rows = splitRows(text, sep, 60).filter(r => r.some(x => x.trim()));
+      if (!rows.length) continue;
+      const cnt = new Map(); for (const r of rows) cnt.set(r.length, (cnt.get(r.length) || 0) + 1);
+      let mode = 1, mf = 0; for (const [k, v] of cnt) if (k > 1 && (v > mf || v === mf && k > mode)) { mode = k; mf = v; }
+      if (mode < 2) continue;
+      const score = mf / rows.length + Math.min(mode, 20) * 0.01;
+      if (!best || score > best.score + 0.001) best = { sep, score, cols: mode };
+    }
+    if (best && best.score >= 0.6) return best.sep;
+    // columnas alineadas con espacios (ancho fijo)
+    const lines = text.split(/\r?\n/).filter(l => l.trim()).slice(0, 60);
+    if (lines.length >= 2 && lines.filter(l => /\S\s{2,}\S/.test(l)).length >= lines.length * 0.6) return 'fixed';
+    return best ? best.sep : ',';
+  };
+  /** Ancho fijo: las columnas se cortan donde todas las filas tienen espacio */
+  const splitFixed = (text) => {
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    const W = Math.max(...lines.map(l => l.length)), blank = new Array(W).fill(true);
+    for (const l of lines) for (let i = 0; i < W; i++) if (i < l.length && l[i] !== ' ') blank[i] = false;
+    const cuts = []; let inCol = false;
+    for (let i = 0; i <= W; i++) { const b = i === W || blank[i]; if (!b && !inCol) { cuts.push([i]); inCol = true; } else if (b && inCol) { cuts[cuts.length - 1].push(i); inCol = false; } }
+    // espacios simples dentro de un texto no cortan columnas: se unen tramos separados por 1 espacio
+    const cols = []; for (const c of cuts) { const L = cols[cols.length - 1]; if (L && c[0] - L[1] <= 1) L[1] = c[1]; else cols.push(c.slice()); }
+    return lines.map(l => cols.map(([a, b], k) => l.slice(a, k === cols.length - 1 ? undefined : cols[k + 1][0]).trim()));
+  };
+  /** CSV o texto → filas. sep: ';' ',' '\t' '|' 'fixed' o vacío para detectarlo */
+  S.readCsv = function (text, sep) {
+    text = String(text).replace(/^\ufeff/, '');
+    sep = sep || S.detectSep(text);
+    const rows = sep === 'fixed' ? splitFixed(text) : splitRows(text, sep);
+    return rows.filter(r => r.some(c => String(c).trim())).map(r => r.map(c => String(c).replace(/\s+$/, '').replace(/^\s+/, '')));
+  };
+  /** Separador decimal del archivo: mira los números de todas las celdas */
+  S.detectDec = function (rows, sep) {
+    let com = 0, dot = 0;
+    for (const r of rows.slice(0, 500)) for (const v0 of r) {
+      const v = String(v0).trim().replace(/^\$\s?/, '');
+      if (/^-?\d{1,3}(\.\d{3})+,\d+$/.test(v) || /^-?\d+,\d{1,2}$/.test(v) && !/^-?\d{1,3},\d{3}$/.test(v)) com++;
+      else if (/^-?\d{1,3}(,\d{3})+\.\d+$/.test(v) || /^-?\d+\.\d+$/.test(v) && !/^-?\d{1,3}\.\d{3}$/.test(v)) dot++;
+    }
+    if (com > dot) return ','; if (dot > com) return '.';
+    return sep === ';' ? ',' : '.';
+  };
+  /** Tipo de cada columna: 'text' (códigos y textos), 'number', 'date' o 'auto' */
+  S.guessTypes = function (rows, header, dec) {
+    const n = Math.max(0, ...rows.map(r => r.length)), out = [];
+    for (let j = 0; j < n; j++) {
+      let tot = 0, num = 0, date = 0, code = 0;
+      for (const r of rows.slice(header ? 1 : 0, 2000)) { const v = String(r[j] ?? '').trim(); if (!v) continue; tot++;
+        if (S.parseDate(v) != null && /[/.-]\d{2,4}(\s|$)|^\d{4}-/.test(v)) date++; else if (S.isCode(v)) code++; else if (S.parseNum(v, dec) != null) num++; }
+      out.push(!tot ? 'auto' : code ? 'text' : date === tot ? 'date' : num === tot ? 'number' : (num + date) / tot > 0.95 && num > date ? 'number' : 'text');
+    }
+    return out;
+  };
+  /** Filas → texto. sep ';' ',' o '\t'. Entre comillas solo lo necesario; con BOM para que Excel lea bien las tildes. */
+  S.toCsv = (rows, sep = ';', bom = true) => (bom ? '\ufeff' : '') + rows.map(r => r.map(c => {
+    let s = c == null ? '' : typeof c === 'number' ? String(+c.toPrecision(15)) : String(c);
+    return (sep === '\t' ? /[\t"\n\r]/ : new RegExp(`[${sep === ',' ? ',' : ';'}"\\n\\r]|^\\s|\\s$`)).test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }).join(sep)).join('\r\n');
 
   /** Zona de lectura mecánica (MRZ) de DUI, carné o pasaporte (TD1 y TD3), con dígitos verificadores */
   S.parseMrz = function (text) {
