@@ -1,6 +1,6 @@
 {
-  "versionCode": 56,
-  "versionName": "1.38.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.38.0/torogoz.apk",
-  "notas": "1.38.0: Sin NFC: leer y crear códigos QR con la cámara como alternativa"
+  "versionCode": 57,
+  "versionName": "1.39.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.39.0/torogoz.apk",
+  "notas": "1.39.0: Collage recorta cada foto alrededor de las caras"
 }
