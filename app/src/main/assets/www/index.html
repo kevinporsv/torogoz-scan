@@ -1875,7 +1875,7 @@ async function processFiles(files, opts = {}) {
         continue;
       }
       // hoja ondulada: se alisa con IA de una vez (se puede apagar en Ajustes)
-      items.push(newItem({ src, auto, flat, more, pts: (auto || FULL()).slice(), ai: !!(auto && hasAI() && isWavy(auto) && modelReady('uvdoc')) }));
+      items.push(newItem({ src, auto, flat, more, pts: (auto || FULL()).slice(), ai: auto && hasAI() && isWavy(auto) && modelReady('uvdoc') ? true : undefined }));
       if (auto && hasAI() && isWavy(auto) && !modelReady('uvdoc') && !store.get('aiHint', false)) { store.set('aiHint', true); toast('Esta hoja viene ondulada: en Ajustes de la página puedes alisarla con IA.'); }
     } catch (e) {
       toast(`No se pudo abrir la foto ${i + 1}: ${e.message || e}`);
@@ -2051,7 +2051,20 @@ function isWavy(n) {
   return false;
 }
 function hasAI() { try { return !!(window.AndroidBridge && AndroidBridge.hasUnwarp && AndroidBridge.hasUnwarp() === 'si'); } catch (e) { return false; } }
-async function aiWarp(m, it) {
+/** Qué tan curva está la hoja según la malla de UVDoc: con una foto plana (aunque esté inclinada) las filas
+    y columnas de la malla son líneas rectas; si la hoja está pandeada se doblan. Devuelve la desviación (0..1). */
+function gridCurv(g) {
+  const GW = 31, GH = 45, N = GW * GH, dev = (idx) => {
+    const ax = g[idx[0]], ay = g[N + idx[0]], dx = g[idx[idx.length - 1]] - ax, dy = g[N + idx[idx.length - 1]] - ay, L2 = dx * dx + dy * dy || 1e-9;
+    let m = 0; for (const k of idx) m = Math.max(m, Math.abs((g[k] - ax) * dy - (g[N + k] - ay) * dx)); return m / L2;
+  };
+  const p90 = a => a.sort((x, y) => x - y)[Math.floor(a.length * 0.9)];
+  const rows = [], cols = [];
+  for (let i = 2; i < GH - 2; i++) rows.push(dev(Array.from({ length: GW }, (_, j) => i * GW + j)));
+  for (let j = 2; j < GW - 2; j++) cols.push(dev(Array.from({ length: GH }, (_, i) => i * GW + j)));
+  return Math.max(p90(rows), p90(cols));
+}
+async function aiWarp(m, it, soloCurva) {
   if (!hasAI() || !modelReady('uvdoc')) return null;
   const W = m.cols, H = m.rows, n = it.pts.length >= 16 ? it.pts : it.pts.concat(S.midsFor(it.pts));
   let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
@@ -2071,8 +2084,10 @@ async function aiWarp(m, it) {
       const c = document.createElement('canvas'); cv.imshow(c, sm); sm.delete();
       g = JSON.parse(await natCall('unwarpGrid', await toB64(await toBlob(c, 'image/jpeg', 0.92), 1000)));
       if (!Array.isArray(g) || g.length !== 2 * 45 * 31) return null;
-      it._aiG = g; it._aiK = key;
+      it._aiG = g; it._aiK = key; it._aiC = gridCurv(g);
     }
+    // en automático solo se alisa si la hoja de verdad está pandeada (plana o solo inclinada: se deja igual)
+    if (soloCurva && !(it._aiC > 0.0095)) return null;
     let [ow, oh] = S.warpSize(n, W, H);
     const lim = Math.min(1, S.MAX_SIDE / Math.max(ow, oh));
     return S.applyGrid(cv, crop, g, ow * lim, oh * lim);
@@ -2082,6 +2097,8 @@ async function warpedRot(it, maxSide) {
   const m = await srcMat(it, maxSide);
   let w = null;
   if (it.ai && !(it.shape && it.shape.length >= 6)) { try { w = await aiWarp(m, it); } catch (e) { w = null; } }
+  // «Mejorado» endereza solo los papeles pandeados (recibos, hojas dobladas) si el modelo ya está descargado
+  else if (it.filter === 'mejorado' && it.ai !== false && !(it.shape && it.shape.length >= 6) && hasAI()) { try { w = await aiWarp(m, it, true); } catch (e) { w = null; } it._autoAi = !!w; }
   if (!w) w = it.shape && it.shape.length >= 6 ? S.shapeCrop(cv, m, it.shape) : S.warp(cv, m, it.pts);
   m.delete();
   if (!it.shape && it.corners !== false) { try { S.cleanEdges(cv, w); S.fillCorners(cv, w); } catch (e) {} }
@@ -2149,6 +2166,8 @@ async function renderItem(i) {
   // libera vistas lejanas para no gastar memoria
   batch.items.forEach((o, k) => { if (Math.abs(k - cur) > 3 && o.prev) { o.prev.width = o.prev.height = 0; o.prev = null; o.shown = 0; } });
 }
+/** Al entrar o salir de «Mejorado» puede cambiar el alisado automático: hay que volver a enderezar. */
+function autoFlatGeo(it, f) { return it.ai === undefined && (f === 'mejorado' || it.filter === 'mejorado') && hasAI() && modelReady('uvdoc'); }
 function touch(it, geometry) {
   it.dirty = true; it.ver++;
   if (geometry && it.prev) { it.prev.width = it.prev.height = 0; it.prev = null; }
@@ -2193,14 +2212,14 @@ function renderChips() {
   for (const [k, label] of S.FILTERS) {
     const b = document.createElement('button');
     b.textContent = label; b.setAttribute('aria-pressed', String(k === it.filter));
-    b.onclick = () => { if (it.filter === k) return; it.filter = k; touch(it, false); updateHeader(); renderAround(); if (!$('adjPanel').hidden) showAdj(); };
+    b.onclick = () => { if (it.filter === k) return; const g = autoFlatGeo(it, k); it.filter = k; touch(it, g); updateHeader(); renderAround(); if (!$('adjPanel').hidden) showAdj(); };
     box.append(b);
     if (k === it.filter) requestAnimationFrame(() => b.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   }
 }
 $('rvAll').onclick = () => {
   const f = batch.items[cur].filter;
-  for (const it of batch.items) if (it.filter !== f) { it.filter = f; touch(it, false); }
+  for (const it of batch.items) if (it.filter !== f) { const g = autoFlatGeo(it, f); it.filter = f; touch(it, g); }
   const name = S.FILTERS.find(x => x[0] === f)[1];
   toast(`Filtro «${name}» aplicado a las ${batch.items.length} páginas`);
   updateHeader(); renderAround();
@@ -2249,7 +2268,7 @@ $('rvSave').onclick = async () => {
       const thumb = await toBlob(scaledCanvas(c, ow, oh, 360), 'image/jpeg', 0.8);
       c.width = c.height = 0;
       const id = it.pageId || uid();
-      await db.put('pages', { id, docId: curDoc.id, blob, thumb, w: ow, h: oh, kind: bn ? 'bn' : 'jpg', src: it.src, pts: it.pts, auto: it.auto, filter: it.filter, rot: it.rot || 0, mirror: !!it.mirror, noInk: !!it.noInk, fixBook: !!it.fixBook, noFing: !!it.noFing, noGlare: !!it.noGlare, ai: !!it.ai, corners: it.corners !== false, fint: it.fint == null ? 100 : it.fint, shape: it.shape || null, adj: it.adj, ann: it.ann || [] });
+      await db.put('pages', { id, docId: curDoc.id, blob, thumb, w: ow, h: oh, kind: bn ? 'bn' : 'jpg', src: it.src, pts: it.pts, auto: it.auto, filter: it.filter, rot: it.rot || 0, mirror: !!it.mirror, noInk: !!it.noInk, fixBook: !!it.fixBook, noFing: !!it.noFing, noGlare: !!it.noGlare, ai: it.ai === true ? true : it.ai === false ? false : undefined, corners: it.corners !== false, fint: it.fint == null ? 100 : it.fint, shape: it.shape || null, adj: it.adj, ann: it.ann || [] });
       if (!it.pageId) { curDoc.pages.push(id); it.pageId = id; }
       it.dirty = false;
     }
@@ -2274,7 +2293,7 @@ async function editPages(startId) {
   const editable = list.filter(p => p.src);
   const start = editable.findIndex(p => p.id === startId);
   if (start < 0) { toast('Esta página se escaneó con una versión anterior y no guarda la foto original. Escanéala de nuevo para poder editarla.'); return; }
-  openReview(editable.map(p => newItem({ pageId: p.id, src: p.src, auto: p.auto || null, pts: (p.pts || FULL()).slice(), filter: p.filter || 'original', rot: p.rot || 0, mirror: !!p.mirror, noInk: !!p.noInk, fixBook: !!p.fixBook, noFing: !!p.noFing, noGlare: !!p.noGlare, ai: !!p.ai, corners: p.corners !== false, fint: p.fint == null ? 100 : p.fint, shape: p.shape || null, adj: Object.assign({ b: 0, c: 0, s: 0 }, p.adj), ann: JSON.parse(JSON.stringify(p.ann || [])), dirty: false })), start, true);
+  openReview(editable.map(p => newItem({ pageId: p.id, src: p.src, auto: p.auto || null, pts: (p.pts || FULL()).slice(), filter: p.filter || 'original', rot: p.rot || 0, mirror: !!p.mirror, noInk: !!p.noInk, fixBook: !!p.fixBook, noFing: !!p.noFing, noGlare: !!p.noGlare, ai: p.ai === true ? true : p.ai === false ? false : undefined, corners: p.corners !== false, fint: p.fint == null ? 100 : p.fint, shape: p.shape || null, adj: Object.assign({ b: 0, c: 0, s: 0 }, p.adj), ann: JSON.parse(JSON.stringify(p.ann || [])), dirty: false })), start, true);
 }
 
 /* ---------- Marcas sobre la página (firma, texto, lápiz, resaltador, tapar, sellos, borrador) ----------
@@ -2362,7 +2381,7 @@ function showAdj() {
   for (const k of ['B', 'C', 'S']) { $('adj' + k).value = a[k.toLowerCase()]; $('adj' + k + 'o').textContent = a[k.toLowerCase()]; }
   const fi = it.fint == null ? 100 : it.fint; $('adjF').value = fi; $('adjFo').textContent = fi + '%'; $('adjFRow').hidden = it.filter === 'original';
   $('adjCorner').checked = it.corners !== false; $('adjCorner').closest('label').hidden = !!it.shape;
-  $('adjMirror').checked = !!it.mirror; $('adjInk').checked = !!it.noInk; $('adjBook').checked = !!it.fixBook; $('adjAi').checked = !!it.ai; $('adjAiL').hidden = !hasAI() || !!it.shape; $('adjFing').checked = !!it.noFing; $('adjGlare').checked = !!it.noGlare;
+  $('adjMirror').checked = !!it.mirror; $('adjInk').checked = !!it.noInk; $('adjBook').checked = !!it.fixBook; $('adjAi').checked = it.ai === true || (it.ai !== false && it.filter === 'mejorado' && !!it._autoAi); $('adjAiL').hidden = !hasAI() || !!it.shape; $('adjFing').checked = !!it.noFing; $('adjGlare').checked = !!it.noGlare;
 }
 $('rvAdj').onclick = () => { const p = $('adjPanel'); p.hidden = !p.hidden; if (!p.hidden) showAdj(); };
 $('adjClose').onclick = () => { $('adjPanel').hidden = true; };

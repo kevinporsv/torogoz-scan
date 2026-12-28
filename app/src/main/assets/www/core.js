@@ -1264,7 +1264,7 @@
       const base = denoise(cv, rgb, sig);
       rgb.delete();
       const opts = {
-        mejorado: { shadow: 1.0, sat: 1.15, wb: 0.7, maxGain: 2.5, white: true, sharpen: noisy ? 0.2 : 0.4 },
+        mejorado: { shadow: 1.0, sat: 1.15, wb: 0.7, maxGain: 2.5, white: true, sharpen: noisy ? 0.3 : 0.6 },
         sombras: { shadow: 1.0, sat: 1.0, wb: 0.6, maxGain: 2.0, white: true, sharpen: noisy ? 0 : 0.2 },
         pizarra: { shadow: 1.0, sat: 1.7, wb: 0.9, maxGain: 3.0, sharpen: noisy ? 0.2 : 0.5 },
         contraste: { shadow: 1.0, sat: 1.1, wb: 0.7, maxGain: 3.0, white: true, sharpen: noisy ? 0.3 : 0.6 },
