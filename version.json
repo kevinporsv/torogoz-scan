@@ -1,6 +1,6 @@
 {
-  "versionCode": 61,
-  "versionName": "1.43.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.43.0/torogoz.apk",
-  "notas": "1.43.0: Buscar fotos por lo que se ve (ML Kit image labeling, en español)"
+  "versionCode": 62,
+  "versionName": "1.44.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.44.0/torogoz.apk",
+  "notas": "1.44.0: Texto de la página: leer letra a mano o borrosa con el lector preciso"
 }
