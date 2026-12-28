@@ -7887,6 +7887,7 @@ Object.assign(EXTRA_OPTS, {
       [['b', 'Brillo', -50, 50], ['c', 'Contraste', -50, 50], ['s', 'Color', -80, 80], ['sharp', 'Nitidez', 0, 100]].map(([k2, l, a, b]) => `<label class="sdrow" style="margin-top:4px"><span>${l}</span><input type="range" id="if_${k2}" min="${a}" max="${b}" value="${o[k2]}" aria-label="${l}"></label>`).join('');
     for (const b of $('ifF').children) b.onclick = () => { o.flt = b.dataset.v; for (const x of $('ifF').children) x.setAttribute('aria-pressed', String(x === b)); itPreview(); };
     for (const k2 of ['b', 'c', 's', 'sharp']) $('if_' + k2).oninput = e => { o[k2] = +e.target.value; clearTimeout(IT.t); IT.t = setTimeout(itPreview, 120); };
+    if (NAT && AndroidBridge.superRes) { box.insertAdjacentHTML('beforeend', `<label class="chk" id="ifAiL" ${o.flt === 'restore' ? '' : 'hidden'}><svg class="ic s" aria-hidden="true"><use href="#i-wand"/></svg><span>Recuperar detalle con IA al guardar (más lento)</span><input type="checkbox" id="ifAi" role="switch" ${o.ai !== false ? 'checked' : ''}></label>`); $('ifAi').onchange = e => o.ai = e.target.checked; for (const b of $('ifF').children) b.addEventListener('click', () => $('ifAiL').hidden = o.flt !== 'restore'); }
     itPreview();
   },
   iwm(box, o) {
@@ -7926,6 +7927,7 @@ Object.assign(EXTRA_OPTS, {
       (o.mode === 'preset' ? optBox('Tamaño (lado más largo)', segHtml('irP', [['1080', 'Redes<br>1080'], ['1600', 'WhatsApp<br>1600'], ['2048', 'Web<br>2048'], ['3840', '4K<br>3840']], o.preset)) : '') +
       (o.mode === 'pct' ? `<label class="sdrow" style="margin-top:10px"><span>Tamaño</span><span style="display:flex;gap:8px;align-items:center"><input type="range" id="irPc" min="10" max="200" step="5" value="${o.pct}" aria-label="Porcentaje" style="flex:1"><output id="irPo" style="min-width:3.2em;text-align:right;font-weight:700">${o.pct} %</output></span></label>` : '') +
       (o.mode === 'px' ? `<div class="opt"><b>Máximo en píxeles (se conserva la forma)</b><div class="fgrid"><span>Ancho</span><input id="irW" class="inp" type="number" min="16" max="10000" inputmode="numeric"><span>Alto</span><input id="irH" class="inp" type="number" min="16" max="10000" inputmode="numeric"></div></div>` : '');
+    if (NAT && AndroidBridge.superRes) { box.insertAdjacentHTML('beforeend', `<label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-wand"/></svg><span>Al agrandar, usar IA para que quede nítida</span><input type="checkbox" id="irAi" role="switch" ${o.ai !== false ? 'checked' : ''}></label>`); $('irAi').onchange = e => o.ai = e.target.checked; }
     bindSeg('irM', 'mode', renderToolOpts); if ($('irP')) bindSeg('irP', 'preset');
     if ($('irPc')) $('irPc').oninput = e => { o.pct = +e.target.value; $('irPo').textContent = o.pct + ' %'; };
     if ($('irW')) { const f = PT.full || {}; $('irW').value = o.w || f.w || ''; $('irH').value = o.h || f.h || ''; $('irW').oninput = e => o.w = +e.target.value; $('irH').oninput = e => o.h = +e.target.value; }
@@ -7969,10 +7971,34 @@ Object.assign(EXTRA_GO, {
     const ext = itExt(f); const it = upItem(c, out, `${nm} (editada).${ext}`, await itBlob(out, ext, 0.94)); unbusy(); upOpen([it]);
   },
   async iblur(T, f, o, nm) { return EXTRA_GO.imark(T, f, o, nm); },
-  async ifilter(T, f, o, nm) { return itBatch(c => itFilter(c, o), '(filtro)'); },
+  async ifilter(T, f, o, nm) {
+    // «Foto vieja o borrosa»: además, el modelo de ampliar recupera detalle (misma medida)
+    const ai = o.flt === 'restore' && o.ai !== false && NAT && AndroidBridge.superRes && (modelReady('esrgan') || (unbusy(), await ensureModel('esrgan')));
+    busy(ai ? 'Restaurando…' : 'Preparando…');
+    return itBatch(async (c, full, i) => {
+      const r = itFilter(c, o); if (!ai) return r;
+      const small = r.width * r.height <= 1.2e6, P = small ? { s: 1 } : upPlan({ what: 'fix' }, r.width, r.height), inp = small ? r : scaledCanvasTo(r, P.inW, P.inH), pre = PT.files.length > 1 ? `Foto ${i + 1} de ${PT.files.length}: ` : '';
+      try { const x = await upRun(inp, 'esrgan', P.s, (a, b) => { $('busyTxt').textContent = `${pre}recuperando detalle… ${Math.round(a / b * 100)} %`; }); if (x.width !== r.width || x.height !== r.height) { const y = scaledCanvasTo(x, r.width, r.height); x.width = 0; if (inp !== r) r.width = 0; return y; } r.width = 0; return x; }
+      catch (e) { return r; } finally { if (inp !== r) inp.width = 0; }
+    }, '(filtro)');
+  },
   async iwm(T, f, o, nm) { if (!o.logo && !(o.text || '').trim()) { unbusy(); return toast('Escribe un texto o elige un logo.'); } return itBatch(c => itWatermark(c, o), '(marca)'); },
   async iframe(T, f, o, nm) { return itBatch(c => itFrame(c, o), '(marco)', o.rad > 0 ? 'png' : null); },
-  async iresize(T, f, o, nm) { return itBatch((c, full) => itResize(c, o, full), '(tamaño)'); },
+  async iresize(T, f, o, nm) {
+    // al agrandar, el modelo de ampliar evita que quede borrosa o pixelada
+    const want = o.ai !== false && NAT && AndroidBridge.superRes;
+    let ai = false;
+    return itBatch(async (c, full, i) => {
+      const r0 = itResize(c, o, full), k = r0.width / c.width;
+      if (!want || k < 1.15) return r0;
+      if (!ai) { if (!modelReady('esrgan')) { unbusy(); if (!(await ensureModel('esrgan'))) { busy('Agrandando…'); return r0; } busy('Agrandando…'); } ai = true; }
+      // entra la foto original (no se achica antes); el modelo tarda según los píxeles de entrada: como mucho 1.5 MP
+      const s = k > 2.2 ? 4 : 2, lim = Math.min(1, r0.width * 1.6 / s / c.width, Math.sqrt(1.5e6 / (c.width * c.height)));
+      const inp = lim < 1 ? scaledCanvasTo(c, Math.max(16, Math.round(c.width * lim)), Math.max(16, Math.round(c.height * lim))) : c, pre = PT.files.length > 1 ? `Foto ${i + 1} de ${PT.files.length}: ` : '';
+      try { const x = await upRun(inp, 'esrgan', s, (a, b) => { $('busyTxt').textContent = `${pre}agrandando con IA… ${Math.round(a / b * 100)} %`; }); const out = scaledCanvasTo(x, r0.width, r0.height); x.width = 0; r0.width = 0; return out; }
+      catch (e) { return r0; } finally { if (inp !== c) inp.width = 0; }
+    }, '(tamaño)');
+  },
   async iupscale(T, f, o, nm) {
     if (!(NAT && AndroidBridge.superRes)) { unbusy(); return toast('Esta función necesita la app instalada en el teléfono.'); }
     const key = upPlan(o, 1000, 1000).key;
@@ -8024,7 +8050,7 @@ async function itBatch(fn, tag, forceExt, plainName, q, view = true) {
   for (let i = 0; i < PT.files.length; i++) {
     const f = PT.files[i];
     $('busyTxt').textContent = PT.files.length > 1 ? `Foto ${i + 1} de ${PT.files.length}…` : (view ? 'Preparando…' : 'Guardando…'); await frame();
-    const c = await itCanvas(f, 99999); const r = fn(c, { w: c.width, h: c.height });
+    const c = await itCanvas(f, 99999); const r = await fn(c, { w: c.width, h: c.height }, i);
     const ext = forceExt || itExt(f), filename = `${baseName(f.name)}${tag ? ' ' + tag : ''}.${ext}`, data = await itBlob(r, ext, q ?? 0.93);
     out.push(view ? upItem(c, r, filename, data) : { filename, data });
   }
