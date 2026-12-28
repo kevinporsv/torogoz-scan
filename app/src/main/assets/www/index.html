@@ -314,7 +314,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
 <div class="fbody"><p class="note" style="margin:0 0 6px">Todo se hace en tu teléfono, sin subir tus fotos a internet.</p>
 <label class="btn ptile wide" for="sdIn"><svg class="ic" aria-hidden="true"><use href="#i-studio"/></svg><span><b>Estudio de fotos</b><small>Quita el fondo, pon sombra y deja la foto lista para vender</small></span></label>
 <h3 class="pgh">Editar</h3><div class="ptg"><button class="ptile" data-tool="icrop"><svg class="ic" aria-hidden="true"><use href="#i-crop"/></svg><b>Recortar y girar</b><small>Libre o 1:1, 16:9…</small></button><button class="ptile" data-tool="imark"><svg class="ic" aria-hidden="true"><use href="#i-pen"/></svg><b>Texto y dibujo</b><small>Escribe, dibuja, sellos</small></button><button class="ptile" data-tool="iblur"><svg class="ic" aria-hidden="true"><use href="#i-eye-off"/></svg><b>Difuminar o tapar</b><small>Caras, placas, datos</small></button><button class="ptile" data-tool="ifilter"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg><b>Filtros y luz</b><small>Mejorar, B/N, sepia</small></button><button class="ptile" data-tool="iwm"><svg class="ic" aria-hidden="true"><use href="#i-drop2"/></svg><b>Marca de agua</b><small>Texto o logo</small></button><button class="ptile" data-tool="iframe"><svg class="ic" aria-hidden="true"><use href="#i-frame"/></svg><b>Marco y esquinas</b><small>Borde y redondeo</small></button></div>
-<h3 class="pgh">Convertir y optimizar</h3><div class="ptg"><button class="ptile" data-tool="iresize"><svg class="ic" aria-hidden="true"><use href="#i-resize"/></svg><b>Cambiar tamaño</b><small>Píxeles o porcentaje</small></button><button class="ptile" data-tool="icompress"><svg class="ic" aria-hidden="true"><use href="#i-weight"/></svg><b>Comprimir</b><small>Hasta el peso que elijas</small></button><button class="ptile" data-tool="iconvert"><svg class="ic" aria-hidden="true"><use href="#i-jpg"/></svg><b>Convertir</b><small>JPG, PNG, WEBP o PDF</small></button><button class="ptile" data-tool="istrip"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><b>Quitar datos ocultos</b><small>Ubicación y teléfono</small></button><button class="ptile" data-tool="iupscale"><svg class="ic" aria-hidden="true"><use href="#i-wand"/></svg><b>Mejorar con IA</b><small>Ampliar o limpiar fotos</small></button><button class="ptile" data-x="restore"><svg class="ic" aria-hidden="true"><use href="#i-wand"/></svg><b>Foto vieja o borrosa</b><small>Color, nitidez y grano</small></button><button class="ptile" data-x="dup"><svg class="ic" aria-hidden="true"><use href="#i-copies"/></svg><b>Fotos parecidas</b><small>Quédate con la mejor</small></button></div>
+<h3 class="pgh">Convertir y optimizar</h3><div class="ptg"><button class="ptile" data-tool="iresize"><svg class="ic" aria-hidden="true"><use href="#i-resize"/></svg><b>Cambiar tamaño</b><small>Píxeles o porcentaje</small></button><button class="ptile" data-tool="icompress"><svg class="ic" aria-hidden="true"><use href="#i-weight"/></svg><b>Comprimir</b><small>Hasta el peso que elijas</small></button><button class="ptile" data-tool="iconvert"><svg class="ic" aria-hidden="true"><use href="#i-jpg"/></svg><b>Convertir</b><small>JPG, PNG, WEBP o PDF</small></button><button class="ptile" data-tool="istrip"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><b>Quitar datos ocultos</b><small>Ubicación y teléfono</small></button><button class="ptile" data-tool="iupscale"><svg class="ic" aria-hidden="true"><use href="#i-wand"/></svg><b>Mejorar con IA</b><small>Ampliar o limpiar fotos</small></button><button class="ptile" data-tool="icolor"><svg class="ic" aria-hidden="true"><use href="#i-drop"/></svg><b>Colorear foto</b><small>Fotos en blanco y negro</small></button><button class="ptile" data-x="restore"><svg class="ic" aria-hidden="true"><use href="#i-wand"/></svg><b>Foto vieja o borrosa</b><small>Color, nitidez y grano</small></button><button class="ptile" data-x="dup"><svg class="ic" aria-hidden="true"><use href="#i-copies"/></svg><b>Fotos parecidas</b><small>Quédate con la mejor</small></button></div>
 <h3 class="pgh">Varias fotos</h3><div class="ptg"><button class="ptile" data-tool="icollage"><svg class="ic" aria-hidden="true"><use href="#i-collage"/></svg><b>Collage</b><small>De 2 a 9 fotos</small></button></div></div>
 </section>
 
@@ -2002,6 +2002,7 @@ const MODELS = {
   swin2sr: { name: 'Mejorar fotos: natural', mb: 54, what: 'Amplía fotos pequeñas con el resultado más fiel. Lento: solo fotos chicas.' },
   sam2: { name: 'Seleccionar tocando con IA', mb: 71, what: 'Tocas un objeto y se selecciona con bordes precisos, sin llevarse lo de al lado. Analiza cada foto una vez (unos 5 s).' },
   lama: { name: 'Borrador mágico: máximo', mb: 208, what: 'El mejor relleno, también en zonas grandes y al quitar personas. Unos 8 segundos.' },
+  ddcolor: { name: 'Colorear fotos', mb: 130, what: 'Da color a fotos en blanco y negro o descoloridas. Unos segundos por foto.' },
   docori: { name: 'Girar páginas solas', mb: 7, what: 'Si escaneas una hoja de lado o de cabeza, la endereza sola. Solo gira cuando está segura.' },
   texto: { name: 'Lector de texto preciso', mb: 35, what: 'Lee mejor recibos, letra pequeña, gastada o inclinada, con tildes y ñ. Se usa en todo lo que lee texto; tarda unos segundos más.' }
 };
@@ -7580,6 +7581,7 @@ Object.assign(TOOLDEF, {
   iconvert: Object.assign({ title: 'Convertir', help: 'Cambia el formato de las fotos, o júntalas en un PDF.', multi: true, go: 'Convertir' }, IMG_ONE),
   istrip: Object.assign({ title: 'Quitar datos ocultos', help: 'Borra la ubicación GPS, el modelo del teléfono y la fecha que guardan las fotos. La imagen no cambia.', multi: true, go: 'Guardar fotos' }, IMG_ONE),
   iupscale: Object.assign({ title: 'Mejorar con IA', help: 'Limpia ruido y desenfoque, o amplía fotos pequeñas. No es para documentos ni códigos: la IA puede cambiar letras y números.', multi: true, go: 'Mejorar fotos' }, IMG_ONE),
+  icolor: Object.assign({ title: 'Colorear foto', help: 'Da color a fotos en blanco y negro o descoloridas, dentro del teléfono. Los colores los imagina la IA: pueden no ser los reales.', multi: true, go: 'Colorear' }, IMG_ONE),
   icollage: Object.assign({ title: 'Collage', help: 'Elige de 2 a 9 fotos para juntarlas en una sola.', multi: true, min: 2, max: 9, go: 'Crear collage' }, IMG_ONE)
 });
 const IT = { cache: new Map() };
@@ -7841,6 +7843,38 @@ async function textSafe(src, ai, msg) {
   return { c: out, txt: true };
 }
 const TXT_NOTE = 'Tiene texto: se usó la mejora que no cambia letras.';
+/** Colorear con DDColor: el modelo da el color (a, b de Lab) a 512×512 y se junta con la luz original
+    a tamaño completo, así no se pierde nitidez. k: cuánto color (0.7 suave … 1.3 vivo). */
+async function colorizeCanvas(c, k = 1) {
+  if (!cv) await cvP;
+  const W = c.width, H = c.height, src = cv.imread(c), rgb = new cv.Mat(); cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB); src.delete();
+  const f = new cv.Mat(); rgb.convertTo(f, cv.CV_32FC3, 1 / 255); rgb.delete();
+  const lab = new cv.Mat(); cv.cvtColor(f, lab, cv.COLOR_RGB2Lab);
+  // entrada: gris de 512 rehecho desde L (a = b = 0)
+  const s = new cv.Mat(); cv.resize(f, s, new cv.Size(512, 512), 0, 0, cv.INTER_AREA); f.delete();
+  const sl = new cv.Mat(); cv.cvtColor(s, sl, cv.COLOR_RGB2Lab); s.delete();
+  const d = sl.data32F; for (let i = 0; i < 512 * 512; i++) { d[3 * i + 1] = 0; d[3 * i + 2] = 0; }
+  const g = new cv.Mat(); cv.cvtColor(sl, g, cv.COLOR_Lab2RGB); sl.delete();
+  const gd = g.data32F, inp = new Float32Array(3 * 512 * 512), N = 512 * 512;
+  for (let i = 0; i < N; i++) { inp[i] = gd[3 * i]; inp[N + i] = gd[3 * i + 1]; inp[2 * N + i] = gd[3 * i + 2]; }
+  g.delete();
+  const b64in = bytesToB64(new Uint8Array(inp.buffer));
+  let outB64;
+  try { outB64 = await natCall('colorize', b64in); } catch (e) { lab.delete(); throw e; }
+  const ob = Uint8Array.from(atob(outB64), ch => ch.charCodeAt(0)), ab = new Float32Array(ob.buffer);
+  const abm = new cv.Mat(512, 512, cv.CV_32FC2), am = abm.data32F;
+  for (let i = 0; i < N; i++) { am[2 * i] = ab[i] * k; am[2 * i + 1] = ab[N + i] * k; }
+  const abf = new cv.Mat(); cv.resize(abm, abf, new cv.Size(W, H), 0, 0, cv.INTER_LINEAR); abm.delete();
+  const ld = lab.data32F, af = abf.data32F;
+  for (let i = 0, n = W * H; i < n; i++) { ld[3 * i + 1] = af[2 * i]; ld[3 * i + 2] = af[2 * i + 1]; }
+  abf.delete();
+  const out = new cv.Mat(); cv.cvtColor(lab, out, cv.COLOR_Lab2RGB); lab.delete();
+  const u8 = new cv.Mat(); out.convertTo(u8, cv.CV_8UC3, 255); out.delete();
+  const rgba = new cv.Mat(); cv.cvtColor(u8, rgba, cv.COLOR_RGB2RGBA); u8.delete();
+  const oc = document.createElement('canvas'); oc.width = W; oc.height = H; cv.imshow(oc, rgba); rgba.delete();
+  return oc;
+}
+function bytesToB64(u) { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 async function upRun(c, key, s, prog) {
   const id = 'sr' + (++upSeq); if (prog) upProg[id] = prog;
   try {
@@ -8040,6 +8074,12 @@ Object.assign(EXTRA_OPTS, {
   },
   imark() { itPreview(); },
   iblur() { itPreview(); },
+  icolor(box, o) {
+    o.k = o.k || 1;
+    box.innerHTML = optBox('Color', segHtml('icK', [['0.7', 'Suave'], ['1', 'Normal'], ['1.3', 'Vivo']], String(o.k))) +
+      '<p class="note" style="margin:6px 0 0">Unos segundos por foto. Al terminar comparas antes y después antes de guardar.</p>';
+    for (const b of $('icK').children) b.onclick = () => { o.k = +b.dataset.v; renderToolOpts(); };
+  },
   ifilter(box, o) {
     o.flt = o.flt || store.get('ifltPreset', '') || 'auto'; store.set('ifltPreset', ''); o.b = o.b || 0; o.c = o.c || 0; o.s = o.s || 0; o.sharp = o.sharp || 0;
     box.innerHTML = optBox('Filtro', `<div class="fchips" id="ifF">${FILTERS.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === o.flt}">${l}</button>`).join('')}</div>`) +
@@ -8165,6 +8205,12 @@ Object.assign(EXTRA_GO, {
       }
       catch (e) { return r0; } finally { if (inp !== c) inp.width = 0; }
     }, '(tamaño)');
+  },
+  async icolor(T, f, o, nm) {
+    if (!(NAT && AndroidBridge.colorize)) return toast('Colorear funciona en la app del teléfono.');
+    if (!modelReady('ddcolor') && !(await ensureModel('ddcolor'))) return;
+    busy('Coloreando…');
+    return itBatch(async (c, full, i) => { if (PT.files.length > 1) $('busyTxt').textContent = `Coloreando ${i + 1} de ${PT.files.length}…`; return colorizeCanvas(c, o.k || 1); }, '(color)');
   },
   async iupscale(T, f, o, nm) {
     if (!(NAT && AndroidBridge.superRes)) { unbusy(); return toast('Esta función necesita la app instalada en el teléfono.'); }

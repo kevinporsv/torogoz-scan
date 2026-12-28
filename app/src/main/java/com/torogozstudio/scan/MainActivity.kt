@@ -482,6 +482,7 @@ class MainActivity : FragmentActivity() {
             "esrgan" to ModelStore.Modelo("Mejorar fotos: nítido", "esrgan/realesr_general_x4v3_t128.onnx", "a7cd14832b3fb84623c688c841c41b829ff62873b89bdc89943e6e1a1a8420c1", 4876685L),
             "swin2sr" to ModelStore.Modelo("Mejorar fotos: natural", "swin2sr/swin2sr_realworld_x4.onnx", "987d88b356554161cbb8f67b7a8f4162cad6dc147839c344e3d5142140f25d6f", 53827735L),
             "docaligner" to ModelStore.Modelo("Bordes de documentos", "docaligner/docaligner-fastvit-sa24.onnx", "7f9f5a8935b2eb22b3ee0245d34996063f54562df390d34714af2d76928695bc", 83084930L),
+            "ddcolor" to ModelStore.Modelo("Colorear fotos", "ddcolor/ddcolor_tiny.onnx", "2d8271184b846896ba5484c9d5efb5f841d1b77a8932df73f83e5e4510629a73", 135612400L),
             "docori" to ModelStore.Modelo("Girar páginas solas", "docori/pplcnet_doc_ori.onnx", "d85b3185075afca1a83157f73eac2e52b598d72e9d47dd19cc4a2f3605e23e3f", 6715311L),
             "textodet" to ModelStore.Modelo("Lector preciso (renglones)", "ppocrv6/ppocrv6_det_small.onnx", "be0afc58e0ae9528c6acdfeedcca3be2dfdfae56ae4714e47bc7157801670d5b", 4959952L),
             "textorec" to ModelStore.Modelo("Lector preciso (letras)", "ppocrv6/ppocrv6_rec_medium_latin.onnx", "7fe44d41bb32ccb76e207288f04232a8ba75e46b50b3148c41d23d7842f89b83", 31099194L)
@@ -963,6 +964,32 @@ class MainActivity : FragmentActivity() {
                 setIntraOpNumThreads(4)   // los 4 núcleos rápidos
                 setMemoryPatternOptimization(false)
             }).also { birSes = it; birKey = clave }
+        }
+
+        /** Colorear (DDColor, Apache 2.0). Llega el gris de 512×512 como float32 [3,512,512] RGB 0..1 en base64;
+            devuelve los canales a y b de Lab, float32 [2,512,512] en base64 (la app los junta con la luz original). */
+        @JavascriptInterface fun colorize(id: String, b64: String) {
+            hiloModelos.execute {
+                try {
+                    val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
+                    val ses = sesGrande(env, "ddcolor")
+                    val by = Base64.decode(b64, Base64.DEFAULT); val n = 3 * 512 * 512
+                    if (by.size != n * 4) throw IllegalArgumentException("tamaño no válido")
+                    val fb = java.nio.ByteBuffer.wrap(by).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+                    val out = ai.onnxruntime.OnnxTensor.createTensor(env, fb, longArrayOf(1, 3, 512, 512)).use { t ->
+                        ses.run(mapOf(ses.inputNames.first() to t)).use { r ->
+                            val o = (r[0] as ai.onnxruntime.OnnxTensor).floatBuffer
+                            val bb = java.nio.ByteBuffer.allocate(o.remaining() * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN); bb.asFloatBuffer().put(o); bb.array()
+                        }
+                    }
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(Base64.encodeToString(out, Base64.NO_WRAP))})")
+                } catch (e: OutOfMemoryError) {
+                    try { birSes?.close() } catch (x: Exception) {}; birSes = null; birKey = ""
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, 'memoria')")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
         }
 
         /** Borrador mágico con IA. Llegan la zona (cuadrada) y la máscara (blanco = borrar), ambas de 512 px.
