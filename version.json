@@ -1,6 +1,6 @@
 {
-  "versionCode": 53,
-  "versionName": "1.35.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.35.0/torogoz.apk",
-  "notas": "1.35.0: Texto seguro: si la IA deforma letras (OCR antes y después, o documento borroso) se usa una mejora que no cambia letras"
+  "versionCode": 54,
+  "versionName": "1.36.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.36.0/torogoz.apk",
+  "notas": "1.36.0: Recortar al sujeto automático; Libro abierto alisa cada página con IA"
 }
