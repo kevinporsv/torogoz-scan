@@ -1,6 +1,6 @@
 {
-  "versionCode": 55,
-  "versionName": "1.37.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.37.0/torogoz.apk",
-  "notas": "1.37.0: Excel ↔ CSV o TXT con vista previa: separador, comillas, decimales, fechas, códigos como texto, ANSI/UTF-8"
+  "versionCode": 56,
+  "versionName": "1.38.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.38.0/torogoz.apk",
+  "notas": "1.38.0: Sin NFC: leer y crear códigos QR con la cámara como alternativa"
 }
