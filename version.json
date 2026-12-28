@@ -1,6 +1,6 @@
 {
-  "versionCode": 58,
-  "versionName": "1.40.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.40.0/torogoz.apk",
-  "notas": "1.40.0: Lector de texto preciso (PP-OCRv6, Apache 2.0) opcional para todo lo que lee texto"
+  "versionCode": 59,
+  "versionName": "1.41.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.41.0/torogoz.apk",
+  "notas": "1.41.0: El botón atrás del teléfono cierra Lupa, Cuentagotas, Traducir en vivo, Nivel, Brújula, Luz, Medir y Utilidades en vez de salir de la app"
 }
