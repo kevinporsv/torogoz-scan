@@ -2093,6 +2093,32 @@ async function aiWarp(m, it, soloCurva) {
     return S.applyGrid(cv, crop, g, ow * lim, oh * lim);
   } finally { crop.delete(); }
 }
+/** Quitar dedos y reflejos con IA (MI-GAN): las mismas zonas que detecta la app se rellenan con el modelo,
+    que reconstruye el papel y el texto de alrededor mejor que el relleno simple. Modifica rgb. */
+async function aiCleanPage(rgb, it) {
+  const W = rgb.cols, H = rgb.rows;
+  let m = null;
+  for (const [on, fn] of [[it.noFing, S.removeFingers], [it.noGlare, S.removeGlare]]) {
+    if (!on) continue; const x = fn(cv, rgb, true); if (!x) continue;
+    if (!m) m = x; else { cv.bitwise_or(m, x, m); x.delete(); }
+  }
+  if (!m) return true;
+  // zonas cercanas se rellenan juntas (como mucho 8 recortes)
+  const grp = new cv.Mat(), k = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(Math.max(9, W / 20 | 0), Math.max(9, W / 20 | 0)));
+  cv.dilate(m, grp, k); k.delete();
+  const lab = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat(), n = cv.connectedComponentsWithStats(grp, lab, st, ce, 8);
+  const boxes = []; for (let i = 1; i < n; i++) boxes.push([st.intAt(i, 0), st.intAt(i, 1), st.intAt(i, 2), st.intAt(i, 3), st.intAt(i, 4)]);
+  [grp, lab, st, ce].forEach(x => x.delete());
+  if (boxes.length > 8) { m.delete(); return false; }
+  const work = document.createElement('canvas'); cv.imshow(work, rgb);
+  const mc = document.createElement('canvas'); mc.width = W; mc.height = H;
+  { const id = mc.getContext('2d').createImageData(W, H), d = id.data, md = m.data; for (let i = 0; i < W * H; i++) if (md[i]) { const j = 4 * i; d[j] = d[j + 1] = d[j + 2] = d[j + 3] = 255; } mc.getContext('2d').putImageData(id, 0, 0); }
+  m.delete();
+  for (const [bx, by, bw, bh] of boxes) await aiInpaint(work, mc, 0, 0, bx, by, bw, bh, 'migan');
+  const back = cv.imread(work); cv.cvtColor(back, rgb, cv.COLOR_RGBA2RGB); back.delete();
+  work.width = mc.width = 0;
+  return true;
+}
 async function warpedRot(it, maxSide) {
   const m = await srcMat(it, maxSide);
   let w = null;
@@ -2107,7 +2133,9 @@ async function warpedRot(it, maxSide) {
   if (it.fixBook || it.noFing || it.noGlare) {
     // los arreglos trabajan en RGB
     const rgb = new cv.Mat(); cv.cvtColor(w, rgb, w.channels() === 4 ? cv.COLOR_RGBA2RGB : cv.COLOR_BGR2RGB);
-    try { if (it.noFing) S.removeFingers(cv, rgb); if (it.noGlare) S.removeGlare(cv, rgb); if (it.fixBook) S.flattenText(cv, rgb); } catch (e) {}
+    let done = false;
+    if ((it.noFing || it.noGlare) && NAT && modelReady('migan')) { try { done = await aiCleanPage(rgb, it); } catch (e) { done = false; } }
+    try { if (!done) { if (it.noFing) S.removeFingers(cv, rgb); if (it.noGlare) S.removeGlare(cv, rgb); } if (it.fixBook) S.flattenText(cv, rgb); } catch (e) {}
     const back = new cv.Mat(); cv.cvtColor(rgb, back, cv.COLOR_RGB2RGBA); rgb.delete(); w.delete(); w = back;
   }
   for (let r = 0; r < (it.rot || 0); r++) w = S.rotate(cv, w);
@@ -2427,7 +2455,7 @@ $('adjAi').addEventListener('change', async e => {
   e.target.checked = false;
   if (await ensureModel('uvdoc')) { e.target.checked = true; const it = batch.items[cur]; it.ai = true; touch(it, true); updateHeader(); renderAround(); }
 }, true);
-for (const [id, key] of [['adjAi', 'ai'], ['adjBook', 'fixBook'], ['adjFing', 'noFing'], ['adjGlare', 'noGlare']]) $(id).onchange = e => { const it = batch.items[cur]; it[key] = e.target.checked; touch(it, true); updateHeader(); renderAround(); };
+for (const [id, key] of [['adjAi', 'ai'], ['adjBook', 'fixBook'], ['adjFing', 'noFing'], ['adjGlare', 'noGlare']]) $(id).onchange = e => { const it = batch.items[cur]; it[key] = e.target.checked; if (e.target.checked && (key === 'noFing' || key === 'noGlare') && NAT && !modelReady('migan') && !store.get('fgHint', false)) { store.set('fgHint', true); toast('Para un relleno más real, descarga «Borrador mágico: bueno» en Ajustes → Modelos.'); } touch(it, true); updateHeader(); renderAround(); };
 $('adjReset').onclick = () => { const it = batch.items[cur]; it.adj = { b: 0, c: 0, s: 0 }; if (it.noInk || it.mirror || it.fixBook || it.noFing || it.noGlare || it.ai) { it.noInk = it.mirror = it.fixBook = it.noFing = it.noGlare = it.ai = false; touch(it, true); } else touch(it, false); showAdj(); updateHeader(); renderAround(); };
 $('adjAll').onclick = () => {
   const src = batch.items[cur];

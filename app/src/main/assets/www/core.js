@@ -2383,7 +2383,7 @@
 
   /* ======================= Mejoras del escaneo ======================= */
   /** Quita dedos que entran por los bordes: piel pegada al borde → se rellena con lo de alrededor */
-  S.removeFingers = function (cv, rgb) {
+  S.removeFingers = function (cv, rgb, onlyMask) {
     const W = rgb.cols, H = rgb.rows, ycc = new cv.Mat();
     cv.cvtColor(rgb, ycc, cv.COLOR_RGB2YCrCb);
     const lo = new cv.Mat(H, W, cv.CV_8UC3, new cv.Scalar(30, 138, 77)), hi = new cv.Mat(H, W, cv.CV_8UC3, new cv.Scalar(250, 178, 130));
@@ -2401,21 +2401,36 @@
     const L = lab.data32S, m = new cv.Mat(H, W, cv.CV_8U, new cv.Scalar(0)), md = m.data; let any = 0;
     for (let i = 0; i < W * H; i++) if (keep[L[i]]) { md[i] = 255; any++; }
     [skin, lab, st, ce].forEach(x => x.delete());
-    if (!any) { m.delete(); return false; }
+    if (!any) { m.delete(); return onlyMask ? null : false; }
     const k = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(15, 15)); cv.dilate(m, m, k); k.delete();
+    if (onlyMask) return m;
     cv.inpaint(rgb, m, rgb, 9, cv.INPAINT_TELEA); m.delete();
     return true;
   };
   /** Quita reflejos del flash: manchas casi blancas y sin color más claras que el papel de alrededor */
-  S.removeGlare = function (cv, rgb) {
+  S.removeGlare = function (cv, rgb, onlyMask) {
     const W = rgb.cols, H = rgb.rows, hsv = new cv.Mat(); cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
     const ch = new cv.MatVector(); cv.split(hsv, ch); const s = ch.get(1), v = ch.get(2); ch.delete(); hsv.delete();
-    const bg = new cv.Mat(); cv.blur(v, bg, new cv.Size(Math.max(15, (W / 12) | 1), Math.max(15, (W / 12) | 1)));
-    const m = new cv.Mat(H, W, cv.CV_8U, new cv.Scalar(0)), md = m.data, vd = v.data, sd = s.data, bd = bg.data; let any = 0;
-    for (let i = 0; i < W * H; i++) if (vd[i] > 240 && sd[i] < 30 && vd[i] > bd[i] + 18) { md[i] = 255; any++; }
-    [s, v, bg].forEach(x => x.delete());
-    if (any < W * H * 0.0005) { m.delete(); return false; }
-    const k = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(7, 7)); cv.dilate(m, m, k); k.delete();
+    // nivel del papel (mediana de lo que no tiene color); el reflejo es más claro que el papel, sin color y es una mancha
+    // llena (el papel blanco entre letras no cuenta: forma una zona agujereada por el texto)
+    const vd = v.data, sd = s.data, hist = new Uint32Array(256); let cnt = 0;
+    for (let i = 0; i < W * H; i++) if (sd[i] < 40) { hist[vd[i]]++; cnt++; }
+    let P = 200; if (cnt) { let acc = 0; for (let t = 0; t < 256; t++) { acc += hist[t]; if (acc >= cnt / 2) { P = t; break; } } }
+    const thr = Math.max(P + 12, 238);
+    const raw = new cv.Mat(H, W, cv.CV_8U, new cv.Scalar(0)), rd = raw.data;
+    for (let i = 0; i < W * H; i++) if (vd[i] > thr && sd[i] < 40) rd[i] = 255;
+    s.delete(); v.delete();
+    const k5 = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5)); cv.morphologyEx(raw, raw, cv.MORPH_CLOSE, k5); k5.delete();
+    const lab = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat(), n = cv.connectedComponentsWithStats(raw, lab, st, ce, 8);
+    const keep = new Uint8Array(n);
+    for (let i = 1; i < n; i++) { const a = st.intAt(i, 4), bw = st.intAt(i, 2), bh = st.intAt(i, 3); if (a > W * H * 0.002 && a / (bw * bh) > 0.6) keep[i] = 1; }
+    const L = lab.data32S, m = new cv.Mat(H, W, cv.CV_8U, new cv.Scalar(0)), md = m.data; let any = 0;
+    for (let i = 0; i < W * H; i++) if (keep[L[i]]) { md[i] = 255; any++; }
+    [raw, lab, st, ce].forEach(x => x.delete());
+    if (!any) { m.delete(); return onlyMask ? null : false; }
+    // el borde del reflejo se va apagando poco a poco: se cubre también ese halo
+    const kd = Math.max(9, Math.round(Math.min(W, H) / 40)) | 1, k = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(kd, kd)); cv.dilate(m, m, k); k.delete();
+    if (onlyMask) return m;
     cv.inpaint(rgb, m, rgb, 7, cv.INPAINT_TELEA); m.delete();
     return true;
   };
