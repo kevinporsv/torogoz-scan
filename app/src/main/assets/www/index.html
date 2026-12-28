@@ -1616,7 +1616,8 @@ let searchCache = null; // docId → texto de todas sus páginas
 async function docTexts() {
   if (searchCache) return searchCache;
   const map = new Map();
-  for (const p of await db.all('pages')) if (p.ocr && p.ocr.text) map.set(p.docId, (map.get(p.docId) || '') + '\n' + p.ocr.text);
+  // el texto leído y lo que se ve en la foto («Contiene: perro, comida…»), para buscar también fotos sin texto
+  for (const p of await db.all('pages')) if (p.ocr && (p.ocr.text || (p.ocr.labels && p.ocr.labels.length))) map.set(p.docId, (map.get(p.docId) || '') + '\n' + (p.ocr.text || '') + (p.ocr.labels && p.ocr.labels.length ? '\nContiene: ' + p.ocr.labels.join(', ') : ''));
   return (searchCache = map);
 }
 function snippet(text, q) {
@@ -3271,6 +3272,14 @@ async function ocrPage(id) {
   afterOcr(fresh);
   return fresh.ocr;
 }
+/** Qué hay en la foto de una página (ML Kit): se guarda en español junto al texto leído */
+async function labelPage(id) {
+  const p = await db.get('pages', id); if (!p || !p.blob || !AndroidBridge.labels) return;
+  let ls = [];
+  try { ls = JSON.parse(await natCall('labels', await toB64(p.blob, 640))).map(x => x[0]); } catch (e) { ls = []; }
+  const f = await db.get('pages', id); if (!f || !f.ocr) return;
+  f.ocr.labels = [...new Set(ls)]; await db.put('pages', f); searchCache = null;
+}
 /** Cola en segundo plano: lee el texto de las páginas que aún no lo tienen (primero las del documento abierto). */
 let ocrRunning = false;
 async function ocrQueue() {
@@ -3278,13 +3287,15 @@ async function ocrQueue() {
   ocrRunning = true;
   try {
     for (;;) {
-      const all = (await db.all('pages')).filter(p => p.blob && !p.ocr);
+      const all = (await db.all('pages')).filter(p => p.blob && (!p.ocr || (!p.ocr.labels && AndroidBridge.labels)));
       if (!all.length) break;
       const mine = curDoc ? all.filter(p => curDoc.pages.includes(p.id)) : [];
       const p = mine[0] || all[0];
-      if (mine.length && !$('vDoc').hidden) { $('ocrStat').hidden = false; $('ocrStat').textContent = `Leyendo el texto de las páginas… faltan ${mine.length}`; }
+      { const n = mine.filter(x => !x.ocr).length; if (n && !$('vDoc').hidden) { $('ocrStat').hidden = false; $('ocrStat').textContent = `Leyendo el texto de las páginas… faltan ${n}`; } else $('ocrStat').hidden = true; }
+      if (p.ocr) { await labelPage(p.id); await new Promise(r => setTimeout(r, 100)); continue; }
       try { await ocrPage(p.id); }
       catch (e) { const f = await db.get('pages', p.id); if (f) { f.ocr = { v: 1, text: '', lines: [], codes: [], error: String(e.message || e) }; await db.put('pages', f); } }
+      await labelPage(p.id);
       await new Promise(r => setTimeout(r, 150));
     }
   } finally {

@@ -98,6 +98,33 @@ class MainActivity : FragmentActivity() {
     private var voz: android.speech.tts.TextToSpeech? = null
     private var vozLista = false
     private val lectorTexto by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    /** Qué hay en la foto (ML Kit, unas 400 cosas: perro, comida, carro, documento…), traducido al español */
+    private val etiquetador by lazy { com.google.mlkit.vision.label.ImageLabeling.getClient(com.google.mlkit.vision.label.defaults.ImageLabelerOptions.Builder().setConfidenceThreshold(0.7f).build()) }
+    private val traducEtiq by lazy { getSharedPreferences("etiquetas_es", MODE_PRIVATE) }
+    private fun etiquetasEs(ingles: List<String>): List<String> {
+        val faltan = ingles.filter { traducEtiq.getString(it, null) == null }
+        if (faltan.isNotEmpty()) try {
+            val tr = com.google.mlkit.nl.translate.Translation.getClient(com.google.mlkit.nl.translate.TranslatorOptions.Builder()
+                .setSourceLanguage(com.google.mlkit.nl.translate.TranslateLanguage.ENGLISH).setTargetLanguage(com.google.mlkit.nl.translate.TranslateLanguage.SPANISH).build())
+            try {
+                Tasks.await(tr.downloadModelIfNeeded(), 60, java.util.concurrent.TimeUnit.SECONDS)
+                val ed = traducEtiq.edit()
+                for (e in faltan) ed.putString(e, Tasks.await(tr.translate(e), 10, java.util.concurrent.TimeUnit.SECONDS).lowercase())
+                ed.apply()
+            } finally { tr.close() }
+        } catch (e: Exception) { /* sin traducción todavía: se guardan en inglés y se reintenta otra vez */ }
+        return ingles.map { traducEtiq.getString(it, null) ?: it.lowercase() }
+    }
+    private fun etiquetar(img: InputImage): JSONArray {
+        val out = JSONArray()
+        try {
+            val ls = Tasks.await(etiquetador.process(img), 15, java.util.concurrent.TimeUnit.SECONDS)
+            val en = ls.sortedByDescending { it.confidence }.take(8).map { it.text }
+            val es = etiquetasEs(en)
+            for (i in en.indices) out.put(JSONArray().put(es[i]).put(en[i]))
+        } catch (e: Exception) {}
+        return out
+    }
     /** Lector preciso (PP-OCRv6): se abre la primera vez que se usa y se cierra si falta memoria */
     @Volatile private var lectorFino: LectorFino? = null
     @Synchronized private fun lectorPreciso(): LectorFino {
@@ -182,7 +209,7 @@ class MainActivity : FragmentActivity() {
         // Pide a Google Play los modelos de texto y códigos (solo se descargan una vez)
         try {
             ModuleInstall.getClient(this).installModules(
-                ModuleInstallRequest.newBuilder().addApi(lectorTexto).addApi(lectorCodigos).build()
+                ModuleInstallRequest.newBuilder().addApi(lectorTexto).addApi(lectorCodigos).addApi(etiquetador).build()
             )
         } catch (e: Throwable) { }
 
@@ -770,6 +797,20 @@ class MainActivity : FragmentActivity() {
 
         /** Igual que ocr, pero con el lector preciso (PP-OCRv6), si ya está descargado */
         @JavascriptInterface fun ocrFine(id: String, b64: String) = scan(id, b64, true, true)
+
+        /** Qué hay en la foto: [[español, inglés], …] */
+        @JavascriptInterface fun labels(id: String, b64: String) {
+            hilo.execute {
+                try {
+                    val by = Base64.decode(b64, Base64.DEFAULT)
+                    val bmp = BitmapFactory.decodeByteArray(by, 0, by.size) ?: throw IllegalArgumentException("imagen no válida")
+                    val r = etiquetar(InputImage.fromBitmap(bmp, 0)); bmp.recycle()
+                    js("window.nativeSeg && window.nativeSeg(${JSONObject.quote(id)}, ${JSONObject.quote(r.toString())})")
+                } catch (e: Throwable) {
+                    js("window.nativeSegError && window.nativeSegError(${JSONObject.quote(id)}, ${JSONObject.quote(e.message ?: "error")})")
+                }
+            }
+        }
 
         /** Solo códigos (QR, barras). Responde igual que ocr. */
         @JavascriptInterface fun codes(id: String, b64: String) = scan(id, b64, false)
