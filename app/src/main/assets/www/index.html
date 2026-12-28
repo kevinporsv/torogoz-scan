@@ -7652,6 +7652,19 @@ async function itCompress(c, maxKB, fmt) {
   }
   return itBlob(cur, type, 0.3);
 }
+/** Punto de interés de cada foto para el collage: el centro de las caras (se calcula una vez por archivo) */
+async function collageFocus(files, cs) {
+  for (let i = 0; i < cs.length; i++) {
+    const f = files[i];
+    if (f._focus === undefined) {
+      f._focus = null;
+      try { const fc = await findFaces(cs[i]); if (fc.length) { let x0 = 1, y0 = 1, x1 = 0, y1 = 0; for (const b of fc) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
+        // un poco más abajo del centro de las caras: así entra también el cuerpo y no se corta la cabeza
+        f._focus = { x: (x0 + x1) / 2, y: Math.min(1, (y0 + y1) / 2 + (y1 - y0) * 0.35), w: x1 - x0, h: y1 - y0, top: y0 }; } } catch (e) {}
+    }
+    cs[i]._focus = f._focus;
+  }
+}
 function itCollage(cs, o) {
   const n = cs.length, cols = n <= 2 ? 2 : n <= 4 ? 2 : 3, rows = Math.ceil(n / cols);
   const r = o.shape === '4:5' ? 0.8 : o.shape === '9:16' ? 9 / 16 : 1;
@@ -7666,8 +7679,16 @@ function itCollage(cs, o) {
     const inRow = row === rows - 1 ? n - row * cols : cols;
     if (inRow < cols) { w = (W - gap * (inRow + 1)) / inRow; x = gap + col * (w + gap); }
     const k = Math.max(w / s.width, hh / s.height), sw = w / k, sh = hh / k;
+    // se recorta alrededor de las caras (si hay) en vez del centro, sin cortar la cabeza
+    let sx = (s.width - sw) / 2, sy = (s.height - sh) / 2;
+    const F = s._focus;
+    if (F) {
+      sx = F.x * s.width - sw / 2; sy = F.y * s.height - sh / 2;
+      const top = (F.top - F.h * 0.25) * s.height; if (sy > top) sy = top;   // margen sobre la cabeza
+      sx = Math.min(Math.max(0, sx), s.width - sw); sy = Math.min(Math.max(0, sy), s.height - sh);
+    }
     g.save(); g.beginPath(); g.roundRect ? g.roundRect(x, y, w, hh, Math.round(gap * 0.6)) : g.rect(x, y, w, hh); g.clip();
-    g.drawImage(s, (s.width - sw) / 2, (s.height - sh) / 2, sw, sh, x, y, w, hh); g.restore();
+    g.drawImage(s, sx, sy, sw, sh, x, y, w, hh); g.restore();
   });
   return c;
 }
@@ -7882,7 +7903,7 @@ async function itPreview() {
   if (my !== itPrevT) return;
   const o = PT.o; let out;
   if (k === 'iupscale') return itUpPreview(box);
-  if (k === 'icollage') out = itCollage(cs, Object.assign({}, o, { max: 900 }));
+  if (k === 'icollage') { await collageFocus(pv, cs); if (my !== itPrevT) return; out = itCollage(cs, Object.assign({}, o, { max: 900 })); }
   else if (k === 'ifilter') out = itFilter(cs[0], o);
   else if (k === 'iwm') out = itWatermark(cs[0], o);
   else if (k === 'iframe') out = itFrame(cs[0], o);
@@ -8159,6 +8180,7 @@ Object.assign(EXTRA_GO, {
   async istrip(T, f, o, nm) { return itBatch(c => c, '(sin datos)', null, false, 0.95, false); },
   async icollage(T, f, o, nm) {
     const cs = []; for (const x of PT.files) cs.push(await itCanvas(x, 2000));
+    await collageFocus(PT.files, cs);
     const out = itCollage(cs, Object.assign({}, o, { max: 2400 }));
     const it = upItem(null, out, 'Collage.jpg', await itBlob(out, 'jpg', 0.93)); unbusy(); upOpen([it]);
   }
