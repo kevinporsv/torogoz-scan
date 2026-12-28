@@ -1,6 +1,6 @@
 {
-  "versionCode": 60,
-  "versionName": "1.42.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.42.0/torogoz.apk",
-  "notas": "1.42.0: Colorear foto (DDColor tiny, Apache 2.0)"
+  "versionCode": 61,
+  "versionName": "1.43.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.43.0/torogoz.apk",
+  "notas": "1.43.0: Buscar fotos por lo que se ve (ML Kit image labeling, en español)"
 }
