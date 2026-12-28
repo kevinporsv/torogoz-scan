@@ -1872,6 +1872,8 @@ async function processFiles(files, opts = {}) {
       let flat = opts.cropped ? true : S.lastFlat; // la foto ya es la hoja completa: se usa entera
       if (!opts.cropped && !(opts.book && opts.book[i]) && docAI()) { const d = await aiCorners(small, auto); if (d) { auto = d; flat = false; } }
       else if (!opts.cropped && flat && NAT && AndroidBridge.docCorners && !store.get('daHint', false)) { store.set('daHint', true); toast('¿No encontró bien la hoja? En Ajustes → Modelos de IA puedes descargar «Bordes en fotos difíciles».'); }
+      // no se encontró: la hoja puede salirse de la foto; se busca la zona clara grande
+      if (!opts.cropped && flat && !(opts.book && opts.book[i])) { try { const pr = S.paperRegion(cv, m); if (pr) { auto = pr; flat = false; } } catch (e) {} }
       const more = opts.cropped ? [] : (S.lastMore || []); // otras hojas en la misma foto
       m.delete();
       if (opts.book && opts.book[i]) {

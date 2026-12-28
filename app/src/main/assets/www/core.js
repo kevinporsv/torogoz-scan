@@ -831,6 +831,101 @@
 
   /** Devuelve 16 números 0..1: 4 esquinas (sup-izq, sup-der, inf-der, inf-izq) y los puntos medios
       de los lados (arriba, derecha, abajo, izquierda), o null si no encuentra la hoja. */
+  /** Último recurso: la hoja como la zona clara y sin color más grande, que se sale de la foto por algún lado
+      (los bordes que tocan la orilla no se ven como líneas). Devuelve 8 números normalizados + medios, o null. */
+  S.paperRegion = function (cv, src) {
+    const k = Math.min(1, 500 / Math.max(src.cols, src.rows)), s = new cv.Mat();
+    cv.resize(src, s, new cv.Size(Math.round(src.cols * k), Math.round(src.rows * k)), 0, 0, cv.INTER_AREA);
+    const W = s.cols, H = s.rows, rgb = new cv.Mat(); cv.cvtColor(s, rgb, s.channels() === 4 ? cv.COLOR_RGBA2RGB : cv.COLOR_BGR2RGB); s.delete();
+    const lab = new cv.Mat(); cv.cvtColor(rgb, lab, cv.COLOR_RGB2Lab); rgb.delete();
+    const ch = new cv.MatVector(); cv.split(lab, ch); lab.delete();
+    const L = ch.get(0), A = ch.get(1), B = ch.get(2); ch.delete();
+    const Lb = new cv.Mat(); cv.GaussianBlur(L, Lb, new cv.Size(0, 0), 2); L.delete();
+    const tmp = new cv.Mat(), t = cv.threshold(Lb, tmp, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU); tmp.delete();
+    const m = new cv.Mat(H, W, cv.CV_8U, new cv.Scalar(0)), md = m.data, ld = Lb.data, ad = A.data, bd = B.data;
+    let inS = 0, inN = 0, outS = 0, outN = 0;
+    for (let i = 0; i < W * H; i++) { const ca = ad[i] - 128, cb = bd[i] - 128; if (ld[i] > t && ca * ca + cb * cb < 625) { md[i] = 255; } }
+    A.delete(); B.delete();
+    const k15 = cv.Mat.ones(15, 15, cv.CV_8U), k9 = cv.Mat.ones(9, 9, cv.CV_8U);
+    cv.morphologyEx(m, m, cv.MORPH_CLOSE, k15); cv.morphologyEx(m, m, cv.MORPH_OPEN, k9); k15.delete(); k9.delete();
+    const lab2 = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat(), n = cv.connectedComponentsWithStats(m, lab2, st, ce, 8);
+    let best = 0, ba = 0; for (let i = 1; i < n; i++) { const a = st.intAt(i, 4); if (a > ba) { ba = a; best = i; } }
+    const res = (() => {
+      if (!best || ba < W * H * 0.15 || ba > W * H * 0.97) return null;
+      // la hoja debe ser bastante más clara que lo de alrededor
+      const L32 = lab2.data32S; for (let i = 0; i < W * H; i++) { if (L32[i] === best) { inS += ld[i]; inN++; } else { outS += ld[i]; outN++; } }
+      if (!outN || inS / inN - outS / outN < 25) return null;
+      const comp = new cv.Mat(H, W, cv.CV_8U, new cv.Scalar(0)), cd = comp.data; for (let i = 0; i < W * H; i++) if (L32[i] === best) cd[i] = 255;
+      const cs = new cv.MatVector(), hi = new cv.Mat(); cv.findContours(comp, cs, hi, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE); comp.delete(); hi.delete();
+      if (!cs.size()) { cs.delete(); return null; }
+      const hull = new cv.Mat(); cv.convexHull(cs.get(0), hull, false, true); cs.delete();
+      const P = []; for (let i = 0; i < hull.rows; i++) P.push([hull.data32S[2 * i], hull.data32S[2 * i + 1]]); hull.delete();
+      // esquinas: los puntos más extremos en las 4 diagonales
+      const pick = f => P.reduce((a, b) => f(b) > f(a) ? b : a);
+      const q0 = [pick(p => -p[0] - p[1]), pick(p => p[0] - p[1]), pick(p => p[0] + p[1]), pick(p => p[1] - p[0])];
+      // otra propuesta: el contorno simplificado a 4 puntos; por esquina se queda la combinación que mejor cubre la hoja
+      let q1 = null;
+      { const hm = cv.matFromArray(P.length, 1, cv.CV_32SC2, P.flat()), per = cv.arcLength(hm, true), ap = new cv.Mat();
+        for (let e = 0.01; e <= 0.1; e += 0.005) { cv.approxPolyDP(hm, ap, e * per, true); if (ap.rows <= 4) break; }
+        if (ap.rows === 4) { const A4 = []; for (let i = 0; i < 4; i++) A4.push([ap.data32S[2 * i], ap.data32S[2 * i + 1]]);
+          q1 = q0.map(p => A4.reduce((a, b) => Math.hypot(b[0] - p[0], b[1] - p[1]) < Math.hypot(a[0] - p[0], a[1] - p[1]) ? b : a)); }
+        hm.delete(); ap.delete(); }
+      const iou = qq => { const pm = new cv.Mat(H, W, cv.CV_8U, new cv.Scalar(0)), pv = new cv.MatVector(), pp = cv.matFromArray(4, 1, cv.CV_32SC2, qq.flat()); pv.push_back(pp); cv.fillPoly(pm, pv, new cv.Scalar(255));
+        let it2 = 0, un = 0; const pd = pm.data; for (let i = 0; i < W * H; i++) { const a2 = pd[i] > 0, b2 = L32[i] === best; if (a2 && b2) it2++; if (a2) un++; } pm.delete(); pv.delete(); pp.delete(); return it2 / ba - 0.5 * (un - it2) / Math.max(1, un); };   // cubrir toda la hoja pesa más que pasarse un poco
+      let q = q0, bi = iou(q0);
+      if (q1) for (let msk = 1; msk < 16; msk++) { const qq = q0.map((p, i) => msk >> i & 1 ? q1[i] : p); const v = iou(qq); if (v > bi + 0.002) { bi = v; q = qq; } }
+      // lados rectos: cada lado de la hoja se ajusta como recta con los tramos del contorno que van en su dirección,
+      // y las esquinas salen de cruzarlas (así una esquina doblada o redondeada no achica el recorte)
+      const fit = (() => {
+        const lines = [], n2 = P.length, cos15 = Math.cos(15 * Math.PI / 180);
+        for (let sd = 0; sd < 4; sd++) {
+          const a = q[sd], b = q[(sd + 1) % 4]; let dx = b[0] - a[0], dy = b[1] - a[1]; const Ls = Math.hypot(dx, dy) || 1; dx /= Ls; dy /= Ls;
+          let sw = 0, cx = 0, cy = 0; const pts = [];
+          for (let i = 0; i < n2; i++) {
+            const p = P[i], r = P[(i + 1) % n2], ex = r[0] - p[0], ey = r[1] - p[1], le = Math.hypot(ex, ey);
+            if (le < 3 || Math.abs((ex * dx + ey * dy) / le) < cos15) continue;
+            const mx = (p[0] + r[0]) / 2 - a[0], my = (p[1] + r[1]) / 2 - a[1], tt = mx * dx + my * dy;
+            if (tt < -0.05 * Ls || tt > 1.05 * Ls || Math.abs(-mx * dy + my * dx) > 0.08 * Ls) continue;
+            pts.push([p, le], [r, le]); sw += 2 * le; cx += (p[0] + r[0]) * le; cy += (p[1] + r[1]) * le;
+          }
+          if (!pts.length) return null;
+          cx /= sw; cy /= sw; let sxx = 0, sxy = 0, syy = 0;
+          for (const [p, w] of pts) { const X = p[0] - cx, Y = p[1] - cy; sxx += w * X * X; sxy += w * X * Y; syy += w * Y * Y; }
+          const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy); lines.push([cx, cy, Math.cos(ang), Math.sin(ang)]);
+        }
+        const out = [];
+        for (let sd = 0; sd < 4; sd++) {
+          const [x1, y1, u1, v1] = lines[(sd + 3) % 4], [x2, y2, u2, v2] = lines[sd], det = u1 * -v2 - -u2 * v1;
+          if (Math.abs(det) < 1e-6) return null;
+          const t1 = ((x2 - x1) * -v2 - -u2 * (y2 - y1)) / det, px = x1 + t1 * u1, py = y1 + t1 * v1;
+          if (px < -0.15 * W || px > 1.15 * W || py < -0.15 * H || py > 1.15 * H) return null;
+          out.push([Math.min(Math.max(px, 0), W - 1), Math.min(Math.max(py, 0), H - 1)]);
+        }
+        return out;
+      })();
+      if (fit && iou(fit) >= bi - 0.01) q = fit;
+      const area = Math.abs(q.reduce((s2, p, i) => { const r2 = q[(i + 1) % 4]; return s2 + p[0] * r2[1] - r2[0] * p[1]; }, 0)) / 2;
+      if (area < W * H * 0.15 || ba / area < 0.8) return null;
+      // solo para hojas que se salen de la foto (si se ve entera, el detector normal ya la habría encontrado),
+      // y con algún borde visible (si no, la foto ya es la hoja)
+      const onEdge = p => p[0] <= 3 || p[1] <= 3 || p[0] >= W - 4 || p[1] >= H - 4;
+      // (al menos 2 esquinas a la vista: con 3 en la orilla casi siempre es una caja o la mesa, no la hoja)
+      if (q.filter(onEdge).length > 2 || !q.some(onEdge)) return null;
+      // y con letras encima: muchas manchitas oscuras pequeñas (una mascota sobre una sábana no cuenta)
+      const g = new cv.Mat(); cv.adaptiveThreshold(Lb, g, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY_INV, 21, 18);
+      const gd = g.data; for (let i = 0; i < W * H; i++) if (L32[i] !== best) gd[i] = 0;
+      const l3 = new cv.Mat(), s3 = new cv.Mat(), c3 = new cv.Mat(), n3 = cv.connectedComponentsWithStats(g, l3, s3, c3, 8);
+      const hs = []; for (let i = 1; i < n3; i++) { const a3 = s3.intAt(i, 4); if (a3 >= 3 && a3 <= 400) hs.push(s3.intAt(i, 3)); }
+      [g, l3, s3, c3].forEach(x => x.delete());
+      hs.sort((x, y) => x - y);
+      // las letras son manchitas bajas y parecidas (el pelo de una mascota o una tela da manchas más altas)
+      if (hs.length < 40 || hs[hs.length >> 1] > 6) return null;
+      const pts = []; for (const p of q) pts.push(p[0] / W, p[1] / H);
+      return pts;
+    })();
+    Lb.delete(); m.delete(); lab2.delete(); st.delete(); ce.delete();
+    return res ? res.concat(S.midsFor(res)) : null;
+  };
   S.detect = function (cv, src) {
     S.lastFlat = false;
     S.lastMore = [];
