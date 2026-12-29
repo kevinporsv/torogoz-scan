@@ -858,7 +858,8 @@
       const comp = new cv.Mat(H, W, cv.CV_8U, new cv.Scalar(0)), cd = comp.data; for (let i = 0; i < W * H; i++) if (L32[i] === best) cd[i] = 255;
       const cs = new cv.MatVector(), hi = new cv.Mat(); cv.findContours(comp, cs, hi, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE); comp.delete(); hi.delete();
       if (!cs.size()) { cs.delete(); return null; }
-      const hull = new cv.Mat(); cv.convexHull(cs.get(0), hull, false, true); cs.delete();
+      const ct = cs.get(0), Craw = []; for (let i = 0; i < ct.rows; i++) Craw.push([ct.data32S[2 * i], ct.data32S[2 * i + 1]]);
+      const hull = new cv.Mat(); cv.convexHull(ct, hull, false, true); cs.delete();
       const P = []; for (let i = 0; i < hull.rows; i++) P.push([hull.data32S[2 * i], hull.data32S[2 * i + 1]]); hull.delete();
       // esquinas: los puntos más extremos en las 4 diagonales
       const pick = f => P.reduce((a, b) => f(b) > f(a) ? b : a);
@@ -921,10 +922,26 @@
       // las letras son manchitas bajas y parecidas (el pelo de una mascota o una tela da manchas más altas)
       if (hs.length < 40 || hs[hs.length >> 1] > 6) return null;
       const pts = []; for (const p of q) pts.push(p[0] / W, p[1] / H);
+      // lados curvos (hoja doblada o abombada): el punto medio de cada lado se pone sobre la orilla real de la hoja
+      const mids = [];
+      for (let sd = 0; sd < 4; sd++) {
+        const a = q[sd], b = q[(sd + 1) % 4], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        let dx = b[0] - a[0], dy = b[1] - a[1]; const Ls = Math.hypot(dx, dy) || 1; dx /= Ls; dy /= Ls;
+        let best2 = null, bd = Infinity;
+        // si el lado va por la orilla de la foto, queda recto
+        if (!(onEdge(a) && onEdge(b))) for (const p of Craw) {
+          const ux = p[0] - mx, uy = p[1] - my, along = ux * dx + uy * dy, off = -ux * dy + uy * dx;
+          if (Math.abs(along) > 0.04 * Ls || Math.abs(off) > 0.08 * Ls) continue;
+          if (onEdge(p)) continue;
+          if (Math.abs(along) < bd) { bd = Math.abs(along); best2 = [mx + off * -dy, my + off * dx]; }   // donde la orilla cruza la perpendicular del medio
+        }
+        const m2 = best2 || [mx, my]; mids.push(m2[0] / W, m2[1] / H);
+      }
+      pts.mids = mids;
       return pts;
     })();
     Lb.delete(); m.delete(); lab2.delete(); st.delete(); ce.delete();
-    return res ? res.concat(S.midsFor(res)) : null;
+    return res ? res.concat(res.mids) : null;
   };
   S.detect = function (cv, src) {
     S.lastFlat = false;
