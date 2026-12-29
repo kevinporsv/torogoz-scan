@@ -247,6 +247,7 @@ button:disabled{opacity:.45;cursor:default;transform:none}
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-frame"/></svg><span>Limpiar orillas y esquinas redondeadas</span><input type="checkbox" id="adjCorner" role="switch"></label>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-mirror"/></svg><span>Voltear (espejo)</span><input type="checkbox" id="adjMirror" role="switch"></label>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-eraser"/></svg><span>Quitar tinta azul o roja</span><input type="checkbox" id="adjInk" role="switch"></label>
+    <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-text"/></svg><span>Enderezar renglones (hoja doblada o torcida)</span><input type="checkbox" id="adjLines" role="switch"></label>
     <label class="chk"><svg class="ic s" aria-hidden="true"><use href="#i-book"/></svg><span>Alisar página de libro (renglones curvos)</span><input type="checkbox" id="adjBook" role="switch"></label>
     <label class="chk" id="adjAiL"><svg class="ic s" aria-hidden="true"><use href="#i-wand"/></svg><span>Alisar con IA (hoja ondulada, arrugada o curva)</span><input type="checkbox" id="adjAi" role="switch"></label>
     <button type="button" id="adjSplitBook" class="adjwide"><svg class="ic s" aria-hidden="true"><use href="#i-split"/></svg><span>Libro abierto: separar las 2 páginas</span></button>
@@ -1873,7 +1874,8 @@ async function processFiles(files, opts = {}) {
       if (!opts.cropped && !(opts.book && opts.book[i]) && docAI()) { const d = await aiCorners(small, auto); if (d) { auto = d; flat = false; } }
       else if (!opts.cropped && flat && NAT && AndroidBridge.docCorners && !store.get('daHint', false)) { store.set('daHint', true); toast('¿No encontró bien la hoja? En Ajustes → Modelos de IA puedes descargar «Bordes en fotos difíciles».'); }
       // no se encontró: la hoja puede salirse de la foto; se busca la zona clara grande
-      if (!opts.cropped && flat && !(opts.book && opts.book[i])) { try { const pr = S.paperRegion(cv, m); if (pr) { auto = pr; flat = false; } } catch (e) {} }
+      let fromPaper = false;
+      if (!opts.cropped && flat && !(opts.book && opts.book[i])) { try { const pr = S.paperRegion(cv, m); if (pr) { auto = pr; flat = false; fromPaper = true; } } catch (e) {} }
       const more = opts.cropped ? [] : (S.lastMore || []); // otras hojas en la misma foto
       m.delete();
       if (opts.book && opts.book[i]) {
@@ -1885,7 +1887,7 @@ async function processFiles(files, opts = {}) {
         continue;
       }
       // hoja ondulada: se alisa con IA de una vez (se puede apagar en Ajustes)
-      items.push(newItem({ src, auto, flat, more, pts: (auto || FULL()).slice(), ai: auto && hasAI() && isWavy(auto) && modelReady('uvdoc') ? true : undefined }));
+      items.push(newItem({ src, auto, flat, more, autoLines: fromPaper || undefined, pts: (auto || FULL()).slice(), ai: auto && hasAI() && isWavy(auto) && modelReady('uvdoc') ? true : undefined }));
       if (auto && hasAI() && isWavy(auto) && !modelReady('uvdoc') && !store.get('aiHint', false)) { store.set('aiHint', true); toast('Esta hoja viene ondulada: en Ajustes de la página puedes alisarla con IA.'); }
     } catch (e) {
       toast(`No se pudo abrir la foto ${i + 1}: ${e.message || e}`);
@@ -2167,6 +2169,13 @@ async function warpedRot(it, maxSide) {
     } catch (e) {}
   }
   for (let r = 0; r < (it.rot || 0); r++) w = S.rotate(cv, w);
+  // renglones rectos y horizontales (hoja doblada, abombada o un poco girada): en «Mejorado», en hojas que se
+  // salían de la foto, o si se pidió en Ajustes. El cálculo se guarda mientras no cambien bordes ni giro.
+  if (it.lines === true || (it.lines !== false && (it.filter === 'mejorado' || it.autoLines))) {
+    const key = JSON.stringify([it.pts, it.rot, it.ai, it.shape, it.fixBook]);
+    if (it._lfKey !== key) { it._lfKey = key; try { it._lf = S.lineField(cv, w); } catch (e) { it._lf = null; } }
+    if (it._lf) { try { const o = S.straightenLines(cv, w, it._lf); if (o) { w.delete(); w = o; it._linesOn = true; } else it._linesOn = false; } catch (e) {} }
+  }
   return w;
 }
 async function toBlobB64(c) { const u = c.toDataURL('image/jpeg', 0.9); c.width = 0; return u.slice(u.indexOf(',') + 1); }
@@ -2224,15 +2233,15 @@ async function renderItem(i) {
   batch.items.forEach((o, k) => { if (Math.abs(k - cur) > 3 && o.prev) { o.prev.width = o.prev.height = 0; o.prev = null; o.shown = 0; } });
 }
 /** Al entrar o salir de «Mejorado» puede cambiar el alisado automático: hay que volver a enderezar. */
-function autoFlatGeo(it, f) { return it.ai === undefined && (f === 'mejorado' || it.filter === 'mejorado') && hasAI() && modelReady('uvdoc'); }
+function autoFlatGeo(it, f) { const m = f === 'mejorado' || it.filter === 'mejorado'; return m && ((it.ai === undefined && hasAI() && modelReady('uvdoc')) || (it.lines === undefined && !it.autoLines)); }
 function touch(it, geometry) {
   it.dirty = true; it.ver++;
   if (geometry && it.prev) { it.prev.width = it.prev.height = 0; it.prev = null; }
   clearTimeout(it.hT); it.hT = setTimeout(() => histCommit(it), 350);
 }
 /* Deshacer / rehacer de cada página (filtro, ajustes, recorte, giro, marcas…) */
-const HKEYS = ['filter', 'fint', 'rot', 'pts', 'shape', 'mirror', 'noInk', 'fixBook', 'noFing', 'noGlare', 'ai', 'corners', 'adj', 'ann'];
-const GEO = ['pts', 'shape', 'rot', 'mirror', 'noInk', 'fixBook', 'noFing', 'noGlare', 'corners'];
+const HKEYS = ['filter', 'fint', 'rot', 'pts', 'shape', 'mirror', 'noInk', 'fixBook', 'lines', 'noFing', 'noGlare', 'ai', 'corners', 'adj', 'ann'];
+const GEO = ['pts', 'shape', 'rot', 'mirror', 'noInk', 'fixBook', 'lines', 'noFing', 'noGlare', 'corners'];
 const hSnap = it => JSON.stringify(HKEYS.map(k => it[k] === undefined ? null : it[k]));
 function histInit(it) { it.hist = [hSnap(it)]; it.hi = 0; }
 function histCommit(it) {
@@ -2325,7 +2334,7 @@ $('rvSave').onclick = async () => {
       const thumb = await toBlob(scaledCanvas(c, ow, oh, 360), 'image/jpeg', 0.8);
       c.width = c.height = 0;
       const id = it.pageId || uid();
-      await db.put('pages', { id, docId: curDoc.id, blob, thumb, w: ow, h: oh, kind: bn ? 'bn' : 'jpg', src: it.src, pts: it.pts, auto: it.auto, filter: it.filter, rot: it.rot || 0, mirror: !!it.mirror, noInk: !!it.noInk, fixBook: !!it.fixBook, noFing: !!it.noFing, noGlare: !!it.noGlare, ai: it.ai === true ? true : it.ai === false ? false : undefined, corners: it.corners !== false, fint: it.fint == null ? 100 : it.fint, shape: it.shape || null, adj: it.adj, ann: it.ann || [] });
+      await db.put('pages', { id, docId: curDoc.id, blob, thumb, w: ow, h: oh, kind: bn ? 'bn' : 'jpg', src: it.src, pts: it.pts, auto: it.auto, filter: it.filter, rot: it.rot || 0, mirror: !!it.mirror, noInk: !!it.noInk, fixBook: !!it.fixBook, lines: it.lines, autoLines: it.autoLines, noFing: !!it.noFing, noGlare: !!it.noGlare, ai: it.ai === true ? true : it.ai === false ? false : undefined, corners: it.corners !== false, fint: it.fint == null ? 100 : it.fint, shape: it.shape || null, adj: it.adj, ann: it.ann || [] });
       if (!it.pageId) { curDoc.pages.push(id); it.pageId = id; }
       it.dirty = false;
     }
@@ -2350,7 +2359,7 @@ async function editPages(startId) {
   const editable = list.filter(p => p.src);
   const start = editable.findIndex(p => p.id === startId);
   if (start < 0) { toast('Esta página se escaneó con una versión anterior y no guarda la foto original. Escanéala de nuevo para poder editarla.'); return; }
-  openReview(editable.map(p => newItem({ pageId: p.id, src: p.src, auto: p.auto || null, pts: (p.pts || FULL()).slice(), filter: p.filter || 'original', rot: p.rot || 0, mirror: !!p.mirror, noInk: !!p.noInk, fixBook: !!p.fixBook, noFing: !!p.noFing, noGlare: !!p.noGlare, ai: p.ai === true ? true : p.ai === false ? false : undefined, corners: p.corners !== false, fint: p.fint == null ? 100 : p.fint, shape: p.shape || null, adj: Object.assign({ b: 0, c: 0, s: 0 }, p.adj), ann: JSON.parse(JSON.stringify(p.ann || [])), dirty: false })), start, true);
+  openReview(editable.map(p => newItem({ pageId: p.id, src: p.src, auto: p.auto || null, pts: (p.pts || FULL()).slice(), filter: p.filter || 'original', rot: p.rot || 0, mirror: !!p.mirror, noInk: !!p.noInk, fixBook: !!p.fixBook, lines: p.lines, autoLines: p.autoLines, noFing: !!p.noFing, noGlare: !!p.noGlare, ai: p.ai === true ? true : p.ai === false ? false : undefined, corners: p.corners !== false, fint: p.fint == null ? 100 : p.fint, shape: p.shape || null, adj: Object.assign({ b: 0, c: 0, s: 0 }, p.adj), ann: JSON.parse(JSON.stringify(p.ann || [])), dirty: false })), start, true);
 }
 
 /* ---------- Marcas sobre la página (firma, texto, lápiz, resaltador, tapar, sellos, borrador) ----------
@@ -2438,7 +2447,7 @@ function showAdj() {
   for (const k of ['B', 'C', 'S']) { $('adj' + k).value = a[k.toLowerCase()]; $('adj' + k + 'o').textContent = a[k.toLowerCase()]; }
   const fi = it.fint == null ? 100 : it.fint; $('adjF').value = fi; $('adjFo').textContent = fi + '%'; $('adjFRow').hidden = it.filter === 'original';
   $('adjCorner').checked = it.corners !== false; $('adjCorner').closest('label').hidden = !!it.shape;
-  $('adjMirror').checked = !!it.mirror; $('adjInk').checked = !!it.noInk; $('adjBook').checked = !!it.fixBook; $('adjAi').checked = it.ai === true || (it.ai !== false && it.filter === 'mejorado' && !!it._autoAi); $('adjAiL').hidden = !hasAI() || !!it.shape; $('adjFing').checked = !!it.noFing; $('adjGlare').checked = !!it.noGlare;
+  $('adjMirror').checked = !!it.mirror; $('adjInk').checked = !!it.noInk; $('adjBook').checked = !!it.fixBook; $('adjLines').checked = it.lines === true || (it.lines !== false && (it.filter === 'mejorado' || !!it.autoLines)); $('adjAi').checked = it.ai === true || (it.ai !== false && it.filter === 'mejorado' && !!it._autoAi); $('adjAiL').hidden = !hasAI() || !!it.shape; $('adjFing').checked = !!it.noFing; $('adjGlare').checked = !!it.noGlare;
 }
 $('rvAdj').onclick = () => { const p = $('adjPanel'); p.hidden = !p.hidden; if (!p.hidden) showAdj(); };
 $('adjClose').onclick = () => { $('adjPanel').hidden = true; };
@@ -2486,7 +2495,7 @@ $('adjAi').addEventListener('change', async e => {
   e.target.checked = false;
   if (await ensureModel('uvdoc')) { e.target.checked = true; const it = batch.items[cur]; it.ai = true; touch(it, true); updateHeader(); renderAround(); }
 }, true);
-for (const [id, key] of [['adjAi', 'ai'], ['adjBook', 'fixBook'], ['adjFing', 'noFing'], ['adjGlare', 'noGlare']]) $(id).onchange = e => { const it = batch.items[cur]; it[key] = e.target.checked; if (e.target.checked && (key === 'noFing' || key === 'noGlare') && NAT && !modelReady('migan') && !store.get('fgHint', false)) { store.set('fgHint', true); toast('Para un relleno más real, descarga «Borrador mágico: bueno» en Ajustes → Modelos.'); } touch(it, true); updateHeader(); renderAround(); };
+for (const [id, key] of [['adjAi', 'ai'], ['adjLines', 'lines'], ['adjBook', 'fixBook'], ['adjFing', 'noFing'], ['adjGlare', 'noGlare']]) $(id).onchange = e => { const it = batch.items[cur]; it[key] = e.target.checked; if (e.target.checked && (key === 'noFing' || key === 'noGlare') && NAT && !modelReady('migan') && !store.get('fgHint', false)) { store.set('fgHint', true); toast('Para un relleno más real, descarga «Borrador mágico: bueno» en Ajustes → Modelos.'); } touch(it, true); updateHeader(); renderAround(); };
 $('adjReset').onclick = () => { const it = batch.items[cur]; it.adj = { b: 0, c: 0, s: 0 }; if (it.noInk || it.mirror || it.fixBook || it.noFing || it.noGlare || it.ai) { it.noInk = it.mirror = it.fixBook = it.noFing = it.noGlare = it.ai = false; touch(it, true); } else touch(it, false); showAdj(); updateHeader(); renderAround(); };
 $('adjAll').onclick = () => {
   const src = batch.items[cur];

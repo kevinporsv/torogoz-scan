@@ -2661,6 +2661,95 @@
   };
   /** Alisa páginas de libro: las líneas de texto curvas se enderezan.
       Se mide en franjas verticales cuánto suben o bajan las líneas respecto del centro y se corrige. */
+  /* ---------- Enderezar renglones ----------
+     Busca los renglones de texto, ajusta a cada uno una curva y calcula un campo suave de desplazamiento
+     vertical (polinomio en x,y) que los deja rectos y horizontales. Sirve para hojas dobladas, abombadas
+     o un poco giradas. Si hay pocos renglones o el ajuste no es confiable, no toca la imagen. */
+  const solveLS = (rows, rhs, n) => {   // mínimos cuadrados por ecuaciones normales (n pequeño)
+    const M = Array.from({ length: n }, () => new Float64Array(n + 1));
+    for (let r = 0; r < rows.length; r++) { const a = rows[r], y = rhs[r]; for (let i = 0; i < n; i++) { if (!a[i]) continue; for (let j = 0; j < n; j++) M[i][j] += a[i] * a[j]; M[i][n] += a[i] * y; } }
+    for (let i = 0; i < n; i++) M[i][i] += 1e-9;
+    for (let i = 0; i < n; i++) {
+      let p = i; for (let k = i + 1; k < n; k++) if (Math.abs(M[k][i]) > Math.abs(M[p][i])) p = k;
+      [M[i], M[p]] = [M[p], M[i]]; const d = M[i][i]; if (Math.abs(d) < 1e-14) return null;
+      for (let k = 0; k < n; k++) if (k !== i) { const f = M[k][i] / d; if (f) for (let j = i; j <= n; j++) M[k][j] -= f * M[i][j]; }
+    }
+    return Array.from({ length: n }, (_, i) => M[i][n] / M[i][i]);
+  };
+  const TERMS = []; for (let i = 1; i <= 3; i++) for (let j = 0; j <= 2; j++) TERMS.push([i, j]);
+  S.lineField = function (cv, rgb) {
+    const k = Math.min(1, 1400 / Math.max(rgb.cols, rgb.rows)), W = Math.round(rgb.cols * k), H = Math.round(rgb.rows * k);
+    const s = new cv.Mat(); cv.resize(rgb, s, new cv.Size(W, H), 0, 0, cv.INTER_AREA);
+    const g = new cv.Mat(); cv.cvtColor(s, g, rgb.channels() === 4 ? cv.COLOR_RGBA2GRAY : cv.COLOR_RGB2GRAY); s.delete();
+    const ink = new cv.Mat(); cv.adaptiveThreshold(g, ink, 255, cv.ADAPTIVE_THRESH_MEAN_C, cv.THRESH_BINARY_INV, Math.max(15, (W / 40 | 0) | 1), 15); g.delete();
+    let l = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat(), n = cv.connectedComponentsWithStats(ink, l, st, ce, 8);
+    const hs = []; for (let i = 1; i < n; i++) { const h = st.intAt(i, 3); if (h > 3) hs.push(h); }
+    hs.sort((a, b) => a - b); const med = hs.length ? hs[hs.length >> 1] : 8;
+    const keep = new Uint8Array(n); for (let i = 1; i < n; i++) { const h = st.intAt(i, 3); if (h > 2 && h < med * 3 && st.intAt(i, 2) < W * 0.3 && st.intAt(i, 4) > 4) keep[i] = 1; }
+    { const L = l.data32S, d = ink.data; for (let i = 0; i < W * H; i++) d[i] = keep[L[i]] ? 255 : 0; }
+    [l, st, ce].forEach(x => x.delete());
+    const bl = new cv.Mat(), kk = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(Math.max(9, Math.round(med * 2.2)), 1)); cv.morphologyEx(ink, bl, cv.MORPH_CLOSE, kk); kk.delete();
+    const k3 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 1)); cv.dilate(bl, bl, k3); k3.delete();
+    l = new cv.Mat(); st = new cv.Mat(); ce = new cv.Mat(); n = cv.connectedComponentsWithStats(bl, l, st, ce, 8); bl.delete();
+    const L = l.data32S, id = ink.data, X = [], Y = [], J = []; let nl = 0;
+    for (let i = 1; i < n; i++) {
+      const x = st.intAt(i, 0), y = st.intAt(i, 1), w = st.intAt(i, 2), h = st.intAt(i, 3);
+      if (w < W * 0.12 || h > med * 4 || w / h < 5) continue;
+      const xs = [], ys = [];
+      for (let cx = 0; cx < w; cx += 6) {
+        let lo = -1, hi = -1;
+        for (let yy = 0; yy < h; yy++) for (let dx = 0; dx < 6 && cx + dx < w; dx++) { const p = (y + yy) * W + x + cx + dx; if (L[p] === i && id[p]) { if (lo < 0) lo = yy; hi = yy; break; } }
+        if (lo >= 0) { xs.push(x + cx + 3); ys.push(y + (lo + hi) / 2); }
+      }
+      if (xs.length < 6) continue;
+      // curva de 2.º grado del renglón para descartar puntos sueltos (acentos, comas, letras con colita)
+      const fit = solveLS(xs.map(v => [1, v / W, (v / W) ** 2]), ys, 3); if (!fit) continue;
+      const okI = []; for (let q = 0; q < xs.length; q++) { const v = xs[q] / W; if (Math.abs(ys[q] - (fit[0] + fit[1] * v + fit[2] * v * v)) < med * 0.6) okI.push(q); }
+      if (okI.length < 6) continue;
+      for (const q of okI) { X.push(xs[q] / W - 0.5); Y.push(ys[q] / H); J.push(nl); }
+      nl++;
+    }
+    [ink, l, st, ce].forEach(x => x.delete());
+    if (nl < 4) return null;
+    // y = altura propia de cada renglón + campo común g(x,y), con g = 0 en el centro de la hoja.
+    // Primero un campo suave; si la hoja tiene varias ondas o dobleces y hay renglones de sobra, uno más flexible.
+    const tryFit = (TERMS) => {
+    const nU = nl + TERMS.length, row = (q) => { const r = new Float64Array(nU); r[J[q]] = 1; TERMS.forEach(([a, b], t) => r[nl + t] = X[q] ** a * Y[q] ** b); return r; };
+    let rows = X.map((_, q) => row(q)), sol = solveLS(rows, Y, nU); if (!sol) return null;
+    const resid = q => { const r = rows[q]; let v = 0; for (let t = 0; t < nU; t++) v += r[t] * sol[t]; return Y[q] - v; };
+    let rs = X.map((_, q) => Math.abs(resid(q))), srt = rs.slice().sort((a, b) => a - b), mr = srt[srt.length >> 1];
+    const kept = rs.map((v, q) => v < 3 * mr + 1e-6 ? q : -1).filter(q => q >= 0);
+    sol = solveLS(kept.map(q => rows[q]), kept.map(q => Y[q]), nU); if (!sol) return null;
+    rs = kept.map(q => Math.abs(resid(q))); srt = rs.slice().sort((a, b) => a - b); mr = srt[srt.length >> 1];
+    const coef = sol.slice(nl);
+    // calidad: los renglones deben quedar casi exactos (menos de 1/4 del alto de letra)
+    if (mr * H > med * 0.25) return null;
+    // fuera de la zona con renglones el campo no se extrapola: se usa el valor del borde de esa zona
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (let q = 0; q < X.length; q++) { x0 = Math.min(x0, X[q]); x1 = Math.max(x1, X[q]); y0 = Math.min(y0, Y[q]); y1 = Math.max(y1, Y[q]); }
+    return { coef, terms: TERMS, lines: nl, err: mr * H / med, box: [x0, x1, y0, y1] };
+    };
+    const T2 = []; for (let i = 1; i <= 5; i++) for (let j = 0; j <= 3; j++) T2.push([i, j]);
+    const f1 = tryFit(TERMS);
+    if (nl >= 12) { const f2 = tryFit(T2); if (f2 && (!f1 || f2.err < f1.err * 0.7)) return f2; }
+    return f1;
+  };
+  /** Aplica el campo: devuelve una imagen nueva, o null si casi no cambia (renglones ya rectos) o cambia demasiado */
+  S.straightenLines = function (cv, rgb, F) {
+    F = F || S.lineField(cv, rgb); if (!F) return null;
+    const W = rgb.cols, H = rgb.rows, mx = new cv.Mat(H, W, cv.CV_32FC1), my = new cv.Mat(H, W, cv.CV_32FC1), ax = mx.data32F, ay = my.data32F;
+    const T = F.terms || TERMS, nT = T.length, px = new Float64Array(6), py = new Float64Array(4); let maxd = 0;
+    for (let y = 0; y < H; y++) {
+      const bx = F.box || [-0.5, 0.5, 0, 1], v = Math.min(Math.max(y / H, bx[2]), bx[3]); py[0] = 1; py[1] = v; py[2] = v * v; py[3] = py[2] * v;
+      for (let x = 0; x < W; x++) {
+        const u = Math.min(Math.max(x / W - 0.5, bx[0]), bx[1]); px[1] = u; px[2] = u * u; px[3] = px[2] * u; px[4] = px[3] * u; px[5] = px[4] * u;
+        let d = 0; for (let t = 0; t < nT; t++) d += F.coef[t] * px[T[t][0]] * py[T[t][1]];
+        d *= H; const i = y * W + x; ax[i] = x; ay[i] = y + d; const ad = Math.abs(d); if (ad > maxd) maxd = ad;
+      }
+    }
+    if (maxd < H * 0.003 || maxd > H * 0.12) { mx.delete(); my.delete(); return null; }
+    const out = new cv.Mat(); cv.remap(rgb, out, mx, my, cv.INTER_LINEAR, cv.BORDER_REPLICATE); mx.delete(); my.delete();
+    return out;
+  };
   S.flattenText = function (cv, rgb) {
     const W = rgb.cols, H = rgb.rows, gray = new cv.Mat(); cv.cvtColor(rgb, gray, cv.COLOR_RGB2GRAY);
     const sc = Math.min(1, 900 / W), w = Math.round(W * sc), hh = Math.round(H * sc), sm = new cv.Mat();
