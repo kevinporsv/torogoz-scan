@@ -1,6 +1,6 @@
 {
-  "versionCode": 65,
-  "versionName": "1.47.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.47.0/torogoz.apk",
-  "notas": "1.47.0: Enderezar renglones (texto recto y horizontal en hojas dobladas) en Mejorado y hojas que se salen de la foto"
+  "versionCode": 66,
+  "versionName": "1.48.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.48.0/torogoz.apk",
+  "notas": "1.48.0: limpia en las orillas la sombra de esquinas dobladas y franjas del fondo"
 }
