@@ -1,6 +1,6 @@
 {
-  "versionCode": 64,
-  "versionName": "1.46.0",
-  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.46.0/torogoz.apk",
-  "notas": "1.46.0: Bordes: encuentra la hoja aunque se salga de la foto (zona clara con letras, lados rectos)"
+  "versionCode": 65,
+  "versionName": "1.47.0",
+  "url": "https://github.com/kevinporsv/torogoz-scan/releases/download/v1.47.0/torogoz.apk",
+  "notas": "1.47.0: Enderezar renglones (texto recto y horizontal en hojas dobladas) en Mejorado y hojas que se salen de la foto"
 }
