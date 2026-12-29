@@ -2191,7 +2191,7 @@ function finishMat(it, w) {
     else { b3.delete(); out = o3; }
   }
   // ya sin sombras, el papel queda claro: se limpia otra vez lo que se coló del fondo en las orillas
-  if (it.filter !== 'original' && it.filter !== 'vivo' && !it.shape && it.corners !== false) { try { S.cleanEdges(cv, out); S.fillCorners(cv, out); } catch (e) {} }
+  if (it.filter !== 'original' && it.filter !== 'vivo' && !it.shape && it.corners !== false) { try { S.cleanEdges(cv, out); S.fillCorners(cv, out); if (out.cols === w.cols && out.rows === w.rows) S.cleanBorderBlobs(cv, w, out); } catch (e) {} }
   S.adjust(cv, out, it.adj);
   return out;
 }

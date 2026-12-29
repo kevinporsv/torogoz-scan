@@ -1555,6 +1555,69 @@
 
   /** Orillas oscuras que se colaron del fondo (mesa) en un recorte un poco flojo: se rellenan con el
       color del papel. Solo franjas angostas pegadas al borde, de otro color que el papel. */
+  /** Lo oscuro que quedó en las orillas de la hoja ya limpia (la sombra de una esquina doblada, franjas de la
+      mesa o tela): se pinta del color del papel. Solo manchas pegadas (o casi) al borde que no parecen texto:
+      franjas largas y delgadas a lo largo de un borde, o manchas grandes metidas en una esquina. */
+  S.cleanBorderBlobs = function (cv, src, out) {
+    const W = out.cols, H = out.rows, ch = out.channels(), od = out.data, N = W * H, S0 = Math.min(W, H);
+    const g = new cv.Mat(); if (ch === 1) out.copyTo(g); else cv.cvtColor(out, g, ch === 4 ? cv.COLOR_RGBA2GRAY : cv.COLOR_RGB2GRAY);
+    const gd = g.data, hist = new Uint32Array(256); for (let i = 0; i < N; i++) hist[gd[i]]++;
+    let paper = 255, acc = 0; for (let t = 255; t >= 0; t--) { acc += hist[t]; if (acc >= N * 0.4) { paper = t; break; } }
+    if (paper < 170) { g.delete(); return false; }                  // el papel no quedó claro: no se toca
+    const m = new cv.Mat(H, W, cv.CV_8U, new cv.Scalar(0)), md = m.data, thr = paper - 60;
+    for (let i = 0; i < N; i++) if (gd[i] < thr) md[i] = 255;
+    g.delete();
+    const l = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat(), n = cv.connectedComponentsWithStats(m, l, st, ce, 8);
+    const kill = new Uint8Array(n); let any = false;
+    const tol = Math.max(2, S0 * 0.012), cbx = 0.22;
+    for (let i = 1; i < n; i++) {
+      const x = st.intAt(i, 0), y = st.intAt(i, 1), w = st.intAt(i, 2), h = st.intAt(i, 3), a = st.intAt(i, 4);
+      const tl = x <= tol, tr = x + w >= W - tol, tt = y <= tol, tb = y + h >= H - tol;
+      if (!(tl || tr || tt || tb) || a < 6 || a > N * 0.06) continue;
+      // franja delgada y larga pegada a un borde
+      // (que cubra casi todo su largo en la orilla misma: un renglón cortado por la orilla solo la toca a ratos)
+      const L0 = l.data32S, edgeCov = (vert, side) => {
+        let hit = 0; const len = vert ? h : w;
+        for (let t = 0; t < len; t++) {
+          let f = false;
+          for (let k = 0; k < 3 && !f; k++) {
+            const xx = vert ? (side ? W - 1 - k : k) : x + t, yy = vert ? y + t : (side ? H - 1 - k : k);
+            if (L0[yy * W + xx] === i) f = true;
+          }
+          if (f) hit++;
+        }
+        return hit / Math.max(1, len);
+      };
+      const stripV = (tl || tr) && w <= W * 0.035 && h >= H * 0.05 && edgeCov(true, tr && !tl) >= 0.7;
+      const stripH = (tt || tb) && h <= H * 0.035 && w >= W * 0.05 && edgeCov(false, tb && !tt) >= 0.7;
+      // mancha grande dentro de una esquina (no una letra suelta)
+      const inCx = x + w <= W * cbx || x >= W * (1 - cbx), inCy = y + h <= H * cbx || y >= H * (1 - cbx);
+      const corner = inCx && inCy && Math.max(w, h) >= S0 * 0.06;
+      if (stripV || stripH || corner) kill[i] = 1;
+    }
+    // un logo o sello de color pegado a la orilla no es fondo: solo se quita lo gris u oscuro sin color
+    if (ch >= 3) {
+      const L1 = l.data32S, sc = new Float64Array(n), cn = new Uint32Array(n);
+      for (let p = 0; p < N; p += 2) { const q = L1[p]; if (!kill[q]) continue; const j = p * ch, r = od[j], g2 = od[j + 1], b2 = od[j + 2]; sc[q] += Math.max(r, g2, b2) - Math.min(r, g2, b2); cn[q]++; }
+      for (let q = 1; q < n; q++) if (kill[q] && cn[q] && sc[q] / cn[q] > 28) kill[q] = 0;
+    }
+    for (let q = 1; q < n; q++) if (kill[q]) { any = true; break; }
+    if (any) {
+      const L = l.data32S, k2 = new cv.Mat(H, W, cv.CV_8U, new cv.Scalar(0)), kd = k2.data;
+      for (let i = 0; i < N; i++) if (kill[L[i]]) kd[i] = 255;
+      // un poco más ancho que la mancha, para no dejar su orilla gris
+      const ker = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(7, 7)); cv.dilate(k2, k2, ker); ker.delete();
+      // color del papel: mediana de lo claro
+      const hs = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)], C = Math.min(ch, 3); let cnt = 0;
+      for (let i = 0; i < N; i += 5) { const j = i * ch; let v = 0; for (let q = 0; q < C; q++) v += od[j + q]; if (v / C >= paper - 8) { for (let q = 0; q < C; q++) hs[q][od[j + q]]++; cnt++; } }
+      const med = h3 => { let s = 0; for (let t = 0; t < 256; t++) { s += h3[t]; if (s >= cnt / 2) return t; } return 255; };
+      const pv = [0, 1, 2].map(q => cnt ? med(hs[q]) : 255);
+      for (let i = 0; i < N; i++) if (kd[i]) { const j = i * ch; for (let q = 0; q < C; q++) od[j + q] = pv[q]; }
+      k2.delete();
+    }
+    [m, l, st, ce].forEach(x => x.delete());
+    return any;
+  };
   S.cleanEdges = function (cv, rgb) {
     const W = rgb.cols, H = rgb.rows, d = rgb.data, ch = rgb.channels();
     const band = Math.max(4, Math.round(Math.min(W, H) * 0.065));
